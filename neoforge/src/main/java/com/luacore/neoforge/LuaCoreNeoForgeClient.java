@@ -12,6 +12,8 @@ import com.luacore.runtime.dsl.TooltipRuleSpec;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
 import net.neoforged.bus.api.IEventBus;
+import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
+import net.neoforged.neoforge.client.event.RegisterClientReloadListenersEvent;
 import net.neoforged.neoforge.client.event.RegisterGuiLayersEvent;
 import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent;
 import net.neoforged.neoforge.common.NeoForge;
@@ -21,6 +23,12 @@ public final class LuaCoreNeoForgeClient {
     private LuaCoreNeoForgeClient() {}
 
     public static void init(IEventBus modBus) {
+        modBus.addListener((FMLClientSetupEvent e) -> LuaCoreMod.get().reloadClientScripts());
+
+        modBus.addListener((RegisterClientReloadListenersEvent e) ->
+                e.registerReloadListener((barrier, mgr, prepProf, reloadProf, bgExec, gameExec) ->
+                        barrier.wait(net.minecraft.util.Unit.INSTANCE).thenRunAsync(() -> LuaCoreMod.get().reloadClientScripts(), gameExec)));
+
         modBus.addListener((RegisterMenuScreensEvent e) ->
                 e.register(LuaCoreDataComponents.DYNAMIC_MENU, DynamicMenuScreen::new));
 

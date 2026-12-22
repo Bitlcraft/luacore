@@ -166,6 +166,17 @@ public class DynamicCarrierBlock extends BaseEntityBlock {
         }
     }
 
+    @Override
+    public void setPlacedBy(Level level, BlockPos pos, BlockState state, @Nullable net.minecraft.world.entity.LivingEntity placer, net.minecraft.world.item.ItemStack stack) {
+        super.setPlacedBy(level, pos, state, placer, stack);
+        if (nativeLogicalId == null && LuaCoreDataComponents.DYNAMIC_ID != null) {
+            var dynId = stack.get(LuaCoreDataComponents.DYNAMIC_ID);
+            if (dynId != null && level.getBlockEntity(pos) instanceof LuaCoreBlockEntity be) {
+                be.setLogicalBlockId(dynId.toString());
+            }
+        }
+    }
+
     @Nullable
     @Override
     public BlockEntity newBlockEntity(BlockPos pos, BlockState state) {

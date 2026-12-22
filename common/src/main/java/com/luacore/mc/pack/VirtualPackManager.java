@@ -97,7 +97,7 @@ public final class VirtualPackManager {
             }
         };
 
-        PackSelectionConfig selection = new PackSelectionConfig(true, Pack.Position.BOTTOM, false);
+        PackSelectionConfig selection = new PackSelectionConfig(true, Pack.Position.TOP, false);
         Pack pack = Pack.readMetaAndCreate(info, supplier, type, selection);
         if (pack != null) {
             consumer.accept(pack);

@@ -142,6 +142,11 @@ public final class LuaCoreFabric implements ModInitializer {
                                 ItemStack st = ItemBridge.fromItemSpec(ItemSpec.parse(def.id()));
                                 if (!st.isEmpty()) output.accept(st);
                             }
+                            for (ContentDefinition.BlockDef def : mod.contentManager().allBlocks()) {
+                                if (def.noItem()) continue;
+                                ItemStack st = ItemBridge.fromItemSpec(ItemSpec.parse(def.id()));
+                                if (!st.isEmpty()) output.accept(st);
+                            }
                         })
                         .build()
         );

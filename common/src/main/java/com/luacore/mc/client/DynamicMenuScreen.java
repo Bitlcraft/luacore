@@ -51,31 +51,40 @@ public class DynamicMenuScreen extends AbstractContainerScreen<DynamicContainerM
             graphics.renderOutline(sx, sy, 18, 18, "output".equalsIgnoreCase(slot.kind()) ? 0xFFFFAA33 : 0xFF394259);
         }
 
-        // Render dynamic progress / energy / fluid bars
-        LuaCoreBlockEntity be = (minecraft != null && minecraft.level != null
-                && minecraft.level.getBlockEntity(menu.blockPos()) instanceof LuaCoreBlockEntity lbe) ? lbe : null;
-
+        // Render live server-synced progress / energy / fluid bars (vertical if tall, horizontal if wide!)
         for (ContentDefinition.MenuBarDef bar : menu.definition().bars()) {
             int bx = x + bar.x();
             int by = y + bar.y();
             graphics.fill(bx, by, bx + bar.width(), by + bar.height(), 0xFF0D1017);
             float ratio = 0f;
-            if (be != null) {
-                if ("energy".equalsIgnoreCase(bar.kind()) && be.energyCapacity() > 0) {
-                    ratio = (float) be.energy() / (float) be.energyCapacity();
-                } else if ("fluid".equalsIgnoreCase(bar.kind()) && be.fluidCapacityMb() > 0) {
-                    ratio = (float) be.fluidAmountMb() / (float) be.fluidCapacityMb();
-                } else if (bar.maxValue() > 0) {
-                    ratio = (float) be.customData().getInt(bar.dataKey()) / (float) bar.maxValue();
-                }
+            if ("energy".equalsIgnoreCase(bar.kind()) && menu.syncedEnergyCapacity() > 0) {
+                ratio = (float) menu.syncedEnergy() / (float) menu.syncedEnergyCapacity();
+            } else if ("fluid".equalsIgnoreCase(bar.kind()) && menu.syncedFluidCapacity() > 0) {
+                ratio = (float) menu.syncedFluidAmount() / (float) menu.syncedFluidCapacity();
+            } else if (bar.maxValue() > 0) {
+                ratio = (float) menu.syncedProgress() / (float) bar.maxValue();
             }
             ratio = Math.max(0f, Math.min(1f, ratio));
-            int filled = (int) (bar.width() * ratio);
-            if (filled > 0) {
-                graphics.fill(bx, by, bx + filled, by + bar.height(), 0xFF000000 | (bar.color() & 0xFFFFFF));
+            int argb = 0xFF000000 | (bar.color() & 0xFFFFFF);
+            if (bar.height() > bar.width()) {
+                int filledH = Math.round(bar.height() * ratio);
+                if (filledH > 0) {
+                    graphics.fill(bx, by + bar.height() - filledH, bx + bar.width(), by + bar.height(), argb);
+                }
+            } else {
+                int filledW = Math.round(bar.width() * ratio);
+                if (filledW > 0) {
+                    graphics.fill(bx, by, bx + filledW, by + bar.height(), argb);
+                }
             }
             graphics.renderOutline(bx, by, bar.width(), bar.height(), 0xFF444E68);
         }
+    }
+
+    @Override
+    protected void renderLabels(GuiGraphics graphics, int mouseX, int mouseY) {
+        graphics.drawString(this.font, this.title, this.titleLabelX, this.titleLabelY, 0xFFE6EBF5, true);
+        graphics.drawString(this.font, this.playerInventoryTitle, this.inventoryLabelX, this.inventoryLabelY, 0xFFB5C2D9, false);
     }
 
     @Override

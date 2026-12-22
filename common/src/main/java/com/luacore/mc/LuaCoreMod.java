@@ -226,13 +226,31 @@ public final class LuaCoreMod {
         String mode = config.common().packMode;
         var isLoaded = (java.util.function.Predicate<String>) PlatformServices.INSTANCE::isModLoaded;
 
+        contentManager.generateCarrierFallbackModels();
         var startupRes = runtime.loadScriptsForSide(folders.root(), ScriptSide.STARTUP, mode, isLoaded);
         var contentRes = runtime.loadScriptsForSide(folders.root(), ScriptSide.CONTENT, mode, isLoaded);
+        flushContentTagsIntoTagEngine();
 
         runtime.dispatchLuaEvent("startup.init", null, false, new LuaTable());
         LuaCoreConstants.LOG.info("LuaCore startup complete: {} startup scripts, {} content scripts ({} items, {} blocks, {} menus).",
                 startupRes.scriptsLoaded(), contentRes.scriptsLoaded(),
                 contentManager.allItems().size(), contentManager.allBlocks().size(), contentManager.allMenus().size());
+    }
+
+    private void flushContentTagsIntoTagEngine() {
+        for (var item : contentManager.allItems()) {
+            for (String tag : item.tags()) {
+                tagEngine.addDirect("item", tag, item.id());
+            }
+        }
+        for (var block : contentManager.allBlocks()) {
+            for (String tag : block.blockTags()) {
+                tagEngine.addDirect("block", tag, block.id());
+            }
+            for (String tag : block.itemTags()) {
+                tagEngine.addDirect("item", tag, block.id());
+            }
+        }
     }
 
     public void onServerStarting(MinecraftServer server) {
@@ -302,6 +320,7 @@ public final class LuaCoreMod {
 
         // Reload content scripts in Hot-Reload mode (updates ALL callbacks + activates any newly added dynamic items/blocks/menus!)
         runtime.loadScriptsForSide(folders.root(), ScriptSide.CONTENT, mode, isLoaded);
+        flushContentTagsIntoTagEngine();
         var serverRes = runtime.loadScriptsForSide(folders.root(), ScriptSide.SERVER, mode, isLoaded);
 
         // Fire data generation events
@@ -311,6 +330,7 @@ public final class LuaCoreMod {
         runtime.dispatchLuaEvent("server.generate_data", null, false, new LuaTable());
 
         if (server != null) {
+            com.luacore.mc.command.LuaCoreCommands.syncBasicCommandsLive(server);
             String dynJson = contentManager.serializeDynamicSnapshotJson();
             for (ServerPlayer player : server.getPlayerList().getPlayers()) {
                 PlatformServices.INSTANCE.syncDynamicContentToPlayer(player, dynJson);

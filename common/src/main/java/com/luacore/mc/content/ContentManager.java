@@ -238,6 +238,27 @@ public final class ContentManager {
         lc.rawset("textures", texturesTbl);
     }
 
+    public void generateCarrierFallbackModels() {
+        for (String type : List.of("basic", "sword", "pickaxe", "axe", "shovel", "hoe", "shears",
+                "helmet", "chestplate", "leggings", "boots", "bow", "music_disc")) {
+            JsonObject model = new JsonObject();
+            model.addProperty("parent", isHandheldType(type) ? "minecraft:item/handheld" : "minecraft:item/generated");
+            JsonObject textures = new JsonObject();
+            textures.addProperty("layer0", "minecraft:item/nether_star");
+            model.add("textures", textures);
+            virtualPacks.putAssetJson("assets/luacore/models/item/dynamic_" + type + ".json", model);
+        }
+        for (String bType : List.of("solid", "cutout", "translucent", "no_collision", "cardinal")) {
+            JsonObject bs = new JsonObject();
+            JsonObject vars = new JsonObject();
+            JsonObject v = new JsonObject();
+            v.addProperty("model", "minecraft:block/iron_block");
+            vars.add("", v);
+            bs.add("variants", vars);
+            virtualPacks.putAssetJson("assets/luacore/blockstates/dynamic_block_" + bType + ".json", bs);
+        }
+    }
+
     public void finishBootPhase() {
         this.bootPhase = false;
     }
@@ -284,20 +305,32 @@ public final class ContentManager {
     public ItemStack createDynamicItemStack(String id, int count) {
         String norm = ItemSpec.normalizeId(id);
         ContentDefinition.ItemDef def = items.get(norm);
-        if (def == null) {
-            return ItemStack.EMPTY;
+        if (def != null) {
+            Item carrier = LuaCoreDataComponents.carrierItemFor(def.itemType());
+            if (carrier == null) return ItemStack.EMPTY;
+            ItemStack stack = new ItemStack(carrier, Math.max(1, count));
+            ResourceLocation rl = LuaCoreConstants.parseId(norm);
+            if (LuaCoreDataComponents.DYNAMIC_ID != null) {
+                stack.set(LuaCoreDataComponents.DYNAMIC_ID, rl);
+            }
+            applyItemDefComponents(stack, def);
+            return stack;
         }
-        Item carrier = LuaCoreDataComponents.carrierItemFor(def.itemType());
-        if (carrier == null) {
-            return ItemStack.EMPTY;
+        // Also allow creating dynamic ItemStacks for hot-added blocks!
+        ContentDefinition.BlockDef bDef = blocks.get(norm);
+        if (bDef != null) {
+            Item carrier = LuaCoreDataComponents.carrierItemFor("basic");
+            if (carrier == null) return ItemStack.EMPTY;
+            ItemStack stack = new ItemStack(carrier, Math.max(1, count));
+            if (LuaCoreDataComponents.DYNAMIC_ID != null) {
+                stack.set(LuaCoreDataComponents.DYNAMIC_ID, LuaCoreConstants.parseId(norm));
+            }
+            if (bDef.displayName() != null && !bDef.displayName().isBlank()) {
+                stack.set(DataComponents.ITEM_NAME, TextBridge.parseMiniString(bDef.displayName()));
+            }
+            return stack;
         }
-        ItemStack stack = new ItemStack(carrier, Math.max(1, count));
-        ResourceLocation rl = LuaCoreConstants.parseId(norm);
-        if (LuaCoreDataComponents.DYNAMIC_ID != null) {
-            stack.set(LuaCoreDataComponents.DYNAMIC_ID, rl);
-        }
-        applyItemDefComponents(stack, def);
-        return stack;
+        return ItemStack.EMPTY;
     }
 
     /**

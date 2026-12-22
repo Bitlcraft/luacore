@@ -37,6 +37,12 @@ public final class TagEngine {
         replaceAllFlags.clear();
     }
 
+    public void addDirect(String registry, String tagId, String entry) {
+        TagKeySpec key = new TagKeySpec(normalizeRegistry(registry), normalizeTagId(tagId));
+        additions.computeIfAbsent(key, k -> new LinkedHashSet<>()).add(normalizeEntry(entry));
+        flushTagJson(key);
+    }
+
     public void installLuaBindings() {
         LuaTable tbl = new LuaTable();
 

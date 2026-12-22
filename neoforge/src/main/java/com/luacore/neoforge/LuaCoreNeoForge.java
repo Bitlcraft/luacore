@@ -262,6 +262,11 @@ public final class LuaCoreNeoForge {
                             ItemStack st = ItemBridge.fromItemSpec(com.luacore.runtime.dsl.ItemSpec.parse(def.id()));
                             if (!st.isEmpty()) output.accept(st);
                         }
+                        for (ContentDefinition.BlockDef def : mod.contentManager().allBlocks()) {
+                            if (def.noItem()) continue;
+                            ItemStack st = ItemBridge.fromItemSpec(com.luacore.runtime.dsl.ItemSpec.parse(def.id()));
+                            if (!st.isEmpty()) output.accept(st);
+                        }
                     })
                     .build();
             helper.register(LuaCoreConstants.id("main"), LuaCoreDataComponents.MAIN_TAB);

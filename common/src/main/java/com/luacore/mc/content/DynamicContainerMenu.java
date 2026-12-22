@@ -10,6 +10,8 @@ import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.inventory.ContainerData;
+import net.minecraft.world.inventory.SimpleContainerData;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 import org.squiddev.cobalt.LuaTable;
@@ -27,6 +29,8 @@ public class DynamicContainerMenu extends AbstractContainerMenu {
     private final BlockPos blockPos;
     private final Container container;
     private final ContentDefinition.MenuDef definition;
+    private final LuaCoreBlockEntity blockEntity;
+    private final ContainerData syncedData;
 
     public DynamicContainerMenu(int containerId, Inventory playerInv, String menuId, BlockPos blockPos) {
         super(LuaCoreDataComponents.DYNAMIC_MENU, containerId);
@@ -38,10 +42,33 @@ public class DynamicContainerMenu extends AbstractContainerMenu {
                 ? mod.contentManager().getMenuDef(menuId).orElse(defaultDef(menuId))
                 : defaultDef(menuId);
 
-        Container resolved = null;
-        if (playerInv.player.level().getBlockEntity(blockPos) instanceof LuaCoreBlockEntity be) {
-            resolved = be.inventory();
+        LuaCoreBlockEntity foundBe = playerInv.player.level().getBlockEntity(blockPos) instanceof LuaCoreBlockEntity be ? be : null;
+        this.blockEntity = foundBe;
+        Container resolved = foundBe != null ? foundBe.inventory() : null;
+
+        // Live server->client ContainerData sync: [0]=energy, [1]=energyCap, [2]=fluidAmt, [3]=fluidCap, [4]=progress
+        if (foundBe != null && !playerInv.player.level().isClientSide()) {
+            this.syncedData = new ContainerData() {
+                @Override
+                public int get(int index) {
+                    return switch (index) {
+                        case 0 -> foundBe.energy();
+                        case 1 -> foundBe.energyCapacity();
+                        case 2 -> foundBe.fluidAmountMb();
+                        case 3 -> foundBe.fluidCapacityMb();
+                        case 4 -> foundBe.customData().getInt("progress");
+                        default -> 0;
+                    };
+                }
+                @Override
+                public void set(int index, int value) {}
+                @Override
+                public int getCount() { return 5; }
+            };
+        } else {
+            this.syncedData = new SimpleContainerData(5);
         }
+        this.addDataSlots(this.syncedData);
         int neededSlots = Math.max(1, definition.slots().size());
         this.container = resolved != null && resolved.getContainerSize() >= neededSlots
                 ? resolved
@@ -74,6 +101,11 @@ public class DynamicContainerMenu extends AbstractContainerMenu {
     public String menuId() { return menuId; }
     public BlockPos blockPos() { return blockPos; }
     public ContentDefinition.MenuDef definition() { return definition; }
+    public int syncedEnergy() { return syncedData.get(0); }
+    public int syncedEnergyCapacity() { return syncedData.get(1); }
+    public int syncedFluidAmount() { return syncedData.get(2); }
+    public int syncedFluidCapacity() { return syncedData.get(3); }
+    public int syncedProgress() { return syncedData.get(4); }
 
     @Override
     public boolean clickMenuButton(Player player, int buttonIndex) {
@@ -90,6 +122,9 @@ public class DynamicContainerMenu extends AbstractContainerMenu {
                 ctx.rawset("button_id", ValueFactory.valueOf(btn.id()));
                 ctx.rawset("player", WorldBridge.wrapPlayer(player));
                 ctx.rawset("pos", WorldBridge.wrapPos(blockPos));
+                if (blockEntity != null) {
+                    ctx.rawset("be", blockEntity.asLuaUserdata());
+                }
                 try {
                     mod.runtime().invokeFunction(fn, ctx);
                     return true;

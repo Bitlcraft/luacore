@@ -10,13 +10,19 @@ import com.luacore.runtime.profiler.LuaProfiler;
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
+import com.mojang.brigadier.suggestion.SuggestionProvider;
 import net.minecraft.ChatFormatting;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
+import net.minecraft.commands.SharedSuggestionProvider;
 import net.minecraft.commands.arguments.EntityArgument;
+import net.minecraft.commands.arguments.ResourceLocationArgument;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.HoverEvent;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.InteractionHand;
@@ -43,6 +49,17 @@ import java.util.Set;
  */
 public final class LuaCoreCommands {
     private LuaCoreCommands() {}
+
+    private static final SuggestionProvider<CommandSourceStack> SUGGEST_ALL_ITEMS = (ctx, builder) -> {
+        var mod = LuaCoreMod.getOrNull();
+        java.util.LinkedHashSet<String> ids = new java.util.LinkedHashSet<>();
+        if (mod != null) {
+            mod.contentManager().allItems().forEach(d -> ids.add(d.id()));
+            mod.contentManager().allBlocks().forEach(d -> { if (!d.noItem()) ids.add(d.id()); });
+        }
+        BuiltInRegistries.ITEM.keySet().forEach(rl -> ids.add(rl.toString()));
+        return SharedSuggestionProvider.suggest(ids, builder);
+    };
 
     public static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
         var root = Commands.literal("luacore")
@@ -80,12 +97,13 @@ public final class LuaCoreCommands {
                 .then(Commands.literal("give")
                         .requires(src -> src.hasPermission(2))
                         .then(Commands.argument("target", EntityArgument.player())
-                                .then(Commands.argument("item_id", StringArgumentType.string())
+                                .then(Commands.argument("item_id", ResourceLocationArgument.id())
+                                        .suggests(SUGGEST_ALL_ITEMS)
                                         .executes(ctx -> giveItem(ctx.getSource(), EntityArgument.getPlayer(ctx, "target"),
-                                                StringArgumentType.getString(ctx, "item_id"), 1))
+                                                ResourceLocationArgument.getId(ctx, "item_id"), 1))
                                         .then(Commands.argument("count", IntegerArgumentType.integer(1, 6400))
                                                 .executes(ctx -> giveItem(ctx.getSource(), EntityArgument.getPlayer(ctx, "target"),
-                                                        StringArgumentType.getString(ctx, "item_id"),
+                                                        ResourceLocationArgument.getId(ctx, "item_id"),
                                                         IntegerArgumentType.getInteger(ctx, "count")))))))
                 .then(Commands.literal("dump")
                         .requires(src -> src.hasPermission(2))
@@ -162,10 +180,32 @@ public final class LuaCoreCommands {
 
         // Register Lua-defined top-level basic commands (`luacore.commands.basic("heal", fn)`)
         for (String cmdName : LuaCoreMod.get().registeredBasicCommands()) {
-            dispatcher.register(Commands.literal(cmdName)
-                    .executes(ctx -> fireBasicCommand(ctx.getSource(), cmdName, ""))
-                    .then(Commands.argument("input", StringArgumentType.greedyString())
-                            .executes(ctx -> fireBasicCommand(ctx.getSource(), cmdName, StringArgumentType.getString(ctx, "input")))));
+            registerBasicCommandNode(dispatcher, cmdName);
+        }
+    }
+
+    public static void registerBasicCommandNode(CommandDispatcher<CommandSourceStack> dispatcher, String cmdName) {
+        if (dispatcher.getRoot().getChild(cmdName) != null) {
+            return;
+        }
+        dispatcher.register(Commands.literal(cmdName)
+                .executes(ctx -> fireBasicCommand(ctx.getSource(), cmdName, ""))
+                .then(Commands.argument("input", StringArgumentType.greedyString())
+                        .executes(ctx -> fireBasicCommand(ctx.getSource(), cmdName, StringArgumentType.getString(ctx, "input")))));
+    }
+
+    /**
+     * Dynamically mounts Lua-registered top-level commands (e.g. `/heal`) onto the live server dispatcher
+     * and pushes updated Tab-completion trees to all online players!
+     */
+    public static void syncBasicCommandsLive(MinecraftServer server) {
+        if (server == null) return;
+        CommandDispatcher<CommandSourceStack> dispatcher = server.getCommands().getDispatcher();
+        for (String cmdName : LuaCoreMod.get().registeredBasicCommands()) {
+            registerBasicCommandNode(dispatcher, cmdName);
+        }
+        for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+            server.getCommands().sendCommands(player);
         }
     }
 
@@ -187,16 +227,39 @@ public final class LuaCoreCommands {
         return 1;
     }
 
-    private static int giveItem(CommandSourceStack src, ServerPlayer target, String rawId, int count) {
-        ItemStack stack = ItemBridge.fromItemSpec(ItemSpec.parse(rawId).withCount(count));
+    private static int giveItem(CommandSourceStack src, ServerPlayer target, ResourceLocation requestedId, int count) {
+        String resolvedId = requestedId.toString();
+        ItemStack stack = ItemBridge.fromItemSpec(ItemSpec.parse(resolvedId).withCount(count));
+
+        // Convenience fallback: if player omitted namespace (e.g. `ruby_infuser` -> `minecraft:ruby_infuser`),
+        // look up matching path across registered LuaCore custom items & blocks!
+        if (stack.isEmpty() && "minecraft".equals(requestedId.getNamespace())) {
+            String path = requestedId.getPath();
+            var cm = LuaCoreMod.get().contentManager();
+            String match = cm.allItems().stream()
+                    .map(d -> d.id())
+                    .filter(id -> id.endsWith(":" + path))
+                    .findFirst()
+                    .orElseGet(() -> cm.allBlocks().stream()
+                            .map(d -> d.id())
+                            .filter(id -> id.endsWith(":" + path))
+                            .findFirst()
+                            .orElse(null));
+            if (match != null) {
+                resolvedId = match;
+                stack = ItemBridge.fromItemSpec(ItemSpec.parse(match).withCount(count));
+            }
+        }
+
         if (stack.isEmpty()) {
-            src.sendFailure(Component.literal("Unknown native or dynamic LuaCore item: " + rawId));
+            src.sendFailure(Component.literal("Unknown native or dynamic LuaCore item: " + requestedId));
             return 0;
         }
         if (!target.getInventory().add(stack)) {
             target.drop(stack, false);
         }
-        src.sendSuccess(() -> Component.literal("Gave " + count + "x " + rawId + " to " + target.getGameProfile().getName())
+        final String givenId = resolvedId;
+        src.sendSuccess(() -> Component.literal("Gave " + count + "x " + givenId + " to " + target.getGameProfile().getName())
                 .withStyle(ChatFormatting.GREEN), true);
         return 1;
     }

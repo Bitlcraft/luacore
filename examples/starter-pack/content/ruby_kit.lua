@@ -13,6 +13,7 @@ luacore.items.register("my_pack:ruby_blade", {
     rarity = "epic",
     glow = true,
     fire_resistant = true,
+    tags = { "#minecraft:swords", "#c:tools/melee_weapon" },
     texture_pixels = {
         palette = {
             ["."] = "transparent",
@@ -57,11 +58,38 @@ luacore.items.register("my_pack:ruby_blade", {
     end,
 })
 
--- 2. Custom Food Item
+-- 2. Custom Food Item (with inline 16x16 Pixel-Art Crystal Berry icon!)
 luacore.items.register("my_pack:crystal_berry", {
     type = "basic",
     name = "<aqua>Crystal Berry</aqua>",
     max_stack_size = 32,
+    texture_pixels = {
+        palette = {
+            ["."] = "transparent",
+            ["G"] = "#2ECC71",
+            ["C"] = "#00D2FF",
+            ["L"] = "#A8F0FF",
+            ["D"] = "#0077B6",
+        },
+        rows = {
+            "................",
+            ".......GG.......",
+            "......G..G......",
+            ".......GG.......",
+            ".....CCCCCC.....",
+            "....CLLCCCCD....",
+            "...CLLLCCCCCD...",
+            "...CLLCCCCCCCD..",
+            "...CCCCCCCCCCD..",
+            "...CCCCCCCCCCD..",
+            "....CCCCCCCCD...",
+            ".....CCCCCCDD...",
+            "......CCCDDD....",
+            ".......DDDD.....",
+            "................",
+            "................",
+        },
+    },
     food = {
         nutrition = 6,
         saturation = 0.8,
@@ -89,12 +117,20 @@ luacore.menus.register("my_pack:ruby_infuser_menu", {
     },
     on_button = function(ctx)
         if ctx.button_id == "infuse" then
-            ctx.player:tell("<aqua>Infusion triggered at " .. tostring(ctx.pos) .. "!</aqua>")
+            if ctx.be then
+                local used = ctx.be:extract_energy(50)
+                local prog = math.min(100, (ctx.be.data.progress or 0) + 25)
+                ctx.be.data.progress = prog
+                ctx.be:mark_dirty()
+                ctx.player:tell("<aqua>Infused! (-" .. tostring(used) .. " FE, progress " .. tostring(prog) .. "%, energy " .. tostring(ctx.be.energy) .. " FE)</aqua>")
+            else
+                ctx.player:tell("<aqua>Infusion triggered at " .. tostring(ctx.pos) .. "!</aqua>")
+            end
         end
     end,
 })
 
--- 4. Custom Block with BlockEntity (Energy + Inventory + Auto-Opening Menu + Server Tick!)
+-- 4. Custom Block with BlockEntity (Energy + Inventory + Auto-Opening Menu + Server Tick + Per-Face Pixel Art!)
 luacore.blocks.register("my_pack:ruby_infuser", {
     name = "Ruby Infuser",
     hardness = 3.5,
@@ -102,6 +138,71 @@ luacore.blocks.register("my_pack:ruby_infuser", {
     requires_tool = true,
     sound = "metal",
     light = 7,
+    texture_pixels = {
+        top = {
+            palette = { ["D"] = "#1C2030", ["B"] = "#394259", ["R"] = "#E61C42", ["L"] = "#FF778E" },
+            rows = {
+                "BBBBBBBBBBBBBBBB",
+                "BDDDDDDDDDDDDDDB",
+                "BDDBBBBBBBBBBDDB",
+                "BDDBDDDDDDDDBDDB",
+                "BDDBDDRRRRDBDDDB",
+                "BDDBDRLLLLRDDDDB",
+                "BDDBDRLRRLRDDDDB",
+                "BDDBDRLRRLRDDDDB",
+                "BDDBDRLLLLRDDDDB",
+                "BDDBDDRRRRDBDDDB",
+                "BDDBDDDDDDDDBDDB",
+                "BDDBBBBBBBBBBDDB",
+                "BDDDDDDDDDDDDDDB",
+                "BDDDDDDDDDDDDDDB",
+                "BDDDDDDDDDDDDDDB",
+                "BBBBBBBBBBBBBBBB",
+            },
+        },
+        side = {
+            palette = { ["D"] = "#1A1E2B", ["B"] = "#394259", ["R"] = "#E61C42", ["G"] = "#FFD700" },
+            rows = {
+                "BBBBBBBBBBBBBBBB",
+                "BDDDDDDDDDDDDDDB",
+                "BDDDDDDDDDDDDDDB",
+                "BDDGGGGGGGGGGDDB",
+                "BDDGDDDDDDDDGDDB",
+                "BDDGDDRRRRDDGDDB",
+                "BDDGDDRRRRDDGDDB",
+                "BDDGDDRRRRDDGDDB",
+                "BDDGDDRRRRDDGDDB",
+                "BDDGDDDDDDDDGDDB",
+                "BDDGGGGGGGGGGDDB",
+                "BDDDDDDDDDDDDDDB",
+                "BDDDDDDDDDDDDDDB",
+                "BDDDDDDDDDDDDDDB",
+                "BDDDDDDDDDDDDDDB",
+                "BBBBBBBBBBBBBBBB",
+            },
+        },
+        bottom = {
+            palette = { ["D"] = "#141722", ["B"] = "#2F374A" },
+            rows = {
+                "BBBBBBBBBBBBBBBB",
+                "BDDDDDDDDDDDDDDB",
+                "BDDDDDDDDDDDDDDB",
+                "BDDDDDDDDDDDDDDB",
+                "BDDDDDDDDDDDDDDB",
+                "BDDDDDDDDDDDDDDB",
+                "BDDDDDDDDDDDDDDB",
+                "BDDDDDDDDDDDDDDB",
+                "BDDDDDDDDDDDDDDB",
+                "BDDDDDDDDDDDDDDB",
+                "BDDDDDDDDDDDDDDB",
+                "BDDDDDDDDDDDDDDB",
+                "BDDDDDDDDDDDDDDB",
+                "BDDDDDDDDDDDDDDB",
+                "BDDDDDDDDDDDDDDB",
+                "BBBBBBBBBBBBBBBB",
+            },
+        },
+    },
     block_entity = {
         tick_interval = 20,
         inventory_slots = 2,
