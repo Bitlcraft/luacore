@@ -1,0 +1,157 @@
+package com.luacore.mc.data;
+
+import com.luacore.runtime.dsl.ItemSpec;
+import com.luacore.runtime.vm.LuaCoreRuntime;
+import com.luacore.runtime.vm.LuaValueCodec;
+import org.squiddev.cobalt.Constants;
+import org.squiddev.cobalt.LuaTable;
+import org.squiddev.cobalt.function.LibFunction;
+
+import java.util.*;
+import java.util.concurrent.CopyOnWriteArrayList;
+
+/**
+ * Built-in "MoreJS" vanilla gameplay hooks:
+ *  - Villager & Wandering Trader trades
+ *  - Potion brewing recipes
+ *  - Compostable recipes (with 1.21 villager AI flag!)
+ *  - Furnace fuels (`burn_time`)
+ *  - Strippable / Tillable / Oxidizable block transforms
+ */
+public final class VanillaGameplayEngine {
+    public record VillagerTradeSpec(
+            String profession,
+            int level,
+            String costA,
+            String costB,
+            String result,
+            int maxUses,
+            int villagerXp,
+            float priceMultiplier
+    ) {}
+
+    public record BrewingSpec(String inputPotion, String reagentItem, String outputPotion) {}
+
+    public record CompostableSpec(String itemOrTag, float chance, boolean villagerCompostable) {}
+
+    public record FuelSpec(String itemOrTag, int burnTicks) {}
+
+    private final LuaCoreRuntime runtime;
+    private final List<VillagerTradeSpec> villagerTrades = new CopyOnWriteArrayList<>();
+    private final List<VillagerTradeSpec> wanderingTrades = new CopyOnWriteArrayList<>();
+    private final Set<String> clearedProfessions = Collections.synchronizedSet(new HashSet<>());
+    private final List<BrewingSpec> brewingRecipes = new CopyOnWriteArrayList<>();
+    private final List<CompostableSpec> compostables = new CopyOnWriteArrayList<>();
+    private final Set<String> removedCompostables = Collections.synchronizedSet(new HashSet<>());
+    private final List<FuelSpec> fuels = new CopyOnWriteArrayList<>();
+    private final Map<String, String> strippables = new LinkedHashMap<>();
+    private final Map<String, String> tillables = new LinkedHashMap<>();
+
+    public VanillaGameplayEngine(LuaCoreRuntime runtime) {
+        this.runtime = runtime;
+    }
+
+    public void reset() {
+        villagerTrades.clear();
+        wanderingTrades.clear();
+        clearedProfessions.clear();
+        brewingRecipes.clear();
+        compostables.clear();
+        removedCompostables.clear();
+        fuels.clear();
+        strippables.clear();
+        tillables.clear();
+    }
+
+    public List<VillagerTradeSpec> villagerTrades() { return villagerTrades; }
+    public List<VillagerTradeSpec> wanderingTrades() { return wanderingTrades; }
+    public Set<String> clearedProfessions() { return clearedProfessions; }
+    public List<BrewingSpec> brewingRecipes() { return brewingRecipes; }
+    public List<CompostableSpec> compostables() { return compostables; }
+    public Set<String> removedCompostables() { return removedCompostables; }
+    public List<FuelSpec> fuels() { return fuels; }
+    public Map<String, String> strippables() { return strippables; }
+    public Map<String, String> tillables() { return tillables; }
+
+    public void installLuaBindings() {
+        LuaTable tbl = new LuaTable();
+
+        // Villager trades
+        tbl.rawset("add_villager_trade", LibFunction.create((s, specVal) -> {
+            LuaTable t = specVal.checkTable();
+            villagerTrades.add(new VillagerTradeSpec(
+                    ItemSpec.normalizeId(LuaValueCodec.optString(t, "profession", "minecraft:farmer")),
+                    Math.max(1, Math.min(5, LuaValueCodec.optInt(t, "level", 1))),
+                    t.rawget("cost").checkString(),
+                    LuaValueCodec.optString(t, "cost2", null),
+                    t.rawget("result").checkString(),
+                    LuaValueCodec.optInt(t, "max_uses", 12),
+                    LuaValueCodec.optInt(t, "xp", 5),
+                    LuaValueCodec.optFloat(t, "price_multiplier", 0.05f)
+            ));
+            return Constants.TRUE;
+        }));
+
+        tbl.rawset("clear_villager_trades", LibFunction.create((s, profVal) -> {
+            clearedProfessions.add(ItemSpec.normalizeId(profVal.checkString()));
+            return Constants.TRUE;
+        }));
+
+        tbl.rawset("add_wandering_trade", LibFunction.create((s, specVal) -> {
+            LuaTable t = specVal.checkTable();
+            wanderingTrades.add(new VillagerTradeSpec(
+                    "minecraft:wandering_trader",
+                    LuaValueCodec.optBool(t, "rare", false) ? 2 : 1,
+                    t.rawget("cost").checkString(),
+                    LuaValueCodec.optString(t, "cost2", null),
+                    t.rawget("result").checkString(),
+                    LuaValueCodec.optInt(t, "max_uses", 8),
+                    LuaValueCodec.optInt(t, "xp", 1),
+                    0.05f
+            ));
+            return Constants.TRUE;
+        }));
+
+        // Potion brewing
+        tbl.rawset("add_brewing", LibFunction.create((s, inVal, reagentVal, outVal) -> {
+            brewingRecipes.add(new BrewingSpec(
+                    ItemSpec.normalizeId(inVal.checkString()),
+                    reagentVal.checkString(),
+                    ItemSpec.normalizeId(outVal.checkString())
+            ));
+            return Constants.TRUE;
+        }));
+
+        // Compostables (1.21 villager flag supported!)
+        tbl.rawset("add_compostable", LibFunction.createV((s, args) -> {
+            String item = args.arg(1).checkString();
+            float chance = Math.max(0.0f, Math.min(1.0f, (float) args.arg(2).checkDouble()));
+            boolean villager = args.count() < 3 || args.arg(3).toBoolean();
+            compostables.add(new CompostableSpec(item, chance, villager));
+            return Constants.TRUE;
+        }));
+
+        tbl.rawset("remove_compostable", LibFunction.create((s, itemVal) -> {
+            removedCompostables.add(ItemSpec.normalizeId(itemVal.checkString()));
+            return Constants.TRUE;
+        }));
+
+        // Fuels
+        tbl.rawset("set_fuel", LibFunction.create((s, itemVal, ticksVal) -> {
+            fuels.add(new FuelSpec(itemVal.checkString(), Math.max(0, ticksVal.checkInteger())));
+            return Constants.TRUE;
+        }));
+
+        // Axe strippables & Hoe tillables
+        tbl.rawset("add_strippable", LibFunction.create((s, fromVal, toVal) -> {
+            strippables.put(ItemSpec.normalizeId(fromVal.checkString()), ItemSpec.normalizeId(toVal.checkString()));
+            return Constants.TRUE;
+        }));
+        tbl.rawset("add_tillable", LibFunction.create((s, fromVal, toVal) -> {
+            tillables.put(ItemSpec.normalizeId(fromVal.checkString()), ItemSpec.normalizeId(toVal.checkString()));
+            return Constants.TRUE;
+        }));
+
+        runtime.luacoreTable().rawset("gameplay", tbl);
+    }
+}

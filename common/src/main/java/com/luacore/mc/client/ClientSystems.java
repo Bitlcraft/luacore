@@ -1,0 +1,313 @@
+package com.luacore.mc.client;
+
+import com.luacore.mc.LuaCoreConstants;
+import com.luacore.mc.LuaCoreFolders;
+import com.luacore.mc.bridge.WorldBridge;
+import com.luacore.runtime.dsl.HudWidgetSpec;
+import com.luacore.runtime.dsl.TooltipRuleSpec;
+import com.luacore.runtime.vm.LuaCoreRuntime;
+import com.luacore.runtime.vm.LuaValueCodec;
+import org.squiddev.cobalt.Constants;
+import org.squiddev.cobalt.LuaTable;
+import org.squiddev.cobalt.LuaValue;
+import org.squiddev.cobalt.ValueFactory;
+import org.squiddev.cobalt.function.LibFunction;
+
+import javax.imageio.ImageIO;
+import java.awt.*;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.*;
+import java.util.List;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
+
+/**
+ * Shared state & Lua bindings for Client, Tooltips, Unified Recipe Viewers (JEI/REI/EMI),
+ * HUD / Painter v2, Lang overrides (with FULL override of existing keys!), Keybinds,
+ * Safe Auto-RGBA Window Icon, and One-Time Default Options.
+ */
+public final class ClientSystems {
+    public record KeybindSpec(String id, String category, int defaultKeyCode) {}
+    public record ViewerInfoEntry(String entryType, String target, List<String> lines) {}
+    public record ViewerGroupEntry(String entryType, String filter, String groupId, String displayName) {}
+    public record ViewerSubtypeEntry(String entryType, String itemId, List<String> componentIds) {}
+
+    private final LuaCoreRuntime runtime;
+    private final LuaCoreFolders folders;
+
+    // Tooltips (server-synced + client)
+    private final List<TooltipRuleSpec.Rule> tooltipRules = new CopyOnWriteArrayList<>();
+
+    // Unified Recipe Viewer operations (JEI / REI / EMI)
+    private final List<String> viewerAddedItems = new CopyOnWriteArrayList<>();
+    private final List<String> viewerHiddenItems = new CopyOnWriteArrayList<>();
+    private final List<String> viewerPurgedItems = new CopyOnWriteArrayList<>();
+    private final List<String> viewerRemovedCategories = new CopyOnWriteArrayList<>();
+    private final List<String> viewerRemovedRecipes = new CopyOnWriteArrayList<>();
+    private final List<ViewerInfoEntry> viewerInfos = new CopyOnWriteArrayList<>();
+    private final List<ViewerGroupEntry> viewerGroups = new CopyOnWriteArrayList<>();
+    private final List<ViewerSubtypeEntry> viewerSubtypes = new CopyOnWriteArrayList<>();
+
+    // Client HUD retained widgets
+    private final Map<String, HudWidgetSpec> clientHudWidgets = new ConcurrentHashMap<>();
+
+    // Lang overrides (locale -> key -> text; overrides existing vanilla/mod keys!)
+    private final Map<String, Map<String, String>> langOverrides = new ConcurrentHashMap<>();
+
+    // Custom keybinds
+    private final List<KeybindSpec> keybinds = new CopyOnWriteArrayList<>();
+
+    public ClientSystems(LuaCoreRuntime runtime, LuaCoreFolders folders) {
+        this.runtime = runtime;
+        this.folders = folders;
+    }
+
+    public void resetServerSyncable() {
+        tooltipRules.clear();
+        viewerAddedItems.clear();
+        viewerHiddenItems.clear();
+        viewerPurgedItems.clear();
+        viewerRemovedCategories.clear();
+        viewerRemovedRecipes.clear();
+        viewerInfos.clear();
+        viewerGroups.clear();
+        viewerSubtypes.clear();
+    }
+
+    public void resetClientOnly() {
+        clientHudWidgets.clear();
+        langOverrides.clear();
+    }
+
+    public List<TooltipRuleSpec.Rule> tooltipRules() { return tooltipRules; }
+    public List<String> viewerAddedItems() { return viewerAddedItems; }
+    public List<String> viewerHiddenItems() { return viewerHiddenItems; }
+    public List<String> viewerPurgedItems() { return viewerPurgedItems; }
+    public List<String> viewerRemovedCategories() { return viewerRemovedCategories; }
+    public List<String> viewerRemovedRecipes() { return viewerRemovedRecipes; }
+    public List<ViewerInfoEntry> viewerInfos() { return viewerInfos; }
+    public List<ViewerGroupEntry> viewerGroups() { return viewerGroups; }
+    public List<ViewerSubtypeEntry> viewerSubtypes() { return viewerSubtypes; }
+    public Map<String, HudWidgetSpec> clientHudWidgets() { return clientHudWidgets; }
+    public Map<String, String> langOverridesFor(String locale) {
+        return langOverrides.getOrDefault(locale.toLowerCase(Locale.ROOT), Map.of());
+    }
+    public List<KeybindSpec> keybinds() { return keybinds; }
+
+    public void replaceClientHudWidgets(List<HudWidgetSpec> widgets, boolean clearFirst) {
+        if (clearFirst) clientHudWidgets.clear();
+        for (HudWidgetSpec w : widgets) {
+            if (!w.visible()) {
+                clientHudWidgets.remove(w.id());
+            } else {
+                clientHudWidgets.put(w.id(), w);
+            }
+        }
+    }
+
+    public void installLuaBindings() {
+        LuaTable lc = runtime.luacoreTable();
+
+        // 1. luacore.tooltips
+        LuaTable tt = new LuaTable();
+        tt.rawset("add", LibFunction.createV((s, args) -> {
+            String filter = args.arg(1).checkString();
+            List<String> lines = LuaValueCodec.toStringList(args.arg(2));
+            TooltipRuleSpec.Requirements reqs = args.count() >= 3 && args.arg(3) instanceof LuaTable rt
+                    ? parseRequirements(rt) : TooltipRuleSpec.Requirements.NONE;
+            tooltipRules.add(new TooltipRuleSpec.Rule(filter, reqs,
+                    List.of(new TooltipRuleSpec.Action(TooltipRuleSpec.ActionType.ADD, -1, lines, null, null))));
+            return Constants.TRUE;
+        }));
+        tt.rawset("modify", LibFunction.create((s, filterVal, cfgVal) -> {
+            LuaTable cfg = cfgVal.checkTable();
+            TooltipRuleSpec.Requirements reqs = cfg.rawget("when") instanceof LuaTable wt
+                    ? parseRequirements(wt) : TooltipRuleSpec.Requirements.NONE;
+            List<TooltipRuleSpec.Action> actions = new ArrayList<>();
+            if (LuaValueCodec.optBool(cfg, "clear", false)) {
+                actions.add(new TooltipRuleSpec.Action(TooltipRuleSpec.ActionType.CLEAR, -1, List.of(), null, null));
+            }
+            List<String> addLines = LuaValueCodec.toStringList(cfg.rawget("add"));
+            if (!addLines.isEmpty()) {
+                actions.add(new TooltipRuleSpec.Action(TooltipRuleSpec.ActionType.ADD, -1, addLines, null, null));
+            }
+            String dynId = LuaValueCodec.optString(cfg, "dynamic", null);
+            if (dynId != null) {
+                actions.add(new TooltipRuleSpec.Action(TooltipRuleSpec.ActionType.DYNAMIC, -1, List.of(), null, dynId));
+            }
+            tooltipRules.add(new TooltipRuleSpec.Rule(filterVal.checkString(), reqs, actions));
+            return Constants.TRUE;
+        }));
+        lc.rawset("tooltips", tt);
+
+        // 2. luacore.recipe_viewer (Unified JEI / REI / EMI)
+        LuaTable rv = new LuaTable();
+        rv.rawset("add", LibFunction.create((s, entryVal) -> {
+            viewerAddedItems.addAll(LuaValueCodec.toStringList(entryVal));
+            return Constants.TRUE;
+        }));
+        rv.rawset("hide", LibFunction.create((s, entryVal) -> {
+            viewerHiddenItems.addAll(LuaValueCodec.toStringList(entryVal));
+            return Constants.TRUE;
+        }));
+        rv.rawset("purge", LibFunction.create((s, entryVal) -> {
+            viewerPurgedItems.addAll(LuaValueCodec.toStringList(entryVal));
+            return Constants.TRUE;
+        }));
+        rv.rawset("remove_category", LibFunction.create((s, catVal) -> {
+            viewerRemovedCategories.addAll(LuaValueCodec.toStringList(catVal));
+            return Constants.TRUE;
+        }));
+        rv.rawset("remove_recipe", LibFunction.create((s, recVal) -> {
+            viewerRemovedRecipes.addAll(LuaValueCodec.toStringList(recVal));
+            return Constants.TRUE;
+        }));
+        rv.rawset("info", LibFunction.create((s, targetVal, linesVal) -> {
+            viewerInfos.add(new ViewerInfoEntry("item", targetVal.checkString(), LuaValueCodec.toStringList(linesVal)));
+            return Constants.TRUE;
+        }));
+        rv.rawset("group", LibFunction.createV((s, args) -> {
+            viewerGroups.add(new ViewerGroupEntry(
+                    "item", args.arg(1).checkString(), args.arg(2).checkString(), args.arg(3).checkString()));
+            return Constants.TRUE;
+        }));
+        rv.rawset("subtypes", LibFunction.create((s, itemVal, compsVal) -> {
+            viewerSubtypes.add(new ViewerSubtypeEntry("item", itemVal.checkString(), LuaValueCodec.toStringList(compsVal)));
+            return Constants.TRUE;
+        }));
+        lc.rawset("recipe_viewer", rv);
+
+        // 3. luacore.hud (Painter v2 client side)
+        LuaTable hud = new LuaTable();
+        hud.rawset("set", LibFunction.create((s, idVal, specVal) -> {
+            HudWidgetSpec w = WorldBridge.parseHudWidget(idVal.checkString(), specVal.checkTable());
+            clientHudWidgets.put(w.id(), w);
+            return Constants.TRUE;
+        }));
+        hud.rawset("remove", LibFunction.create((s, idVal) -> {
+            clientHudWidgets.remove(idVal.checkString());
+            return Constants.TRUE;
+        }));
+        hud.rawset("clear", LibFunction.create(s -> {
+            clientHudWidgets.clear();
+            return Constants.TRUE;
+        }));
+        lc.rawset("hud", hud);
+
+        // 4. luacore.lang (FULL override of existing and new keys!)
+        LuaTable lang = new LuaTable();
+        lang.rawset("set", LibFunction.create((s, localeVal, keyVal, textVal) -> {
+            langOverrides
+                    .computeIfAbsent(localeVal.checkString().toLowerCase(Locale.ROOT), k -> new ConcurrentHashMap<>())
+                    .put(keyVal.checkString(), textVal.checkString());
+            return Constants.TRUE;
+        }));
+        lang.rawset("set_all", LibFunction.create((s, localeVal, mapVal) -> {
+            Map<String, String> target = langOverrides
+                    .computeIfAbsent(localeVal.checkString().toLowerCase(Locale.ROOT), k -> new ConcurrentHashMap<>());
+            for (Map.Entry<String, Object> e : LuaValueCodec.tableToMap(mapVal.checkTable()).entrySet()) {
+                target.put(e.getKey(), String.valueOf(e.getValue()));
+            }
+            return Constants.TRUE;
+        }));
+        lc.rawset("lang", lang);
+
+        // 5. luacore.keybinds
+        LuaTable kb = new LuaTable();
+        kb.rawset("register", LibFunction.create((s, idVal, cfgVal) -> {
+            LuaTable cfg = cfgVal.checkTable();
+            String id = idVal.checkString();
+            keybinds.add(new KeybindSpec(
+                    id,
+                    LuaValueCodec.optString(cfg, "category", "key.categories.luacore"),
+                    LuaValueCodec.optInt(cfg, "key", 75) // GLFW_KEY_K default
+            ));
+            LuaValue cb = cfg.rawget("on_press");
+            if (!cb.isNil() && cb.type() == Constants.TFUNCTION) {
+                runtime.callbackRegistry().register(id, "on_press", runtime.activeLoadingSide(), cb, runtime.activeChunkName());
+            }
+            return ValueFactory.valueOf(id);
+        }));
+        lc.rawset("keybinds", kb);
+    }
+
+    /**
+     * Safely loads `luacore/config/packicon.png` and converts ANY color depth (including 24-bit RGB!)
+     * into 32-bit ARGB/RGBA PNG bytes — completely preventing KubeJS's notorious 24-bit JVM crash!
+     */
+    public Optional<byte[]> loadSafeRgbaWindowIcon(String iconFileName) {
+        if (iconFileName == null || iconFileName.isBlank()) return Optional.empty();
+        Path iconPath = folders.configDir().resolve(iconFileName);
+        if (!Files.isRegularFile(iconPath)) return Optional.empty();
+        try {
+            BufferedImage src = ImageIO.read(iconPath.toFile());
+            if (src == null) return Optional.empty();
+            BufferedImage rgba = new BufferedImage(src.getWidth(), src.getHeight(), BufferedImage.TYPE_INT_ARGB);
+            Graphics2D g = rgba.createGraphics();
+            g.drawImage(src, 0, 0, null);
+            g.dispose();
+            ByteArrayOutputStream baos = new ByteArrayOutputStream();
+            ImageIO.write(rgba, "PNG", baos);
+            return Optional.of(baos.toByteArray());
+        } catch (IOException e) {
+            LuaCoreConstants.LOG.warn("Failed reading packicon {}: {}", iconPath, e.getMessage());
+            return Optional.empty();
+        }
+    }
+
+    /**
+     * Applies `luacore/config/defaultoptions.txt` ONCE on first modpack launch (never overwrites user choices later).
+     */
+    public void applyDefaultOptionsOnce(Path gameDir) {
+        Path marker = folders.localDir().resolve(".defaultoptions_applied");
+        Path defaultsFile = folders.configDir().resolve("defaultoptions.txt");
+        if (Files.exists(marker) || !Files.isRegularFile(defaultsFile)) {
+            return;
+        }
+        try {
+            Path mcOptions = gameDir.resolve("options.txt");
+            Map<String, String> merged = new LinkedHashMap<>();
+            if (Files.isRegularFile(mcOptions)) {
+                for (String line : Files.readAllLines(mcOptions, StandardCharsets.UTF_8)) {
+                    int idx = line.indexOf(':');
+                    if (idx > 0) merged.put(line.substring(0, idx), line.substring(idx + 1));
+                }
+            }
+            for (String line : Files.readAllLines(defaultsFile, StandardCharsets.UTF_8)) {
+                String trimmed = line.trim();
+                if (trimmed.isEmpty() || trimmed.startsWith("#")) continue;
+                int idx = trimmed.indexOf(':');
+                if (idx > 0) merged.put(trimmed.substring(0, idx), trimmed.substring(idx + 1));
+            }
+            List<String> outLines = merged.entrySet().stream().map(e -> e.getKey() + ":" + e.getValue()).toList();
+            Files.write(mcOptions, outLines, StandardCharsets.UTF_8);
+            Files.writeString(marker, "applied\n", StandardCharsets.UTF_8);
+            LuaCoreConstants.LOG.info("Applied luacore/config/defaultoptions.txt for first boot.");
+        } catch (IOException e) {
+            LuaCoreConstants.LOG.warn("Failed applying defaultoptions.txt: {}", e.getMessage());
+        }
+    }
+
+    private static TooltipRuleSpec.Requirements parseRequirements(LuaTable t) {
+        Boolean shift = t.rawget("shift").isNil() ? null : t.rawget("shift").toBoolean();
+        Boolean ctrl = t.rawget("ctrl").isNil() ? null : t.rawget("ctrl").toBoolean();
+        Boolean alt = t.rawget("alt").isNil() ? null : t.rawget("alt").toBoolean();
+        Boolean adv = t.rawget("advanced").isNil() ? null : t.rawget("advanced").toBoolean();
+        Boolean creative = t.rawget("creative").isNil() ? null : t.rawget("creative").toBoolean();
+        Map<String, Boolean> stages = new LinkedHashMap<>();
+        if (t.rawget("stages") instanceof LuaTable st) {
+            try {
+                for (Map.Entry<String, Object> e : LuaValueCodec.tableToMap(st).entrySet()) {
+                    stages.put(e.getKey(), Boolean.TRUE.equals(e.getValue()));
+                }
+            } catch (Exception ignored) {
+            }
+        }
+        return new TooltipRuleSpec.Requirements(shift, ctrl, alt, adv, creative, stages);
+    }
+}

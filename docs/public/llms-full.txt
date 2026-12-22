@@ -1,0 +1,1590 @@
+# LuaCore — Complete Single-File Wiki & API Reference (MC 1.21.1 NeoForge & Fabric)
+
+> Auto-generated from the official LuaCore VitePress documentation for offline reading and AI-assisted modpack development.
+
+
+---
+<!-- source: guide/getting-started.md -->
+
+# Introduction & Installation
+
+**LuaCore** is a modern, high-performance Lua scripting and modpack customization engine for **Minecraft 1.21.1** on both **NeoForge** and **Fabric**.
+
+## Why LuaCore?
+
+| Capability | LuaCore v1.0 | Traditional JS Scripting |
+|---|---|---|
+| **Loaders (1.21.1)** | Native **NeoForge + Fabric** | NeoForge-only (7.x) |
+| **Add new item/block/GUI live** | **Zero-restart** via Auto-Promotion Dual-Engine | Full 2–5 min game restart |
+| **Hot-reload custom item/block callbacks** | Built-in `LiveCallbackRegistry` | Requires `global.fn` indirection |
+| **IDE Autocomplete** | Built-in `/luacore dump` (LuaLS `---@meta`) | Requires external ProbeJS addon |
+| **Loot Tables** | Built-in `luacore.loot` engine | Requires LootJS addon |
+| **Worldgen (1.21.1)** | Built-in `luacore.worldgen` DSL | Disabled / raw JSON only |
+| **Villager Trades / Brewing / Fuels** | Built-in `luacore.gameplay` | Requires MoreJS addon |
+| **HUD Overlays & Container Menus** | Built-in `luacore.hud` + `luacore.menus` | Painter removed >1.21; needs ScreenJS |
+| **Persistent Data Syntax (1.21.1)** | `player.data.key = value` metatable | Verbose `putBoolean`/`getBoolean` |
+| **Infinite Loop Protection** | Built-in Cobalt instruction watchdog | Can freeze server thread |
+
+## Requirements
+
+- **Minecraft:** `1.21.1`
+- **Java:** `21`
+- **NeoForge:** `21.1.x` (zero required library mods!)
+- **Fabric:** Fabric Loader `0.16+` + **Fabric API**
+
+## Installation
+
+1. Download the matching `.jar` (`luacore-neoforge-1.21.1-*.jar` or `luacore-fabric-1.21.1-*.jar`).
+2. Drop it into your Minecraft instance's `mods/` folder.
+3. Launch Minecraft once — LuaCore automatically generates the `./luacore/` workspace directory and configs.
+4. Join a world and run `/luacore dump` to generate VS Code / LuaLS autocomplete definitions.
+
+## Your First Script (Zero Restart!)
+
+Create `luacore/content/hello_item.lua`:
+
+```lua
+luacore.items.register("my_pack:spark_wand", {
+    name = "<aqua><bold>Spark Wand</bold></aqua>",
+    max_stack_size = 1,
+    glow = true,
+    on_use = function(ctx)
+        if not ctx.is_client then
+            ctx.player:actionbar("<gold>Zap!</gold>")
+            ctx.player:play_sound("minecraft:entity.experience_orb.pickup", 1.0, 1.2)
+        end
+        return true
+    end,
+})
+```
+
+In-game, run:
+
+```
+/luacore reload
+/luacore give @s my_pack:spark_wand
+```
+
+No restart required! And the next time you restart Minecraft, `my_pack:spark_wand` automatically promotes into a 100% native Minecraft registry item.
+
+
+---
+<!-- source: guide/folders-and-reloading.md -->
+
+# Folder Structure & Reloading
+
+LuaCore creates a clean `./luacore/` directory inside your Minecraft game folder on first launch.
+
+## Directory Layout
+
+| Folder | Purpose | How to Reload |
+|---|---|---|
+| `luacore/content/` | **Auto-Promotion Dual-Engine** definitions (items, blocks, fluids, effects, menus, portals, tabs, tiers). | `/luacore reload` activates new items/blocks/menus live without restart & updates all callbacks; restarts promote `auto` items/blocks natively. |
+| `luacore/startup_scripts/` | Boot-only startup hooks and vanilla content modifications. | Full game restart (top-level callbacks update on reload). |
+| `luacore/server_scripts/` | Recipes, tags, loot, worldgen, trades, brewing, commands, stages, and gameplay events. | `/luacore reload` or vanilla `/reload`. |
+| `luacore/client_scripts/` | Client-only dynamic tooltips, HUD, lang overrides, keybinds, client visuals. | `/luacore reload client` or `F3 + T`. |
+| `luacore/lib/` | Reusable Lua modules imported anywhere via `require("module.name")`. | Automatically cleared & reloaded on `/luacore reload`. |
+| `luacore/assets/` | Forced virtual Resource Pack (supports dropping `.zip` packs inside!). | `F3 + T`. |
+| `luacore/data/` | Forced virtual Data Pack (supports dropping `.zip` packs inside!). | `/reload`. |
+| `luacore/config/` | Distributable JSON configs (`common.json`, `client.json`), `defaultoptions.txt`, `packicon.png`, `luacore.classfilter.txt`. **Only directory (+ world dir) writable by `luacore.io`/`luacore.json`.** | `/luacore reload config`. |
+| `luacore/local/` | Local developer flags (`dev.json`) — never accidentally shipped in modpacks! | `/luacore reload config`. |
+| `luacore/local_scripts/` | Dedicated server admin override scripts (survive modpack updates). | `/luacore reload`. |
+| `luacore/exported/` | Offline HTML docs (`/luacore docs`) and dumps. | Output folder. |
+
+## Virtual Pack Priority Order
+
+1. User-enabled Resource Packs / Data Packs (highest priority — players can always override pack textures)
+2. `.zip` packs placed inside `luacore/assets/` or `luacore/data/`
+3. Loose files inside `luacore/assets/` or `luacore/data/`
+4. Programmatically generated LuaCore assets/data (`luacore.data.json`, auto-generated models/recipes/worldgen)
+
+## Script Headers & Deterministic Cross-OS Loading
+
+LuaCore loads scripts in **strict deterministic order** on Windows, Linux, and macOS:
+1. Higher `--@priority` runs first (default `0`).
+2. Case-insensitive alphabetical path order (`/`-normalized).
+
+Place stackable directive comments at the top of any `.lua` file:
+
+```lua
+--@priority: 20
+--@requires: create, farmersdelight
+--@packmode: expert
+--@ignored: false
+```
+
+- `--@priority: <int>` — Controls load order across files.
+- `--@requires: <modid> [, <modid2>]` — Skips file unless **all** listed mods are installed (multiple `--@requires` lines act as logical AND).
+- `--@packmode: <mode>` — Loads only when `packMode` in `luacore/config/common.json` matches (switch live with `/luacore packmode <mode>`).
+- `--@ignored: true` — Completely skips loading the script.
+
+## Reusable Modules with `require()`
+
+Unlike JS scripting mods that dump everything into a mutable `global` bag, LuaCore ships a **sandboxed `require()`**:
+
+```lua
+-- luacore/lib/utils/colors.lua
+local M = {}
+M.ACCENT = "<#4F7CFF>"
+return M
+```
+
+```lua
+-- luacore/server_scripts/welcome.lua
+local colors = require("utils.colors")
+luacore.events.on("player.logged_in", function(e)
+    e.player:tell(colors.ACCENT .. "Welcome back!")
+end)
+```
+
+## Auto-Reload on File Save
+
+Enable `"autoReloadOnSave": true` in `luacore/config/common.json` to automatically reload scripts 350 ms after saving any `.lua`, `.json`, or `.png` file in your editor!
+
+
+---
+<!-- source: guide/core-concepts.md -->
+
+# Core Concepts
+
+## ItemStack String & Table DSL
+
+Anywhere LuaCore expects an item stack (recipes, loot, `player:give`, trades), pass either a concise string or a declarative table:
+
+```lua
+-- String DSL (minecraft: namespace is optional)
+"apple"
+"minecraft:diamond_sword"
+"3x minecraft:stick"
+"my_pack:ruby_blade" -- works for BOTH native and zero-restart dynamic items!
+
+-- Table DSL (with 1.21 Data Components!)
+player:give({
+    id = "minecraft:diamond_sword",
+    count = 1,
+    name = "<gold><bold>Excalibur</bold></gold>",
+    lore = {
+        "<gray>Forged in ancient flame</gray>",
+        "<aqua>Bound to the wielder</aqua>",
+    },
+    damage = 10,
+    data = { tier = 3, owner = "Arthur" },
+})
+```
+
+### ItemStack Properties & Methods
+
+| Member | Type | Description |
+|---|---|---|
+| `stack.id` | `string` | Logical ID (`"my_pack:ruby_blade"`, even when backed by a Dynamic Carrier) |
+| `stack.raw_id` | `string` | Underlying Minecraft registry ID |
+| `stack.mod` | `string` | Namespace (`"minecraft"`, `"my_pack"`) |
+| `stack.count` | `integer` | Writable stack size (`stack.count = 16`) |
+| `stack.damage` / `stack.max_damage` | `integer` | Current / maximum durability |
+| `stack.is_dynamic` | `boolean` | `true` if currently running on a zero-restart Dynamic Carrier |
+| `stack.tags` | `string[]` | List of `"#namespace:path"` item tags |
+| `stack.data` | `CompoundTag` | Live `custom_data` component proxy |
+| `stack:has_tag(tag)` | `boolean` | Checks item tag (`"#c:ingots/iron"` or `"c:ingots/iron"`) |
+| `stack:with_count(n)` | `ItemStack` | Returns copy with count `n` |
+| `stack:shrink(n)` / `stack:grow(n)` | `ItemStack` | Mutates stack count in place |
+| `stack:with_name(text)` / `stack:with_lore(lines)` | `ItemStack` | Returns copy with custom name/lore |
+| `stack:has_enchantment(id)` | `boolean` | Checks whether enchantment ID is present |
+| `stack:to_lua_spec()` | `string` | Formats copy-pasteable Lua literal |
+
+## Ingredient DSL
+
+Supported uniformly across recipes, loot, tooltips, and filters:
+
+| Syntax | Meaning |
+|---|---|
+| `"-"` | Empty ingredient (matches nothing) |
+| `"*"` | Wildcard (matches any non-air item) |
+| `"minecraft:iron_ingot"` | Single item ID |
+| `"#c:ingots/iron"` | Item tag (no `Ingredient.of(...)` wrapper ever needed!) |
+| `"@create"` | Every item from a mod namespace |
+| `"/.*_sword$/"` | Regex match against item IDs |
+| `{ "minecraft:coal", "minecraft:charcoal" }` | Array union (matches any) |
+
+## Persistent Data (`player.data`, `level.data`, `server.data`, `be.data`)
+
+LuaCore exposes Minecraft `CompoundTag` persistent storage with clean Lua metatable indexing — **restoring ergonomic property access in MC 1.21.1**!
+
+```lua
+luacore.events.on("player.logged_in", function(e)
+    local d = e.player.data
+    if not d.starter_received then
+        d.starter_received = true
+        d.login_count = 1
+        d.tags = { "vip", "beta" }
+    else
+        d.login_count = (d.login_count or 0) + 1
+    end
+end)
+```
+
+### Explicit Typed NBT Constructors (`luacore.nbt`)
+
+Need exact NBT primitives or arrays without JVM overload headaches? Use `luacore.nbt`:
+
+```lua
+player.data.small_flag = luacore.nbt.byte(1)
+player.data.big_timestamp = luacore.nbt.long(1700000000000)
+player.data.scores = luacore.nbt.int_array({ 10, 20, 30 })
+player.data.owner_uuid = luacore.nbt.uuid("123e4567-e89b-12d3-a456-426614174000")
+```
+
+## Unified Text & Mini-Tags
+
+Every message, display name, tooltip, HUD text, and menu title accepts **Mini-tags** OR rich Lua tables:
+
+```lua
+-- Mini-tags
+player:tell("<gold><bold>Quest Complete!</bold></gold> <#55FF55>+500 XP")
+
+-- Rich table with hover & click actions
+player:tell({
+    text = "[Click to Heal]",
+    color = "aqua",
+    bold = true,
+    hover = "<gray>Runs /heal immediately</gray>",
+    click_command = "/heal",
+})
+```
+
+## Cross-Loader Fluid Units (`luacore.fluid_amounts`)
+
+NeoForge uses **1000 mB / bucket** while Fabric uses **81,000 droplets / bucket**. Use `luacore.fluid_amounts` so your scripts work identically on both loaders:
+
+```lua
+local one_bucket = luacore.fluid_amounts.BUCKET      -- 1000 (NeoForge) / 81000 (Fabric)
+local one_ingot  = luacore.fluid_amounts.INGOT       -- 90 / 9000
+local custom     = luacore.fluid_amounts.from_mb(250) -- 250 / 20250
+```
+
+## Sandboxed File I/O & JSON (`luacore.io` / `luacore.json`)
+
+Scripts can safely persist custom config/data inside `luacore/config/` (path traversal `..` and symlinks outside the sandbox are blocked):
+
+```lua
+luacore.json.write("my_pack/balance.json", { boss_hp = 500, hard_mode = true })
+local cfg = luacore.json.read("my_pack/balance.json")
+console.info("Loaded boss HP:", cfg.boss_hp)
+```
+
+## Time Constants & ID Helpers
+
+- Global constants: `TICK` (`50`), `SECOND` (`1000`), `MINUTE` (`60000`), `HOUR` (`3600000`).
+- ID helpers (100% `Locale.ROOT`-safe): `luacore.id.normalize("apple")` → `"minecraft:apple"`, `luacore.id.namespace(id)`, `luacore.id.path(id)`.
+
+
+---
+<!-- source: guide/ide-and-tooling.md -->
+
+# IDE Setup & Built-in LuaLS Autocomplete
+
+Unlike KubeJS (which requires installing the third-party `ProbeJS` addon), **LuaCore ships native IDE type stub generation and offline HTML documentation right out of the box.**
+
+## VS Code / Neovim / Zed / IntelliJ Setup (60 Seconds)
+
+1. Install the **Lua (`sumneko.lua` / LuaLS)** extension in VS Code (or enable `lua_ls` in Neovim/Zed).
+2. Join your Minecraft world and run:
+   ```
+   /luacore dump
+   ```
+3. Open your `luacore/` folder in VS Code.
+
+LuaCore automatically creates:
+- `luacore/.luarc.json` — pre-configured with `runtime.version = "Lua 5.2"`, `lib/?.lua` module search paths, and `.luacore/types` workspace library!
+- `luacore/.luacore/types/luacore_api.lua` — complete `---@meta` EmmyLua/LuaCATS class & method definitions.
+- `luacore/.luacore/types/luacore_events.lua` — literal union of all event IDs with side badges.
+- `luacore/.luacore/types/alias_*.lua` — chunked literal string unions for every live registry in your modpack (`ItemId`, `BlockId`, `FluidId`, `EntityId`, `SoundId`, `MobEffectId`)!
+
+::: tip Why chunked aliases?
+Large 400-mod packs can choke TypeScript servers (`tsserver`). LuaCore caps and chunks registry literal unions cleanly so LuaLS stays instant even in massive modpacks.
+:::
+
+## Offline Single-File HTML Modpack Docs
+
+Want a searchable reference reflecting **your exact installed modlist** (including plugin contributions) without opening an editor? Run:
+
+```
+/luacore docs
+```
+
+This generates a zero-dependency dark-mode HTML file at `luacore/exported/luacore-docs.html` that opens in any browser offline.
+
+## Watchdog & Safe Debugging
+
+LuaCore's Cobalt VM attaches an instruction-count and timeout watchdog (`maxInstructionsPerCall` & `maxMillisPerCall` in `luacore/config/common.json`):
+- Accidental infinite loops (`while true do end`) are aborted cleanly with the exact `.lua` file and line number — **never freezing or crashing your Minecraft server**.
+- Use `console.info(...)`, `console.warn(...)`, `console.error(...)`, or `print(...)` for clean logs.
+
+
+---
+<!-- source: guide/commands.md -->
+
+# Built-in Commands & Profiler
+
+All commands are accessible via `/luacore` or the short alias `/lc`.
+
+| Command | Permission | Description |
+|---|---|---|
+| `/luacore reload [scope]` | OP (2) | Hot-reloads scripts without restarting Minecraft! Scopes: `all` (default), `content` (re-reads `content/*.lua`, updates callbacks & activates new dynamic items/blocks/menus), `client`, `lang`, `config`. |
+| `/luacore give <player> <id> [count]` | OP (2) | Gives **any** native OR zero-restart dynamic LuaCore item (e.g. `/luacore give @s my_pack:ruby_blade 1`). |
+| `/luacore hand` | Any player | Inspects main-hand item and prints click-to-copy valid Lua literals (`"id"`, `"@mod"`, `"#tags"`). |
+| `/luacore offhand` | Any player | Same inspector for the off-hand item. |
+| `/luacore packmode [mode]` | OP (2) | Views or switches active `--@packmode` and reloads scripts immediately. |
+| `/luacore dump` | OP (2) | Generates LuaLS `---@meta` type stubs and `.luarc.json` in `luacore/`. |
+| `/luacore docs` | OP (2) | Generates single-file searchable offline HTML docs at `luacore/exported/luacore-docs.html`. |
+| `/luacore profile start` | OP (2) | Starts the low-overhead per-listener Lua execution profiler. |
+| `/luacore profile top` | OP (2) | Prints the top 10 slowest Lua listeners (total ms, avg ms, peak ms, call count). |
+| `/luacore profile stop` | OP (2) | Stops profiling and prints final top 10 breakdown. |
+| `/luacore stage add <player> <stage>` | OP (2) | Grants a built-in LuaCore progression stage and syncs to client. |
+| `/luacore stage remove <player> <stage>` | OP (2) | Removes a progression stage. |
+| `/luacore stage list <player>` | OP (2) | Lists all active stages for a player. |
+| `/luacore help` | Any player | Shows command summary and wiki link. |
+
+## Finding Laggy Scripts with `/luacore profile`
+
+```
+/luacore profile start
+... play for 30 seconds ...
+/luacore profile stop
+```
+
+Example output:
+```text
+=== LuaCore Profiler (Stopped) ===
+  14.210 ms total | 0.024 ms avg | 0.890 ms peak | 600 calls — server.tick @ @server_scripts/weather.lua
+   1.120 ms total | 0.112 ms avg | 0.310 ms peak |  10 calls — block.right_clicked @ @server_scripts/altar.lua
+```
+
+
+---
+<!-- source: content/dual-engine.md -->
+
+# Zero-Restart Auto-Promotion (Dual-Engine)
+
+LuaCore's signature feature is the **Auto-Promotion Dual-Engine**, which solves Minecraft modding's biggest productivity bottleneck: waiting 2–5 minutes restarting the game every time you add or tweak a custom item, block, or GUI.
+
+## How It Works
+
+LuaCore pre-registers a small set of polymorphic **Dynamic Carriers** at startup (`luacore:dynamic_basic`, `luacore:dynamic_sword`, `luacore:dynamic_block_solid`, `luacore:dynamic_menu`, etc.) together with a custom MC 1.21.1 Data Component (`luacore:dynamic_id`).
+
+Every content definition in `luacore/content/*.lua` supports three `mode` values (default `"auto"`):
+
+| Mode | Added While Running (`/luacore reload`) | Next Game Boot / Modpack Release |
+|---|---|---|
+| `"auto"` *(recommended)* | **Instant zero-restart** via Dynamic Carrier + 1.21 Data Components! | Automatically promoted to a **100% native `BuiltInRegistries` entry**, and dev stacks auto-migrate seamlessly! |
+| `"dynamic"` | Instant zero-restart via Dynamic Carrier | Always stays Dynamic Carrier (lightweight virtual content) |
+| `"native"` | Callbacks/assets update; new ID activates on restart | 100% native `BuiltInRegistries` entry |
+
+## What Works With Zero Restart?
+
+| System | Zero-Restart Adding? | Zero-Restart Editing Behavior / Callbacks? |
+|---|---|---|
+| **Items, Tools, Armor, Food, Music Discs** | ✅ Instant (`auto` / `dynamic`) | ✅ Always (`LiveCallbackRegistry`) |
+| **Blocks & BlockEntities** | ✅ Instant (`auto` / `dynamic`) | ✅ Always (`LiveCallbackRegistry`) |
+| **Interactive Container Menus (`luacore.menus`)** | ✅ **100% Always** | ✅ **100% Always** |
+| **HUD Overlays (`luacore.hud`)** | ✅ **100% Always** | ✅ **100% Always** |
+| **Recipes, Tags, Loot, Trades, Tooltips, Events** | ✅ **100% Always** | ✅ **100% Always** |
+| **Fluids & Native Potion MobEffects** | ⚠️ Native on boot | ✅ Callbacks & assets hot-reload |
+
+## Live Prototyping Workflow
+
+1. Keep Minecraft open in your test world.
+2. Create or edit `luacore/content/my_weapon.lua`.
+3. Drop a 16×16 texture at `luacore/assets/my_pack/textures/item/my_weapon.png`.
+4. Run `/luacore reload` (or enable `"autoReloadOnSave": true` in `luacore/config/common.json`).
+5. Run `/luacore give @s my_pack:my_weapon` — your brand-new item, name, lore, durability, food stats, and `on_use`/`on_hurt_enemy` callbacks work immediately!
+6. When you ship your modpack, every `"auto"` item and block is registered natively on boot for 100% compatibility with vanilla `#tags`, `/give`, worldgen, Create, AE2, and Mekanism.
+
+
+---
+<!-- source: content/items.md -->
+
+# Items, Tools, Armor, Food & Music Discs
+
+Register custom items inside `luacore/content/*.lua` using `luacore.items.register(id, config)`.
+
+## Supported Item Types (`type`)
+
+- `"basic"` (default)
+- Tools: `"sword"`, `"pickaxe"`, `"axe"`, `"shovel"`, `"hoe"`, `"shears"`
+- Armor: `"helmet"`, `"chestplate"`, `"leggings"`, `"boots"`
+- Special: `"bow"`, `"music_disc"`
+
+## Full Configuration Reference
+
+```lua
+luacore.items.register("my_pack:solar_blade", {
+    mode = "auto",              -- "auto" (default), "dynamic", or "native"
+    type = "sword",             -- item type preset
+    name = "<gold><bold>Solar Blade</bold></gold>",
+    max_stack_size = 1,         -- 1..99 (auto-forced to 1 when durability > 0)
+    durability = 2500,          -- max damage
+    rarity = "epic",            -- "common", "uncommon", "rare", "epic"
+    glow = true,                -- enchantment glint
+    fire_resistant = true,      -- immune to lava/fire
+    burn_time = 0,              -- furnace fuel ticks (e.g. 1600 = coal)
+    tier = "diamond",           -- tool/armor tier ID
+    attack_damage = 9.0,
+    attack_speed = -2.2,
+    texture = "my_pack:item/solar_blade", -- optional; defaults to <ns>:item/<path>
+    parent_model = "minecraft:item/handheld",
+    tags = { "#minecraft:swords" },
+    tooltips = {
+        "<gray>Channels daylight into fire.</gray>",
+    },
+    tab = "luacore:main",
+    use_animation = "block",    -- none, eat, drink, block, bow, spear, crossbow, spyglass
+    use_duration = 40,          -- ticks
+
+    -- ALL callbacks hot-reload live without restarting Minecraft!
+    on_use = function(ctx)
+        -- ctx: { level, player, item, hand, is_client }
+        if not ctx.is_client then
+            ctx.player:actionbar("<gold>Charging Solar Blade...</gold>")
+        end
+        return true
+    end,
+    on_finish_using = function(ctx)
+        -- ctx: { level, entity, item }; optionally return replacement item spec
+        ctx.entity:heal(4)
+    end,
+    on_hurt_enemy = function(ctx)
+        -- ctx: { item, target, attacker, level }
+        ctx.target:set_on_fire(6)
+    end,
+    on_mine_block = function(ctx)
+        -- ctx: { item, level, block, entity }
+    end,
+})
+```
+
+## Custom Food Example
+
+```lua
+luacore.items.register("my_pack:mana_apple", {
+    name = "<aqua>Mana Apple</aqua>",
+    max_stack_size = 16,
+    glow = true,
+    food = {
+        nutrition = 6,
+        saturation = 0.8,
+        always_edible = true,
+        fast = true,
+        meat = false,
+    },
+    on_finish_using = function(ctx)
+        if not ctx.level.is_client then
+            ctx.entity:heal(6)
+        end
+    end,
+})
+```
+
+## Auto-Generated Models & Textures
+
+LuaCore automatically generates the item model JSON inside its virtual resource pack pointing to `luacore/assets/<namespace>/textures/item/<path>.png`. Drop your PNG there and you're done — or override `parent_model` / `texture` cleanly in the table!
+
+
+---
+<!-- source: content/blocks.md -->
+
+# Blocks & BlockEntities (Ticks, Inventory, Energy, Fluids)
+
+Register custom blocks inside `luacore/content/*.lua` using `luacore.blocks.register(id, config)`.
+
+LuaCore unifies all property names across creation AND modification (`hardness`, `resistance`, `friction`, `light` `0..15`, `requires_tool`) — eliminating KubeJS's inconsistent naming.
+
+## Supported Block Types (`type`)
+
+`"basic"` (default), `"slab"`, `"stairs"`, `"fence"`, `"fence_gate"`, `"pressure_plate"`, `"wall"`, `"button"`, `"falling"`, `"crop"`, `"cardinal"`, `"detector"`.
+
+## Full Block + BlockEntity Example
+
+```lua
+luacore.blocks.register("my_pack:arcane_generator", {
+    mode = "auto",               -- "auto", "dynamic", or "native"
+    type = "basic",
+    name = "<light_purple>Arcane Generator</light_purple>",
+    hardness = 4.0,
+    resistance = 8.0,
+    unbreakable = false,
+    requires_tool = true,
+    sound = "metal",             -- stone, wood, metal, glass, wool, sand, gravel, grass, snow, amethyst, deepslate, slime, honey, sculk, crop, none
+    map_color = "metal",
+    light = 10,                  -- unified 0..15 integer!
+    friction = 0.6,
+    speed_factor = 1.0,
+    jump_factor = 1.0,
+    render_type = "solid",       -- solid, cutout, cutout_mipped, translucent
+    opaque = true,
+    no_collision = false,
+    waterlogged = false,
+    redstone_conductor = true,
+    no_drops = false,
+    no_item = false,
+    random_tick = false,
+    texture = "my_pack:block/arcane_generator",
+    block_tags = { "#minecraft:mineable/pickaxe", "#minecraft:needs_iron_tool" },
+
+    -- Optional custom multi-box VoxelShape (0..16 pixel coordinates)
+    -- boxes = { { 2, 0, 2, 14, 12, 14 } },
+
+    -- Built-in BlockEntity (replaces BEJS + basic PowerfulJS!)
+    block_entity = {
+        tick_interval = 20,        -- run tick callback once per second
+        inventory_slots = 4,       -- persistent SimpleContainer slots
+        energy_capacity = 50000,   -- built-in FE energy buffer
+        energy_max_receive = 500,
+        energy_max_extract = 500,
+        fluid_capacity = 8000,     -- built-in mB fluid tank
+        menu = "my_pack:arcane_menu", -- auto-opens this zero-restart menu on right-click!
+    },
+
+    -- Cleanly separated server vs client ticks (no side-check footguns!)
+    on_server_tick = function(ctx)
+        -- ctx: { level, pos, block, be, tick }
+        ctx.be:receive_energy(50)
+        ctx.be.data.cycles = (ctx.be.data.cycles or 0) + 1
+    end,
+
+    on_right_click = function(ctx)
+        -- Fires if no `menu` is bound on block_entity
+        if not ctx.is_client then
+            ctx.player:tell("Stored FE: " .. tostring(ctx.be.energy) .. " / " .. tostring(ctx.be.energy_capacity))
+        end
+    end,
+
+    on_step_on = function(ctx)
+        -- ctx: { level, pos, entity }
+    end,
+
+    on_random_tick = function(ctx)
+        -- ctx: { level, pos, block }
+    end,
+})
+```
+
+### BlockEntity Handle (`ctx.be`)
+- `be.id`, `be.data` (persistent `CompoundTag` metatable!), `be.energy`, `be.energy_capacity`, `be.fluid_id`, `be.fluid_amount`, `be.fluid_capacity`
+- `be:receive_energy(amount)`, `be:extract_energy(amount)`, `be:set_fluid(fluid_id, amount_mb)`, `be:mark_dirty()`
+
+
+---
+<!-- source: content/fluids-effects-tiers.md -->
+
+# Fluids, Mob Effects, Tiers, Creative Tabs & Portals
+
+All custom content types live cleanly inside `luacore/content/*.lua` with pure string IDs — **zero `Java.loadClass` boilerplate**.
+
+## Custom Fluids (`luacore.fluids.register`)
+
+```lua
+luacore.fluids.register("my_pack:liquid_starlight", {
+    preset = "thin",            -- "thin" (water-like) or "thick" (lava-like)
+    name = "Liquid Starlight",
+    tint = "#77CCFF",
+    render_type = "translucent",
+    light = 12,                 -- 0..15
+    density = 900,
+    temperature = 250,
+    viscosity = 800,
+    tick_rate = 5,
+    can_swim = true,
+    can_drown = false,
+    can_extinguish = true,
+    supports_boating = true,
+    bucket_fill_sound = "minecraft:item.bucket.fill",
+    bucket_empty_sound = "minecraft:item.bucket.empty",
+    path_type = "water",        -- clean string ID (never raw ints!)
+    tags = { "#c:starlight" },
+})
+```
+
+## Custom Mob Effects (`luacore.effects.register`)
+
+Includes built-in `tick_interval` so you never have to write `entity.age % 20 == 0` manually:
+
+```lua
+luacore.effects.register("my_pack:radiance", {
+    name = "Radiance",
+    category = "beneficial",    -- beneficial, harmful, neutral
+    color = "#FFDD55",
+    instant = false,
+    tick_interval = 20,         -- fires once per second
+    on_tick = function(ctx)
+        -- ctx: { entity, level, amplifier }
+        if not ctx.level.is_client then
+            ctx.entity:heal(1 + ctx.amplifier)
+        end
+    end,
+})
+```
+
+## Custom Tool & Armor Tiers
+
+```lua
+luacore.tool_tiers.register("my_pack:orichalcum", {
+    durability = 2800,
+    speed = 10.0,
+    attack_damage = 4.5,
+    enchantment_value = 18,
+    incorrect_blocks_tag = "minecraft:incorrect_for_netherite_tool",
+    repair_ingredient = "#c:ingots/orichalcum",
+})
+
+luacore.armor_tiers.register("my_pack:orichalcum", {
+    durability_multiplier = 40,
+    slot_protections = { 3, 6, 8, 3 }, -- { boots, leggings, chestplate, helmet }
+    enchantment_value = 18,
+    equip_sound = "minecraft:item.armor.equip_netherite",
+    repair_ingredient = "#c:ingots/orichalcum",
+    toughness = 3.0,
+    knockback_resistance = 0.15,
+})
+```
+
+## Custom Creative Tabs (`luacore.tabs.register`)
+
+```lua
+luacore.tabs.register("my_pack:gear", {
+    name = "My Modpack Gear",
+    icon = "my_pack:ruby_blade",
+    items = {
+        "my_pack:ruby_blade",
+        "my_pack:crystal_berry",
+        "my_pack:ruby_infuser",
+    },
+})
+```
+
+## Custom Portals (`luacore.portals.register`)
+
+```lua
+luacore.portals.register("my_pack:sky_portal", {
+    frame_block = "minecraft:glowstone",
+    destination = "minecraft:the_end",
+    return_dimension = "minecraft:overworld",
+    ignition_item = "my_pack:ruby_blade",
+    tint = "#55CCFF",
+    flat = false,
+    before_teleport = function(ctx)
+        -- optional hook
+    end,
+})
+```
+
+
+---
+<!-- source: content/modification.md -->
+
+# Modifying Existing Vanilla & Modded Content
+
+Place modifications in `luacore/startup_scripts/` (or `luacore/content/`). LuaCore uses the **exact same unified field names** as content registration.
+
+## Modifying Items (`luacore.items.modify`)
+
+```lua
+-- Make ender pearls stack to 64 and become fire-resistant
+luacore.items.modify("minecraft:ender_pearl", {
+    max_stack_size = 64,
+    fire_resistant = true,
+})
+
+-- Boost diamond pickaxe durability and rarity
+luacore.items.modify("minecraft:diamond_pickaxe", {
+    durability = 3000,
+    rarity = "epic",
+})
+
+-- Turn a diamond into an edible snack
+luacore.items.modify("minecraft:diamond", {
+    food = {
+        nutrition = 4,
+        saturation = 0.5,
+        always_edible = true,
+        fast = true,
+    },
+})
+```
+
+## Modifying Blocks (`luacore.blocks.modify`)
+
+```lua
+-- Make obsidian faster to mine and emit soft light
+luacore.blocks.modify("minecraft:obsidian", {
+    hardness = 12.0,
+    resistance = 1200.0,
+    light = 5,
+    requires_tool = true,
+})
+
+-- Make ice extra slippery
+luacore.blocks.modify("minecraft:blue_ice", {
+    friction = 0.995,
+})
+```
+
+## Changing Mod Display Names
+
+```lua
+-- luacore/startup_scripts/branding.lua
+luacore.platform.set_mod_name("luacore", "My Custom Modpack")
+luacore.platform.set_mod_name("minecraft", "Vanilla Reborn")
+```
+
+
+---
+<!-- source: data/recipes.md -->
+
+# Recipes & Declarative Schemas
+
+All recipe changes belong in `luacore/server_scripts/` inside a `"server.recipes"` listener (reloads cleanly on `/luacore reload` or `/reload`).
+
+LuaCore writes MC 1.21.1 singular datapack paths (`data/<ns>/recipe/<path>.json`) automatically and accepts `#tag` strings uniformly everywhere!
+
+## Vanilla Recipe Builders
+
+```lua
+luacore.events.on("server.recipes", function()
+    -- 1. Shaped crafting
+    luacore.recipes.shaped({
+        id = "my_pack:diamond_compass",
+        output = "minecraft:compass",
+        pattern = {
+            " D ",
+            "DRD",
+            " D ",
+        },
+        key = {
+            D = "#c:gems/diamond",
+            R = "minecraft:redstone",
+        },
+        stage = "exploration_tier", -- optional built-in stage gating!
+    })
+
+    -- 2. Shapeless crafting (supports count prefixes like "3x ...")
+    luacore.recipes.shapeless({
+        output = "4x minecraft:torch",
+        inputs = { "minecraft:coal", "#minecraft:logs" },
+    })
+
+    -- 3. Smelting / Blasting / Smoking / Campfire
+    luacore.recipes.smelting({ input = "minecraft:rotten_flesh", output = "minecraft:leather", xp = 0.35, time = 200 })
+    luacore.recipes.blasting({ input = "minecraft:raw_iron", output = "2x minecraft:iron_ingot", xp = 0.7, time = 80 })
+    luacore.recipes.smoking({ input = "minecraft:kelp", output = "2x minecraft:dried_kelp", xp = 0.2, time = 60 })
+    luacore.recipes.campfire({ input = "minecraft:potato", output = "minecraft:baked_potato", xp = 0.35, time = 400 })
+
+    -- 4. Stonecutting
+    luacore.recipes.stonecutting({ input = "#minecraft:planks", output = "4x minecraft:stick" })
+
+    -- 5. 1.21 Smithing Transform (4 arguments: template, base, addition, output)
+    luacore.recipes.smithing({
+        template = "minecraft:netherite_upgrade_smithing_template",
+        base = "minecraft:iron_sword",
+        addition = "minecraft:diamond",
+        output = "minecraft:diamond_sword",
+    })
+end)
+```
+
+## Removing & Bulk-Replacing Recipes
+
+```lua
+luacore.events.on("server.recipes", function()
+    -- Remove by output, input, mod, type, id, or array OR-list
+    luacore.recipes.remove({ output = "minecraft:wooden_pickaxe" })
+    luacore.recipes.remove({ mod = "some_mod", type = "minecraft:smelting" })
+    luacore.recipes.remove({
+        { type = "minecraft:smelting", output = "minecraft:iron_ingot" },
+        { type = "minecraft:blasting", output = "minecraft:iron_ingot" },
+    })
+
+    -- Bulk replace inputs / outputs (#tag works directly — no Ingredient.of boilerplate!)
+    luacore.recipes.replace_input({ mod = "minecraft" }, "minecraft:stick", "#c:rods/wooden")
+    luacore.recipes.replace_output({}, "minecraft:oak_planks", "minecraft:spruce_planks")
+end)
+```
+
+## Raw Custom JSON Recipes (`recipes.custom`)
+
+Support **any** modded datapack recipe immediately by passing a Lua table matching its JSON structure:
+
+```lua
+luacore.recipes.custom({
+    type = "farmersdelight:cutting",
+    ingredients = { { item = "minecraft:gravel" } },
+    tool = { tag = "c:tools/shovels" },
+    result = { { item = "minecraft:flint", count = 2 } },
+})
+```
+
+## Declarative Recipe Schemas (Zero Java Addons Needed!)
+
+Instead of waiting for 30 third-party Java recipe addons to update to 1.21.1, declare any mod's recipe schema in 10 lines of Lua — complete with chance-output support and bulk `replace_input`/`replace_output`:
+
+```lua
+-- Register once (see examples/recipe-schemas/popular_mods.lua for ready-made packs!)
+luacore.recipes.register_schema("create:crushing", {
+    description = "Create Crushing Wheels",
+    fields = {
+        { key = "inputs", json_key = "ingredients", role = "INPUT_ITEM_LIST", required = true },
+        { key = "outputs", json_key = "results", role = "OUTPUT_CHANCE_LIST", required = true },
+        { key = "time", json_key = "processing_time", role = "INT", default = 150 },
+    },
+})
+
+-- Use cleanly anywhere!
+luacore.recipes.use_schema("create:crushing", {
+    inputs = { "#c:ores/iron" },
+    outputs = {
+        { item = "2x minecraft:raw_iron" },
+        { item = "minecraft:cobblestone", chance = 0.25 },
+    },
+    time = 200,
+})
+```
+
+Supported field roles: `INPUT_ITEM`, `INPUT_ITEM_LIST`, `OUTPUT_ITEM`, `OUTPUT_CHANCE_LIST`, `INPUT_FLUID`, `OUTPUT_FLUID`, `NESTED_RECIPES`, `INT`, `FLOAT`, `BOOL`, `STRING`, `JSON`.
+
+
+---
+<!-- source: data/tags.md -->
+
+# Tags
+
+Modify tags for **any** Minecraft 1.21.1 or modded registry inside `luacore/server_scripts/` (`"server.tags"`).
+
+LuaCore accepts optional `#` prefixes consistently in both target and source arguments and handles MC 1.21's singular tag folders (`tags/item`, `tags/block`, `tags/fluid`, `tags/entity_type`, `tags/worldgen/biome`) automatically.
+
+## Core API
+
+```lua
+luacore.events.on("server.tags", function()
+    -- Add single entry or list of entries (auto-creates tag if missing!)
+    luacore.tags.add("item", "c:gems/ruby", "my_pack:ruby")
+    luacore.tags.add("item", "#c:stones", { "#forge:stone", "minecraft:deepslate" })
+
+    -- Gameplay block tags (make tall grass climbable!)
+    luacore.tags.add("block", "minecraft:climbable", "minecraft:tall_grass")
+
+    -- Remove specific entries or wipe a tag completely
+    luacore.tags.remove("item", "minecraft:planks", "minecraft:oak_planks")
+    luacore.tags.remove_all("item", "c:ingots/tin")
+
+    -- Built-in regex matching (optional 4th arg = exclude regex!)
+    local added = luacore.tags.add_matching("item", "my_pack:all_non_wood_swords", ".*_sword$", "wooden_sword")
+    console.info("Added swords to tag:", added)
+end)
+```
+
+::: tip Remember
+- Tags apply to **registry IDs**, not per-stack Data Components/NBT.
+- Crafting recipes always check **item** tags (`"item"`), even when crafting with blocks.
+:::
+
+
+---
+<!-- source: data/loot.md -->
+
+# Built-in Loot Engine
+
+LuaCore ships a full-featured loot modification engine natively (replacing third-party `LootJS`!). Place loot rules in `luacore/server_scripts/`.
+
+## Target Selectors
+
+| Function | Matches |
+|---|---|
+| `luacore.loot.on_block(block_id, rule)` | Block loot table (`<ns>:blocks/<path>`) |
+| `luacore.loot.on_entity(entity_id, rule)` | Entity loot table (`<ns>:entities/<path>`) |
+| `luacore.loot.on_chest(substring, rule)` | Chest loot tables containing substring (e.g. `"dungeon"`, `"village"`) |
+| `luacore.loot.on_fishing(rule)` | Fishing gameplay loot tables |
+| `luacore.loot.on_archaeology(rule)` | Suspicious sand/gravel archaeology tables |
+| `luacore.loot.on_table(table_id, rule)` | Exact loot table ID |
+| `luacore.loot.on_regex(regex, rule)` | Any loot table matching Java regex |
+| `luacore.loot.on_all(rule)` | Every loot table |
+
+## Examples
+
+```lua
+-- Add bonus drops to diamond ore with chance & count range
+luacore.loot.on_block("minecraft:diamond_ore", {
+    when = { chance = 0.4 },
+    add = { item = "my_pack:crystal_berry", min = 1, max = 3, fortune = true },
+})
+
+-- Modify zombie drops only when killed by a player with stage "boss_hunter"
+luacore.loot.on_entity("minecraft:zombie", {
+    when = { killed_by_player = true, stage = "boss_hunter", chance = 0.25 },
+    remove = "minecraft:rotten_flesh",
+    add = { "minecraft:iron_nugget", { item = "minecraft:gold_nugget", chance = 0.5 } },
+})
+
+-- Replace drops globally
+luacore.loot.on_all({
+    replace = { from = "minecraft:wheat_seeds", to = "my_pack:crystal_berry", chance = 0.1 },
+})
+
+-- Clear all drops from a block and supply custom loot
+luacore.loot.on_block("minecraft:spawner", {
+    clear = true,
+    add = "minecraft:diamond",
+})
+```
+
+
+---
+<!-- source: data/worldgen.md -->
+
+# Worldgen DSL (MC 1.21.1)
+
+Unlike KubeJS (which abandoned scripted worldgen in 1.20.1 and disabled it in 7.0), **LuaCore compiles a clean Lua Worldgen DSL directly into standard MC 1.21.1 virtual datapack JSONs** (`ConfiguredFeature`, `PlacedFeature`, and NeoForge `BiomeModifier`s + Fabric `BiomeModifications`).
+
+## Adding Custom Ores (`luacore.worldgen.add_ore`)
+
+```lua
+luacore.worldgen.add_ore("my_pack:ruby_ore", {
+    block = "my_pack:ruby_ore",
+    deepslate_block = "my_pack:deepslate_ruby_ore", -- optional automatic deepslate target!
+    replace = "#minecraft:stone_ore_replaceables",
+    biomes = { "#minecraft:is_overworld" },
+    vein_size = 8,
+    count = 6,                  -- veins per chunk
+    min_y = -48,
+    max_y = 32,
+    distribution = "triangle",  -- "triangle" (trapezoid) or "uniform"
+    discard_chance_on_air = 0.0,
+    step = "underground_ores",
+})
+```
+
+### Multi-Target Example (Nether / End / Custom Replaceables)
+
+```lua
+luacore.worldgen.add_ore("my_pack:nether_orichalcum", {
+    targets = {
+        { match = "minecraft:netherrack", block = "my_pack:orichalcum_block" },
+        { match = "minecraft:blackstone", block = "my_pack:orichalcum_block" },
+    },
+    biomes = { "#minecraft:is_nether" },
+    vein_size = 5,
+    count = 4,
+    min_y = 10,
+    max_y = 110,
+    distribution = "uniform",
+    step = "underground_decoration",
+})
+```
+
+## Disabling or Removing Existing Features
+
+```lua
+-- Cleanly disable any vanilla or modded configured feature via virtual no_op override
+luacore.worldgen.disable_feature("minecraft:ore_iron")
+
+-- Or remove specific placed features from chosen biomes
+luacore.worldgen.remove_features({
+    biomes = { "#minecraft:is_overworld" },
+    features = { "minecraft:ore_coal_upper", "minecraft:ore_coal_lower" },
+    step = "underground_ores",
+})
+```
+
+
+---
+<!-- source: data/vanilla-gameplay.md -->
+
+# Trades, Brewing, Compostables, Fuels & Progression Stages
+
+LuaCore builds in the vanilla gameplay registries that previously required external addons (`MoreJS`, `GameStages`, `Recipe Stages`).
+
+## Villager & Wandering Trader Trades
+
+```lua
+-- Add a custom trade to Weaponsmith level 3
+luacore.gameplay.add_villager_trade({
+    profession = "minecraft:weaponsmith",
+    level = 3,
+    cost = "16x minecraft:emerald",
+    cost2 = "minecraft:diamond",        -- optional second cost item
+    result = "my_pack:ruby_blade",
+    max_uses = 4,
+    xp = 15,
+    price_multiplier = 0.05,
+})
+
+-- Clear vanilla trades for a profession
+luacore.gameplay.clear_villager_trades("minecraft:cleric")
+
+-- Add a Wandering Trader offer (rare = true for the rare trade slot)
+luacore.gameplay.add_wandering_trade({
+    rare = true,
+    cost = "8x minecraft:emerald",
+    result = "my_pack:crystal_berry",
+    max_uses = 6,
+})
+```
+
+## Potion Brewing, Compostables, Fuels & Block Interactions
+
+```lua
+-- Custom potion brewing
+luacore.gameplay.add_brewing("minecraft:awkward", "my_pack:crystal_berry", "minecraft:regeneration")
+
+-- Compostable items & tags (3rd arg = MC 1.21 farmer villager AI flag!)
+luacore.gameplay.add_compostable("my_pack:crystal_berry", 0.85, true)
+luacore.gameplay.add_compostable("#minecraft:leaves", 0.45, false)
+luacore.gameplay.remove_compostable("minecraft:rotten_flesh")
+
+-- Furnace fuel burn times (in ticks; coal = 1600)
+luacore.gameplay.set_fuel("minecraft:blaze_powder", 1200)
+
+-- Axe strippables & Hoe tillables
+luacore.gameplay.add_strippable("minecraft:oak_log", "minecraft:stripped_oak_log")
+luacore.gameplay.add_tillable("minecraft:coarse_dirt", "minecraft:farmland")
+```
+
+## Built-in Progression Stages
+
+No external GameStages mod required! Stages are stored per player, auto-synced to the client, and integrated into recipes, loot rules, and tooltips:
+
+```lua
+luacore.events.on("item.crafted", "minecraft:diamond_pickaxe", function(e)
+    if e.player and not e.player:has_stage("diamond_age") then
+        e.player:add_stage("diamond_age")
+        e.player:tell("<aqua>Unlocked stage: <bold>Diamond Age</bold>!</aqua>")
+    end
+end)
+
+-- React to stage changes
+luacore.events.on("player.stage_added", "diamond_age", function(e)
+    e.player:play_sound("minecraft:ui.toast.challenge_complete", 1.0, 1.0)
+end)
+```
+
+
+---
+<!-- source: data/chat-and-commands.md -->
+
+# Chat & Custom Commands
+
+## Chat Events (No 1-Tick Hack Needed!)
+
+In KubeJS, replying synchronously inside `PlayerEvents.chat` printed the bot's reply *before* the player's own message. LuaCore solves this cleanly with two distinct hooks:
+
+```lua
+-- 1. Cancellable pre-chat filter
+luacore.events.on("player.chat", function(e)
+    if e.message == "!secret" then
+        e.player:tell("<gold>Secret command triggered!</gold>")
+        e:cancel()
+    end
+end)
+
+-- 2. Post-chat hook: reply ALWAYS prints AFTER the player's own chat line!
+luacore.events.on("player.after_chat", function(e)
+    if string.lower(e.message) == "creeper" then
+        e.player:tell("<green>Aw man!</green>")
+    end
+end)
+```
+
+## Top-Level Custom Basic Commands (`luacore.commands.basic`)
+
+Register clean top-level `/<name> [input]` commands in 4 lines of Lua:
+
+```lua
+luacore.commands.basic("heal", function(e)
+    if not e.player then return end
+    local amount = tonumber(e.input) or 20
+    e.player:heal(amount)
+    e.player:actionbar("<green>Healed " .. tostring(amount) .. " HP!</green>")
+end)
+```
+
+## Scheduling Delayed Tasks (`server:schedule_ticks`)
+
+```lua
+luacore.commands.basic("countdown", function(e)
+    local p = e.player
+    if not p then return end
+    p:tell("<yellow>3...</yellow>")
+    e.server:schedule_ticks(20, function() p:tell("<yellow>2...</yellow>") end)
+    e.server:schedule_ticks(40, function() p:tell("<yellow>1...</yellow>") end)
+    e.server:schedule_ticks(60, function() p:tell("<green><bold>GO!</bold></green>") end)
+end)
+```
+
+
+---
+<!-- source: events/index.md -->
+
+# Event System Overview
+
+LuaCore's `LuaEventBus` is engineered for **zero-overhead dispatch**, **deterministic priority ordering**, and **100% `pcall`-safe cancellation**.
+
+## Registering Listeners (`luacore.events.on`)
+
+Three clean call forms:
+
+```lua
+-- 1. Global listener
+luacore.events.on("server.tick", function(e)
+    -- runs every tick
+end)
+
+-- 2. Target-ID filtered listener (O(1) hash lookup before entering Lua VM!)
+luacore.events.on("block.right_clicked", "minecraft:chest", function(e)
+    e.player:actionbar("Opening chest!")
+end)
+
+-- 3. Options table with explicit target AND priority
+luacore.events.on("block.broken", { target = "minecraft:diamond_ore", priority = "high" }, function(e)
+    if not e.player:has_stage("mining_tier_2") then
+        e.player:actionbar("<red>Requires stage: mining_tier_2!</red>")
+        e:cancel()
+    end
+end)
+```
+
+## Priorities
+
+Supported priority strings (or any custom integer weight — higher runs first):
+- `"highest"` (`200`), `"high"` (`100`), `"normal"` (`0`, default), `"low"` (`-100`), `"lowest"` (`-200`).
+
+## `pcall`-Safe Event Results (`EventResult`)
+
+Unlike exception-based early returns (which break if wrapped inside `pcall`), LuaCore records result state directly on the event context and cleanly stops lower-priority listeners:
+- `e:cancel([value])` — Cancels the Minecraft action and stops further listeners.
+- `e:success([value])` — Forces success (optionally returning a value) and stops further listeners.
+- `e:exit([value])` — Stops further Lua listeners while keeping default Minecraft behavior.
+- `e:is_cancelled()` — Checks whether a higher-priority listener cancelled the event.
+
+## Reloadable Native Events (`luacore.native.on`)
+
+Need a loader-specific NeoForge or Fabric event not yet in the built-in catalog? Subscribe via `luacore.native.on`:
+
+```lua
+luacore.native.on("HIGH", "net.neoforged.neoforge.event.entity.living.LivingHealEvent", function(e)
+    -- automatically unregistered & cleaned up on /luacore reload!
+end)
+```
+
+## Unified Bidirectional Networking (`luacore.network`)
+
+One channel API for both server and client:
+
+```lua
+-- Server script: receive from client, send back to player
+luacore.network.on("my_pack:ping", function(e)
+    console.info("Client pinged:", e.data.msg)
+    e.player:send_data("my_pack:pong", { reply = "Hello from server!" })
+end)
+
+-- Client script: send to server, receive reply
+luacore.network.on("my_pack:pong", function(e)
+    console.info("Server replied:", e.data.reply)
+end)
+-- luacore.network.send_to_server("my_pack:ping", { msg = "Hi!" })
+```
+
+
+---
+<!-- source: events/catalog.md -->
+
+# Full Event Catalog
+
+Complete reference of LuaCore's event IDs, execution sides, cancellability, and optional/required target IDs.
+
+## Startup & Lifecycle Events
+
+| Event ID | Side | Cancellable | Target Filter | Payload Fields |
+|---|---|---|---|---|
+| `startup.init` | `startup` | No | — | — |
+| `server.loaded` | `server` | No | — | `server` |
+| `server.unloaded` | `server` | No | — | `server` |
+| `server.tick` | `server` | No | — | `server`, `tick` |
+| `server.recipes` | `server` | No | — | *(use `luacore.recipes.*`)* |
+| `server.after_recipes` | `server` | No | — | — |
+| `server.tags` | `server` | No | — | *(use `luacore.tags.*`)* |
+| `server.generate_data` | `server` | No | — | *(use `luacore.data.json`)* |
+| `server.basic_command` | `server` | Yes | Command name | `command`, `input`, `player`, `server` |
+| `client.reload` | `client` | No | — | — |
+
+## Block Events
+
+| Event ID | Side | Cancellable | Target Filter | Payload Fields |
+|---|---|---|---|---|
+| `block.broken` | `common` | Yes | Block ID | `block`, `player`, `pos` |
+| `block.placed` | `common` | Yes | Block ID | `block`, `player`, `pos` |
+| `block.right_clicked` | `common` | Yes | Block ID | `block`, `player`, `item`, `hand` *(main-hand filtered by default!)* |
+| `block.left_clicked` | `common` | Yes | Block ID | `block`, `player`, `item`, `pos` |
+| `block.farmland_trampled` | `common` | Yes | Block ID | `block`, `entity`, `pos` |
+
+## Item Events
+
+| Event ID | Side | Cancellable | Target Filter | Payload Fields |
+|---|---|---|---|---|
+| `item.right_clicked` | `common` | Yes | Item ID | `player`, `item`, `hand` |
+| `item.entity_interacted` | `common` | Yes | Item ID | `player`, `item`, `target`, `hand` |
+| `item.crafted` | `common` | No | Item ID | `player`, `item` |
+| `item.smelted` | `common` | No | Item ID | `player`, `item` |
+| `item.food_eaten` | `common` | Yes | Item ID | `player`, `item`, `level` |
+| `item.dropped` | `common` | Yes | Item ID | `player`, `item` |
+| `item.picked_up` | `common` | No | Item ID | `player`, `item` |
+
+## Entity, Player, Level & Network Events
+
+| Event ID | Side | Cancellable | Target Filter | Payload Fields |
+|---|---|---|---|---|
+| `entity.spawned` | `server` | Yes | Entity Type ID | `entity`, `level` |
+| `entity.hurt` | `server` | Yes | Entity Type ID | `entity`, `amount` |
+| `entity.death` | `server` | Yes | Entity Type ID | `entity` |
+| `player.logged_in` | `server` | No | — | `player`, `server` |
+| `player.logged_out` | `server` | No | — | `player` |
+| `player.respawned` | `server` | No | — | `player` |
+| `player.tick` | `server` | No | — | `player` |
+| `player.chat` | `server` | Yes | — | `player`, `message` |
+| `player.after_chat` | `server` | No | — | `player`, `message` *(safe for immediate replies!)* |
+| `player.stage_added` | `server` | No | Stage name | `player`, `stage` |
+| `player.stage_removed` | `server` | No | Stage name | `player`, `stage` |
+| `level.before_explosion` | `server` | Yes | Dimension ID | `level` |
+| `level.after_explosion` | `server` | No | Dimension ID | `level` |
+| `network.data_received` | `common` | Yes | Channel string | `channel`, `data`, `player` |
+
+
+---
+<!-- source: client/ui-and-hud.md -->
+
+# HUD Overlays (Painter v2), Dynamic Container Menus & Keybinds
+
+KubeJS removed its Painter API after 1.21 and never shipped interactive Container Menus or Keybinds in core. **LuaCore ships all three natively — with 100% zero-restart hot reload!**
+
+## 1. HUD Overlays — Painter v2 (`luacore.hud` & `player:hud_set`)
+
+Render retained-mode HUD widgets from the **server** (auto-synced over LuaCore's network payload!) or directly from `client_scripts/`:
+
+```lua
+-- Server-synced HUD widgets (e.g., inside player.logged_in or boss fight)
+player:hud_set("mana_bg", {
+    type = "rect",           -- rect, gradient, bar, text, item
+    x = 10,
+    y = -32,
+    w = 120,
+    h = 12,
+    align_x = "left",        -- left, center, right
+    align_y = "bottom",      -- top, center, bottom
+    color = "#CC11141C",
+})
+
+player:hud_set("mana_bar", {
+    type = "bar",
+    x = 10,
+    y = -32,
+    w = 120,
+    h = 12,
+    align_x = "left",
+    align_y = "bottom",
+    color = "#FF4F7CFF",
+    progress = 0.75,         -- 0.0 to 1.0
+})
+
+player:hud_set("mana_label", {
+    type = "text",
+    x = 14,
+    y = -44,
+    align_x = "left",
+    align_y = "bottom",
+    text = "<aqua><bold>Mana: 75 / 100</bold></aqua>",
+    shadow = true,
+})
+
+-- Clear all synced HUD overlays
+-- player:hud_clear()
+```
+
+Client scripts can also call `luacore.hud.set(id, spec)`, `luacore.hud.remove(id)`, and `luacore.hud.clear()`.
+
+## 2. Zero-Restart Interactive Container Menus (`luacore.menus`)
+
+Define full interactive GUIs with input/output slots, live energy/fluid/progress bars, and clickable buttons — then open them with `player:open_menu(menu_id)` or bind `menu = "..."` on a `block_entity`!
+
+```lua
+luacore.menus.register("my_pack:alloy_menu", {
+    title = "Arcane Alloy Smelter",
+    width = 176,
+    height = 166,
+    player_inventory = true,
+    slots = {
+        { index = 0, x = 38, y = 35, kind = "input" },
+        { index = 1, x = 58, y = 35, kind = "input" },
+        { index = 2, x = 120, y = 35, kind = "output" },
+    },
+    bars = {
+        { id = "energy", kind = "energy", x = 12, y = 18, w = 12, h = 52, color = "#FF4455" },
+        { id = "progress", kind = "progress", x = 82, y = 39, w = 30, h = 8, color = "#44FF88", data_key = "progress", max_value = 100 },
+    },
+    buttons = {
+        { id = "smelt", x = 76, y = 56, w = 44, h = 16, label = "Craft" },
+    },
+    on_button = function(ctx)
+        if ctx.button_id == "smelt" then
+            ctx.player:actionbar("<gold>Smelting triggered!</gold>")
+        end
+    end,
+})
+```
+
+## 3. Custom Client Keybinds (`luacore.keybinds`)
+
+```lua
+-- luacore/client_scripts/keys.lua
+luacore.keybinds.register("my_pack:open_Codex", {
+    category = "key.categories.luacore",
+    key = 75, -- GLFW_KEY_K
+    on_press = function(ctx)
+        luacore.network.send_to_server("my_pack:open_codex", {})
+    end,
+})
+```
+
+
+---
+<!-- source: client/recipe-viewers.md -->
+
+# Unified Recipe Viewer (JEI / REI / EMI)
+
+Write **one** clean script using `luacore.recipe_viewer` — works across **JEI**, **REI**, and **EMI** from either `server_scripts/` or `client_scripts/`!
+
+```lua
+-- Add custom Data Component variants to the viewer index
+luacore.recipe_viewer.add("my_pack:ruby_blade")
+
+-- Hide items from the sidebar index (keeps recipes inspectable)
+luacore.recipe_viewer.hide("minecraft:wooden_sword")
+
+-- Purge items completely (index + recipes)
+luacore.recipe_viewer.purge("minecraft:barrier")
+
+-- Add an information page/tab
+luacore.recipe_viewer.info("my_pack:ruby_blade", {
+    "Forged with LuaCore's Zero-Restart Dual-Engine.",
+    "Right-click to heal 2 hearts; hits ignite targets.",
+})
+
+-- Hide categories or specific recipes
+luacore.recipe_viewer.remove_category("minecraft:plugins/tag")
+luacore.recipe_viewer.remove_recipe("minecraft:wooden_pickaxe")
+
+-- Collapsible groups (REI; graceful no-op on JEI/EMI)
+luacore.recipe_viewer.group("/_pottery_sherd$/", "my_pack:sherds", "Pottery Sherds")
+
+-- Register 1.21 Data Component subtypes (LuaCore auto-registers `luacore:dynamic_id`!)
+luacore.recipe_viewer.subtypes("my_pack:custom_flask", { "minecraft:custom_data" })
+```
+
+
+---
+<!-- source: client/tooltips-and-branding.md -->
+
+# Tooltips, Lang Overrides, Window Branding & Default Options
+
+## 1. Declarative Tooltips (`luacore.tooltips`)
+
+Declare tooltips from `server_scripts/` or `client_scripts/` with rich conditional requirements (`shift`, `ctrl`, `alt`, `advanced`, `creative`, `stages`) — and `#tag` filters work cleanly!
+
+```lua
+-- Always-visible tooltip
+luacore.tooltips.add("minecraft:diamond", {
+    "<aqua>Hold <yellow>Shift</yellow> for crafting hints.</aqua>",
+})
+
+-- Conditional tooltip with requirements
+luacore.tooltips.modify("#minecraft:swords", {
+    when = { shift = true, stages = { starter = true } },
+    add = {
+        "<gray>Eligible for Ruby Infusion!</gray>",
+    },
+})
+
+-- Clear existing tooltip lines and replace
+luacore.tooltips.modify("minecraft:stick", {
+    clear = true,
+    add = { "<gold>Legendary Stick</gold>" },
+})
+```
+
+## 2. Full Lang Overrides (`luacore.lang`)
+
+Unlike KubeJS's `ClientEvents.lang` (which could not override already-translated keys), `luacore.lang` overrides **both new and existing** vanilla/mod translation keys cleanly:
+
+```lua
+-- luacore/client_scripts/lang.lua
+luacore.lang.set("en_us", "item.minecraft.stick", "Trusty Wooden Rod")
+
+luacore.lang.set_all("ru_ru", {
+    ["item.my_pack.ruby_blade"] = "Рубиновый Клинок Пламени",
+    ["block.my_pack.ruby_infuser"] = "Рубиновый Инфузер",
+})
+```
+
+## 3. Window Title & Safe Window Icon (`luacore/config/client.json`)
+
+Edit `luacore/config/client.json`:
+
+```json
+{
+  "windowTitle": "My Epic Modpack — Powered by LuaCore",
+  "windowIcon": "packicon.png",
+  "applyDefaultOptionsOnce": true
+}
+```
+
+Drop `packicon.png` (64×64, 128×128, or 256×256) into `luacore/config/packicon.png`.
+- **Safe RGBA Auto-Conversion:** Unlike KubeJS (which crashes the JVM if `packicon.png` is 24-bit RGB), LuaCore automatically converts **any** PNG color depth to 32-bit RGBA safely!
+
+## 4. First-Boot Default Options (`luacore/config/defaultoptions.txt`)
+
+Place any standard Minecraft `options.txt` entries inside `luacore/config/defaultoptions.txt`:
+
+```text
+autoJump:false
+advancedItemTooltips:true
+maxFps:120
+```
+
+LuaCore merges these settings **once on first launch** (tracked via `luacore/local/.defaultoptions_applied`), so future modpack updates never overwrite players' personal settings.
+
+
+---
+<!-- source: examples/index.md -->
+
+# Examples, Mod Schemas & Showcase
+
+Explore ready-to-drop example scripts inside the repository's [`examples/`](https://github.com/Bitlcraft/luacore/tree/main/examples) directory!
+
+## Included Starter Pack (`examples/starter-pack/`)
+
+Copy the contents of `examples/starter-pack/` directly into your `./luacore/` folder to test:
+- `lib/helpers.lua` — Reusable module loaded via `require("helpers")` (`register_metal_set`, chat helper)
+- `content/ruby_kit.lua` — Auto-Promotion sword, custom food, BlockEntity machine with FE energy & server tick, and zero-restart `DynamicContainerMenu` GUI
+- `server_scripts/recipes_and_tags.lua` — Shaped, shapeless, blasting, smithing, removals, bulk replacements, and regex tags
+- `server_scripts/loot_worldgen_gameplay.lua` — Built-in Loot Engine, Worldgen ore DSL, Villager trades, compostables, fuels, and `/heal`
+- `server_scripts/events_and_hud.lua` — `player.data` persistent data, stages, target-indexed events, post-chat bot, and server-synced HUD overlay
+- `client_scripts/tooltips_and_viewer.lua` — Conditional tooltips, unified Recipe Viewer info, and lang overrides
+
+## Curated Recipe Schemas (`examples/recipe-schemas/popular_mods.lua`)
+
+Ready-to-use declarative Lua Recipe Schemas for:
+- **Create** (`create:crushing`, `create:pressing`)
+- **Farmer's Delight** (`farmersdelight:cutting`)
+- **Mekanism** (`mekanism:enriching`)
+- **Powah** (`powah:energizing`)
+
+## Offline AI & Full Single-File Reference (`llms-full.txt`)
+
+Want to build an entire modpack or showcase mod with an AI assistant using this exact Wiki? Download the auto-generated single-file reference at [`/llms-full.txt`](/llms-full.txt)!
+
+## Community Showcase Slot
+
+> **Coming in v1.0 Release:** Our full-scale showcase modpack `.zip` and screenshot gallery built directly from this Wiki will be featured right here ahead of the Modrinth & CurseForge launch!
+
+
+---
+<!-- source: guide/kubejs-migration.md -->
+
+# Migrating from KubeJS to LuaCore
+
+Coming from **KubeJS**? You'll feel right at home — just with cleaner syntax, zero restarts while prototyping content, native Fabric + NeoForge support, and far fewer external addons.
+
+## Side-by-Side Comparison
+
+| Concept | KubeJS (JS) | LuaCore (Lua) |
+|---|---|---|
+| Script header | `// priority: 10` | `--@priority: 10` |
+| Mod requirement | `// requires: create` | `--@requires: create` |
+| Shared modules | `global.myHelper = ...` | `local h = require("my_helper")` |
+| Register item | `StartupEvents.registry('item', e => e.create('x').maxStackSize(16))` *(restart required)* | `luacore.items.register("my:x", { max_stack_size = 16 })` *(zero restart via Dual-Engine!)* |
+| Recipe event | `ServerEvents.recipes(e => { e.shaped(...) })` | `luacore.events.on("server.recipes", function() luacore.recipes.shaped({...}) end)` |
+| Tag replacement (1.21) | `e.replaceInput({}, '#tag', Ingredient.of('#new'))` | `luacore.recipes.replace_input({}, "#tag", "#new")` |
+| Persistent Data (1.21) | `p.persistentData.putBoolean('k', true)` | `p.data.k = true` |
+| NBT Int Array | `nbt['putIntArray(java.lang.String,int[])']('a', [1,2])` | `p.data.a = luacore.nbt.int_array({ 1, 2 })` |
+| Event listener | `BlockEvents.rightClicked('minecraft:chest', e => e.cancel())` | `luacore.events.on("block.right_clicked", "minecraft:chest", function(e) e:cancel() end)` |
+| Reply after chat | `e.server.scheduleInTicks(1, ...)` workaround | `luacore.events.on("player.after_chat", fn)` |
+| Loot tables | Requires **LootJS** addon | Built-in `luacore.loot.*` |
+| Worldgen (1.21) | Disabled / raw JSON | Built-in `luacore.worldgen.*` |
+| Villager trades / brewing | Requires **MoreJS** addon | Built-in `luacore.gameplay.*` |
+| HUD overlays | Removed post-1.21 | Built-in `luacore.hud.*` / `player:hud_set(...)` |
+| IDE autocomplete | Requires **ProbeJS** (`/probejs dump`) | Built-in `/luacore dump` (LuaLS) |
+| Hand inspector | `/kjs hand` | `/luacore hand` |
+
+
+---
+<!-- source: guide/plugin-api.md -->
+
+# Java & Lua Plugin API
+
+LuaCore is designed to be extensible both from **pure Lua** (no Java compilation needed!) and from **Java mods/addons**.
+
+## 1. Pure-Lua Extension Packs (Zero Java Needed)
+
+Most content-mod integrations only need recipe schemas and helper libraries:
+1. Put a module in `luacore/lib/my_mod_compat.lua`.
+2. Register schemas via `luacore.recipes.register_schema(type_id, {...})`.
+3. Import and call it from `server_scripts/` with `require("my_mod_compat")`.
+
+## 2. Java Plugin Interface (`LuaCorePlugin`)
+
+Mods targeting NeoForge or Fabric can implement `com.luacore.mc.api.LuaCorePlugin` and register their class in `META-INF/services/com.luacore.mc.api.LuaCorePlugin`:
+
+```java
+package com.example.myaddon;
+
+import com.luacore.mc.api.LuaCorePlugin;
+import com.luacore.runtime.docs.DocModel;
+import com.luacore.runtime.dsl.RecipeSchemaRegistry;
+import com.luacore.runtime.sandbox.ClassFilter;
+import com.luacore.runtime.vm.LuaCoreRuntime;
+
+public final class MyAddonPlugin implements LuaCorePlugin {
+    @Override
+    public String pluginId() {
+        return "my_addon";
+    }
+
+    @Override
+    public void registerClassFilter(ClassFilter filter) {
+        filter.allow("com.example.myaddon.api.");
+    }
+
+    @Override
+    public void registerRecipeSchemas(RecipeSchemaRegistry schemas) {
+        // Register typed RecipeSchemas once -> automatic Lua builders, replace_input, and LuaLS docs!
+    }
+
+    @Override
+    public void registerBindings(LuaCoreRuntime runtime) {
+        // Attach custom tables/functions under runtime.luacoreTable()
+    }
+
+    @Override
+    public void contributeDocs(DocModel docModel) {
+        // Automatically appears in BOTH `/luacore dump` (LuaLS) AND `/luacore docs` (Offline HTML)!
+    }
+}
+```
+
+## 3. Zero-Dependency Class Filter (`luacore.classfilter.txt`)
+
+Modpack authors and mods can whitelist or block Java classes in `luacore/config/luacore.classfilter.txt` (with full `#` and `//` comment support):
+
+```text
+# Allow safe mod API package
++com.example.mymod.api.
+
+// Block specific internal class
+-com.example.mymod.api.UnsafeHelper
+```

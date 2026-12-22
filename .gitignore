@@ -1,0 +1,39 @@
+# Reference KubeJS wiki (local only — NEVER commit to LuaCore repository)
+wiki-main/
+
+# Gradle & Build outputs
+.gradle/
+build/
+**/build/
+out/
+run/
+**/run/
+runs/
+**/runs/
+logs/
+*.log
+*.hprof
+hs_err_pid*
+
+# IDE files
+.idea/
+*.iml
+*.ipr
+*.iws
+.vscode/
+.settings/
+.classpath
+.project
+.factorypath
+bin/
+
+# Node / VitePress docs
+node_modules/
+**/node_modules/
+docs/.vitepress/cache/
+docs/.vitepress/dist/
+
+# OS files
+.DS_Store
+Thumbs.db
+Desktop.ini

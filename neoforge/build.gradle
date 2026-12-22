@@ -1,0 +1,111 @@
+plugins {
+    id 'java-library'
+    id 'net.neoforged.moddev'
+}
+
+base {
+    archivesName = "${mod_id}-neoforge-${minecraft_version}"
+}
+
+configurations {
+    commonJava {
+        canBeResolved = true
+        canBeConsumed = false
+    }
+    commonResources {
+        canBeResolved = true
+        canBeConsumed = false
+    }
+}
+
+neoForge {
+    version = project.neoforge_version
+
+    parchment {
+        minecraftVersion = project.parchment_minecraft
+        mappingsVersion = project.parchment_version
+    }
+
+    def at = project(':common').file('src/main/resources/META-INF/accesstransformer.cfg')
+    if (at.exists()) {
+        accessTransformers.from(at.absolutePath)
+    }
+
+    runs {
+        configureEach {
+            systemProperty 'forge.logging.markers', 'REGISTRIES'
+            logLevel = org.slf4j.event.Level.INFO
+        }
+        client {
+            client()
+            gameDirectory = file('run/client')
+        }
+        server {
+            server()
+            gameDirectory = file('run/server')
+            programArgument '--nogui'
+        }
+        gameTestServer {
+            type = 'gameTestServer'
+            gameDirectory = file('run/gametest')
+            systemProperty 'neoforge.enabledGameTestNamespaces', project.mod_id
+        }
+    }
+
+    mods {
+        "${mod_id}" {
+            sourceSet(sourceSets.main)
+        }
+    }
+}
+
+dependencies {
+    compileOnly project(':common')
+    implementation project(':runtime')
+    jarJar(project(':runtime'))
+    additionalRuntimeClasspath project(':runtime')
+
+    implementation "cc.tweaked:cobalt:${project.cobalt_version}"
+    jarJar("cc.tweaked:cobalt:${project.cobalt_version}")
+    additionalRuntimeClasspath "cc.tweaked:cobalt:${project.cobalt_version}"
+
+    commonJava project(path: ':common', configuration: 'commonJava')
+    commonResources project(path: ':common', configuration: 'commonResources')
+}
+
+tasks.named('compileJava', JavaCompile) {
+    dependsOn(configurations.commonJava)
+    source(configurations.commonJava)
+}
+
+tasks.named('sourcesJar', Jar) {
+    dependsOn(configurations.commonJava)
+    from(configurations.commonJava)
+    dependsOn(configurations.commonResources)
+    from(configurations.commonResources)
+}
+
+tasks.named('processResources', ProcessResources) {
+    dependsOn(configurations.commonResources)
+    from(configurations.commonResources)
+
+    def replaceProperties = [
+            mod_id                       : project.mod_id,
+            mod_name                     : project.mod_name,
+            mod_version                  : project.mod_version,
+            mod_author                   : project.mod_author,
+            mod_license                  : project.mod_license,
+            mod_description              : project.mod_description,
+            mod_homepage                 : project.mod_homepage,
+            mod_sources                  : project.mod_sources,
+            mod_issues                   : project.mod_issues,
+            minecraft_version            : project.minecraft_version,
+            minecraft_version_range      : project.minecraft_version_range,
+            neoforge_version             : project.neoforge_version,
+            neoforge_loader_version_range: project.neoforge_loader_version_range
+    ]
+    inputs.properties replaceProperties
+    filesMatching(['META-INF/neoforge.mods.toml', 'pack.mcmeta']) {
+        expand replaceProperties
+    }
+}

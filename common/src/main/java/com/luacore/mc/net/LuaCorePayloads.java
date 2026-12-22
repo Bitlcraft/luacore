@@ -1,0 +1,69 @@
+package com.luacore.mc.net;
+
+import com.luacore.mc.LuaCoreConstants;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.codec.ByteBufCodecs;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+
+/**
+ * Unified MC 1.21.1 CustomPacketPayload definitions shared cleanly between NeoForge and Fabric.
+ */
+public final class LuaCorePayloads {
+    private LuaCorePayloads() {}
+
+    public record CustomDataPayload(String channel, CompoundTag data) implements CustomPacketPayload {
+        public static final Type<CustomDataPayload> TYPE = new Type<>(LuaCoreConstants.id("custom_data"));
+        public static final StreamCodec<FriendlyByteBuf, CustomDataPayload> STREAM_CODEC = StreamCodec.composite(
+                ByteBufCodecs.STRING_UTF8, CustomDataPayload::channel,
+                ByteBufCodecs.COMPOUND_TAG, CustomDataPayload::data,
+                CustomDataPayload::new
+        );
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() {
+            return TYPE;
+        }
+    }
+
+    public record HudSyncPayload(boolean clearFirst, String widgetsJson) implements CustomPacketPayload {
+        public static final Type<HudSyncPayload> TYPE = new Type<>(LuaCoreConstants.id("hud_sync"));
+        public static final StreamCodec<FriendlyByteBuf, HudSyncPayload> STREAM_CODEC = StreamCodec.composite(
+                ByteBufCodecs.BOOL, HudSyncPayload::clearFirst,
+                ByteBufCodecs.STRING_UTF8, HudSyncPayload::widgetsJson,
+                HudSyncPayload::new
+        );
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() {
+            return TYPE;
+        }
+    }
+
+    public record DynamicContentSyncPayload(String contentJson) implements CustomPacketPayload {
+        public static final Type<DynamicContentSyncPayload> TYPE = new Type<>(LuaCoreConstants.id("dynamic_sync"));
+        public static final StreamCodec<FriendlyByteBuf, DynamicContentSyncPayload> STREAM_CODEC = StreamCodec.composite(
+                ByteBufCodecs.STRING_UTF8, DynamicContentSyncPayload::contentJson,
+                DynamicContentSyncPayload::new
+        );
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() {
+            return TYPE;
+        }
+    }
+
+    public record StageSyncPayload(String stagesCsv) implements CustomPacketPayload {
+        public static final Type<StageSyncPayload> TYPE = new Type<>(LuaCoreConstants.id("stage_sync"));
+        public static final StreamCodec<FriendlyByteBuf, StageSyncPayload> STREAM_CODEC = StreamCodec.composite(
+                ByteBufCodecs.STRING_UTF8, StageSyncPayload::stagesCsv,
+                StageSyncPayload::new
+        );
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() {
+            return TYPE;
+        }
+    }
+}

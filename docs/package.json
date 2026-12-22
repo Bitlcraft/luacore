@@ -1,0 +1,14 @@
+{
+  "name": "luacore-docs",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "docs:dev": "node scripts/build-llms-txt.mjs && vitepress dev .",
+    "docs:build": "node scripts/build-llms-txt.mjs && vitepress build .",
+    "docs:preview": "vitepress preview ."
+  },
+  "devDependencies": {
+    "vitepress": "^1.6.3"
+  }
+}

@@ -1,0 +1,100 @@
+# Fluids, Mob Effects, Tiers, Creative Tabs & Portals
+
+All custom content types live cleanly inside `luacore/content/*.lua` with pure string IDs — **zero `Java.loadClass` boilerplate**.
+
+## Custom Fluids (`luacore.fluids.register`)
+
+```lua
+luacore.fluids.register("my_pack:liquid_starlight", {
+    preset = "thin",            -- "thin" (water-like) or "thick" (lava-like)
+    name = "Liquid Starlight",
+    tint = "#77CCFF",
+    render_type = "translucent",
+    light = 12,                 -- 0..15
+    density = 900,
+    temperature = 250,
+    viscosity = 800,
+    tick_rate = 5,
+    can_swim = true,
+    can_drown = false,
+    can_extinguish = true,
+    supports_boating = true,
+    bucket_fill_sound = "minecraft:item.bucket.fill",
+    bucket_empty_sound = "minecraft:item.bucket.empty",
+    path_type = "water",        -- clean string ID (never raw ints!)
+    tags = { "#c:starlight" },
+})
+```
+
+## Custom Mob Effects (`luacore.effects.register`)
+
+Includes built-in `tick_interval` so you never have to write `entity.age % 20 == 0` manually:
+
+```lua
+luacore.effects.register("my_pack:radiance", {
+    name = "Radiance",
+    category = "beneficial",    -- beneficial, harmful, neutral
+    color = "#FFDD55",
+    instant = false,
+    tick_interval = 20,         -- fires once per second
+    on_tick = function(ctx)
+        -- ctx: { entity, level, amplifier }
+        if not ctx.level.is_client then
+            ctx.entity:heal(1 + ctx.amplifier)
+        end
+    end,
+})
+```
+
+## Custom Tool & Armor Tiers
+
+```lua
+luacore.tool_tiers.register("my_pack:orichalcum", {
+    durability = 2800,
+    speed = 10.0,
+    attack_damage = 4.5,
+    enchantment_value = 18,
+    incorrect_blocks_tag = "minecraft:incorrect_for_netherite_tool",
+    repair_ingredient = "#c:ingots/orichalcum",
+})
+
+luacore.armor_tiers.register("my_pack:orichalcum", {
+    durability_multiplier = 40,
+    slot_protections = { 3, 6, 8, 3 }, -- { boots, leggings, chestplate, helmet }
+    enchantment_value = 18,
+    equip_sound = "minecraft:item.armor.equip_netherite",
+    repair_ingredient = "#c:ingots/orichalcum",
+    toughness = 3.0,
+    knockback_resistance = 0.15,
+})
+```
+
+## Custom Creative Tabs (`luacore.tabs.register`)
+
+```lua
+luacore.tabs.register("my_pack:gear", {
+    name = "My Modpack Gear",
+    icon = "my_pack:ruby_blade",
+    items = {
+        "my_pack:ruby_blade",
+        "my_pack:crystal_berry",
+        "my_pack:ruby_infuser",
+    },
+})
+```
+
+## Custom Portals (`luacore.portals.register`)
+
+```lua
+luacore.portals.register("my_pack:sky_portal", {
+    frame_block = "minecraft:glowstone",
+    destination = "minecraft:the_end",
+    return_dimension = "minecraft:overworld",
+    ignition_item = "my_pack:ruby_blade",
+    tint = "#55CCFF",
+    flat = false,
+    before_teleport = function(ctx)
+        -- optional hook
+    end,
+})
+```
