@@ -115,6 +115,23 @@ public final class FabricPlatformServices implements PlatformServices {
     }
 
     @Override
+    public void sendServerPackChunk(ServerPlayer player, LuaCorePayloads.ServerPackChunkPayload chunk) {
+        ServerPlayNetworking.send(player, chunk);
+    }
+
+    @Override
+    public void sendForceTextureReload(ServerPlayer player, String reason) {
+        ServerPlayNetworking.send(player, new LuaCorePayloads.ForceTextureReloadPayload(reason));
+    }
+
+    @Override
+    public void triggerClientResourceReload(String reason) {
+        if (isClientSide()) {
+            LuaCoreFabricClient.triggerResourceReload(reason);
+        }
+    }
+
+    @Override
     public void openDynamicMenu(ServerPlayer player, String menuId, BlockPos blockPos) {
         player.openMenu(new ExtendedScreenHandlerFactory<LuaCoreFabric.MenuOpenData>() {
             @Override

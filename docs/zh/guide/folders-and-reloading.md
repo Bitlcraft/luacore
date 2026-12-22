@@ -67,3 +67,12 @@ end)
 ## 保存文件自动重载
 
 在 `luacore/config/common.json` 中启用 `"autoReloadOnSave": true` 后，只要你在编辑器中保存了任意 `.lua`、`.json` 或 `.png` 文件，LuaCore 就会在 350 毫秒后自动重载脚本！
+
+## 独立服资源包自动同步（“插件模式”）
+
+LuaCore 在 NeoForge 与 Fabric 独立服务器上开箱即用地支持类似服务端插件的自动分发模式（`luacore/config/common.json` 中默认 `"serverPluginMode": "auto"`）：
+
+- 只需将整个内容包（`content/`、`server_scripts/`、`client_scripts/`、`assets/`、`data/`）放在**服务端**——玩家客户端只需安装 LuaCore 模组 `.jar`（`luacore/` 文件夹可完全为空）！
+- 在独立服上，`"serverPluginMode": "auto"` 会让 `auto` 物品与方块保持在预注册的 **动态载体 + `custom_model_data`** 上，使未安装脚本的客户端也能无冲突通过注册表握手。
+- 玩家进服时，服务端会自动分块推送经 SHA-256 校验缓存的资源包（所有贴图含 `texture_base64`/`texture_pixels`、模型、动态内容定义、菜单与 `client_scripts/`），客户端自动重载材质。
+- 当管理员执行 `/reload`、`/luacore reload`、`/luacore reload_textures [@a]`，或在 Lua 中调用 `server:reload_client_textures()` / `luacore.server.reload_textures()` 时，服务端会自动向全体在线玩家推送更新并实时刷新客户端材质，无需重连！

@@ -10,6 +10,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
 import net.minecraft.world.InteractionResultHolder;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
@@ -18,8 +19,12 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.world.item.UseAnim;
+import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.sounds.SoundSource;
 import org.squiddev.cobalt.LuaTable;
 import org.squiddev.cobalt.LuaValue;
 import org.squiddev.cobalt.ValueFactory;
@@ -63,7 +68,52 @@ public class DynamicCarrierItem extends Item {
         if (def.isPresent() && def.get().displayName() != null && !def.get().displayName().isBlank()) {
             return TextBridge.parseMiniString(def.get().displayName());
         }
+        LuaCoreMod mod = LuaCoreMod.getOrNull();
+        if (mod != null) {
+            Optional<ContentDefinition.BlockDef> bDef = mod.contentManager().getBlockDef(resolveLogicalId(stack));
+            if (bDef.isPresent() && bDef.get().displayName() != null && !bDef.get().displayName().isBlank()) {
+                return TextBridge.parseMiniString(bDef.get().displayName());
+            }
+        }
         return super.getName(stack);
+    }
+
+    @Override
+    public InteractionResult useOn(UseOnContext ctx) {
+        // If this dynamic carrier represents a hot-added / server-synced custom block, place it in-world!
+        if (nativeLogicalId == null) {
+            LuaCoreMod mod = LuaCoreMod.getOrNull();
+            String id = resolveLogicalId(ctx.getItemInHand());
+            if (mod != null) {
+                Optional<ContentDefinition.BlockDef> bDefOpt = mod.contentManager().getBlockDef(id);
+                if (bDefOpt.isPresent()) {
+                    ContentDefinition.BlockDef bDef = bDefOpt.get();
+                    Level level = ctx.getLevel();
+                    BlockPos targetPos = ctx.getClickedPos().relative(ctx.getClickedFace());
+                    if (!level.getBlockState(targetPos).canBeReplaced()) {
+                        return InteractionResult.FAIL;
+                    }
+                    Block carrier = LuaCoreDataComponents.carrierBlockFor(bDef.renderType(), bDef.noCollision(), bDef.blockType());
+                    if (carrier != null) {
+                        if (!level.isClientSide()) {
+                            level.setBlock(targetPos, carrier.defaultBlockState(), 3);
+                            if (level.getBlockEntity(targetPos) instanceof LuaCoreBlockEntity be) {
+                                be.setLogicalBlockId(bDef.id());
+                            }
+                            Player p = ctx.getPlayer();
+                            if (p == null || !p.getAbilities().instabuild) {
+                                ctx.getItemInHand().shrink(1);
+                            }
+                        }
+                        SoundType snd = ContentManager.parseSoundType(bDef.soundType());
+                        level.playSound(ctx.getPlayer(), targetPos, snd.getPlaceSound(), SoundSource.BLOCKS,
+                                (snd.getVolume() + 1.0f) / 2.0f, snd.getPitch() * 0.8f);
+                        return InteractionResult.sidedSuccess(level.isClientSide());
+                    }
+                }
+            }
+        }
+        return super.useOn(ctx);
     }
 
     @Override

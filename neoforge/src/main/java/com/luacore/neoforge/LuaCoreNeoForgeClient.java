@@ -4,15 +4,19 @@ import com.luacore.mc.LuaCoreConstants;
 import com.luacore.mc.LuaCoreMod;
 import com.luacore.mc.bridge.ItemBridge;
 import com.luacore.mc.bridge.TextBridge;
+import com.luacore.mc.client.DynamicBlockEntityRenderer;
 import com.luacore.mc.client.DynamicMenuScreen;
 import com.luacore.mc.client.HudOverlayRenderer;
 import com.luacore.mc.content.LuaCoreDataComponents;
+import com.luacore.mc.net.ServerPackSync;
 import com.luacore.runtime.dsl.IngredientSpec;
 import com.luacore.runtime.dsl.TooltipRuleSpec;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
+import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
+import net.neoforged.neoforge.client.event.EntityRenderersEvent;
 import net.neoforged.neoforge.client.event.RegisterClientReloadListenersEvent;
 import net.neoforged.neoforge.client.event.RegisterGuiLayersEvent;
 import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent;
@@ -27,7 +31,13 @@ public final class LuaCoreNeoForgeClient {
 
         modBus.addListener((RegisterClientReloadListenersEvent e) ->
                 e.registerReloadListener((barrier, mgr, prepProf, reloadProf, bgExec, gameExec) ->
-                        barrier.wait(net.minecraft.util.Unit.INSTANCE).thenRunAsync(() -> LuaCoreMod.get().reloadClientScripts(), gameExec)));
+                        barrier.wait(net.minecraft.util.Unit.INSTANCE).thenRunAsync(() -> {
+                            DynamicBlockEntityRenderer.clearCache();
+                            LuaCoreMod.get().reloadClientScripts();
+                        }, gameExec)));
+
+        modBus.addListener((EntityRenderersEvent.RegisterRenderers e) ->
+                e.registerBlockEntityRenderer(LuaCoreDataComponents.DYNAMIC_BLOCK_ENTITY, DynamicBlockEntityRenderer::new));
 
         modBus.addListener((RegisterMenuScreensEvent e) ->
                 e.register(LuaCoreDataComponents.DYNAMIC_MENU, DynamicMenuScreen::new));
@@ -35,6 +45,8 @@ public final class LuaCoreNeoForgeClient {
         modBus.addListener((RegisterGuiLayersEvent e) ->
                 e.registerAboveAll(LuaCoreConstants.id("hud_overlay"), (guiGraphics, deltaTracker) ->
                         HudOverlayRenderer.renderIngame(guiGraphics)));
+
+        NeoForge.EVENT_BUS.addListener((ClientPlayerNetworkEvent.LoggingOut e) -> ServerPackSync.onClientDisconnect());
 
         NeoForge.EVENT_BUS.addListener((ItemTooltipEvent e) -> {
             LuaCoreMod mod = LuaCoreMod.getOrNull();
@@ -66,5 +78,15 @@ public final class LuaCoreNeoForgeClient {
                 }
             }
         });
+    }
+
+    public static void triggerResourceReload(String reason) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc != null) {
+            mc.execute(() -> {
+                LuaCoreConstants.LOG.info("[LuaCore] Reloading client resource packs ({})", reason);
+                mc.reloadResourcePacks();
+            });
+        }
     }
 }

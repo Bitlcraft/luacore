@@ -52,6 +52,12 @@ public interface PlatformServices {
 
     void syncDynamicContentToPlayer(ServerPlayer player, String contentJson);
 
+    void sendServerPackChunk(ServerPlayer player, com.luacore.mc.net.LuaCorePayloads.ServerPackChunkPayload chunk);
+
+    void sendForceTextureReload(ServerPlayer player, String reason);
+
+    void triggerClientResourceReload(String reason);
+
     void openDynamicMenu(ServerPlayer player, String menuId, BlockPos blockPos);
 
     boolean registerNativeEvent(String eventClassName, String priority, LuaFunction callback, ScriptSide side);

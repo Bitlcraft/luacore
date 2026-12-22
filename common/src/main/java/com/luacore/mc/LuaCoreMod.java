@@ -61,6 +61,8 @@ public final class LuaCoreMod {
     private volatile MinecraftServer activeServer;
     private volatile boolean serverScriptsLoadedOnce = false;
     private volatile boolean skipNextPackOpenReload = false;
+    private volatile Path activeRemoteScriptsRoot = null;
+    private volatile String lastLocalAssetSha256 = "";
 
     private LuaCoreMod() {
         PlatformServices platform = PlatformServices.INSTANCE;
@@ -202,6 +204,20 @@ public final class LuaCoreMod {
             return Constants.TRUE;
         }));
         lc.rawset("data", dataTbl);
+
+        // luacore.server (server-wide pack & texture reload helpers)
+        LuaTable srvTbl = new LuaTable();
+        srvTbl.rawset("reload_textures", LibFunction.createV((s, args) -> {
+            MinecraftServer srv = activeServer;
+            if (srv == null) return Constants.FALSE;
+            if (args.count() >= 1 && args.arg(1) instanceof LuaUserdata ud && ud.toUserdata() instanceof ServerPlayer sp) {
+                syncServerPackToPlayer(sp, true);
+            } else {
+                syncServerPackToAll(srv, true);
+            }
+            return Constants.TRUE;
+        }));
+        lc.rawset("server", srvTbl);
     }
 
     private void discoverAndInitPlugins() {
@@ -231,6 +247,7 @@ public final class LuaCoreMod {
         contentManager.generateCarrierFallbackModels();
         var startupRes = runtime.loadScriptsForSide(folders.root(), ScriptSide.STARTUP, mode, isLoaded);
         var contentRes = runtime.loadScriptsForSide(folders.root(), ScriptSide.CONTENT, mode, isLoaded);
+        contentManager.generateCarrierFallbackModels();
         flushContentTagsIntoTagEngine();
         contentManager.generateBlockLootTables();
 
@@ -340,6 +357,7 @@ public final class LuaCoreMod {
 
         // Reload content scripts in Hot-Reload mode (updates ALL callbacks + activates any newly added dynamic items/blocks/menus!)
         runtime.loadScriptsForSide(folders.root(), ScriptSide.CONTENT, mode, isLoaded);
+        contentManager.generateCarrierFallbackModels();
         flushContentTagsIntoTagEngine();
         contentManager.generateBlockLootTables();
         var serverRes = runtime.loadScriptsForSide(folders.root(), ScriptSide.SERVER, mode, isLoaded);
@@ -354,12 +372,19 @@ public final class LuaCoreMod {
         applyLiveCompostables();
 
         if (server != null) {
-            com.luacore.mc.command.LuaCoreCommands.syncBasicCommandsLive(server);
-            String dynJson = contentManager.serializeDynamicSnapshotJson();
-            for (ServerPlayer player : server.getPlayerList().getPlayers()) {
-                PlatformServices.INSTANCE.syncDynamicContentToPlayer(player, dynJson);
-                PlatformServices.INSTANCE.syncTooltipsToPlayer(player, clientSystems.tooltipRules());
-            }
+            final boolean shouldPushTextures = config.common().autoReloadClientTextures;
+            server.execute(() -> {
+                com.luacore.mc.command.LuaCoreCommands.syncBasicCommandsLive(server);
+                if (config.common().autoSyncServerPack) {
+                    syncServerPackToAll(server, shouldPushTextures);
+                } else {
+                    String dynJson = contentManager.serializeDynamicSnapshotJson();
+                    for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+                        PlatformServices.INSTANCE.syncDynamicContentToPlayer(player, dynJson);
+                        PlatformServices.INSTANCE.syncTooltipsToPlayer(player, clientSystems.tooltipRules());
+                    }
+                }
+            });
         }
         LuaCoreConstants.LOG.info("Reloaded {} server scripts ({} recipes generated, {} loot rules, {} ores).",
                 serverRes.scriptsLoaded(), recipeEngine.generatedRecipes().size(),
@@ -386,8 +411,91 @@ public final class LuaCoreMod {
         clientSystems.resetClientOnly();
         String mode = config.common().packMode;
         var res = runtime.loadScriptsForSide(folders.root(), ScriptSide.CLIENT, mode, PlatformServices.INSTANCE::isModLoaded);
+        int totalLoaded = res.scriptsLoaded();
+        Path remoteRoot = activeRemoteScriptsRoot;
+        if (remoteRoot != null && Files.isDirectory(remoteRoot)) {
+            var remoteRes = runtime.loadScriptsForSide(remoteRoot, ScriptSide.CLIENT, mode, PlatformServices.INSTANCE::isModLoaded);
+            totalLoaded += remoteRes.scriptsLoaded();
+        }
         runtime.dispatchLuaEvent("client.reload", null, false, new LuaTable());
-        LuaCoreConstants.LOG.info("Reloaded {} client scripts.", res.scriptsLoaded());
+        com.luacore.mc.compat.jei.LuaCoreJeiBridge.refreshIfLoaded();
+        LuaCoreConstants.LOG.info("Reloaded {} client scripts.", totalLoaded);
+    }
+
+    public void applyRemoteClientScripts(Map<String, String> remoteLibs, Map<String, String> remoteClientScripts) {
+        try {
+            Path cacheRoot = folders.localDir().resolve("remote_pack");
+            deleteDirectoryQuietly(cacheRoot);
+            Files.createDirectories(cacheRoot.resolve("client_scripts"));
+            Files.createDirectories(cacheRoot.resolve("lib"));
+            for (Map.Entry<String, String> e : remoteLibs.entrySet()) {
+                Path target = cacheRoot.resolve("lib").resolve(e.getKey()).normalize();
+                if (target.startsWith(cacheRoot)) {
+                    Files.createDirectories(target.getParent());
+                    Files.writeString(target, e.getValue(), java.nio.charset.StandardCharsets.UTF_8);
+                }
+            }
+            for (Map.Entry<String, String> e : remoteClientScripts.entrySet()) {
+                Path target = cacheRoot.resolve("client_scripts").resolve(e.getKey()).normalize();
+                if (target.startsWith(cacheRoot)) {
+                    Files.createDirectories(target.getParent());
+                    Files.writeString(target, e.getValue(), java.nio.charset.StandardCharsets.UTF_8);
+                }
+            }
+            this.activeRemoteScriptsRoot = cacheRoot;
+            reloadClientScripts();
+        } catch (IOException e) {
+            LuaCoreConstants.LOG.warn("[ServerSync] Failed caching remote client scripts: {}", e.getMessage());
+        }
+    }
+
+    public void clearRemoteClientScripts() {
+        this.activeRemoteScriptsRoot = null;
+    }
+
+    private static void deleteDirectoryQuietly(Path dir) {
+        if (!Files.exists(dir)) return;
+        try (var walk = Files.walk(dir)) {
+            walk.sorted(Comparator.reverseOrder()).forEach(p -> {
+                try { Files.deleteIfExists(p); } catch (IOException ignored) {}
+            });
+        } catch (IOException ignored) {}
+    }
+
+    public void syncServerPackToPlayer(ServerPlayer player, boolean forceReloadTextures) {
+        if (player == null) return;
+        MinecraftServer srv = player.getServer();
+        if (isLocalSingleplayerHost(srv, player)) {
+            if (forceReloadTextures) {
+                PlatformServices.INSTANCE.triggerClientResourceReload("Server texture reload");
+            }
+            return;
+        }
+        var bundle = com.luacore.mc.net.ServerPackSync.buildBundle(this);
+        com.luacore.mc.net.ServerPackSync.sendBundleToPlayer(player, bundle, forceReloadTextures);
+    }
+
+    public void syncServerPackToAll(MinecraftServer server, boolean forceReloadTextures) {
+        if (server == null) return;
+        var bundle = com.luacore.mc.net.ServerPackSync.buildBundle(this);
+        boolean assetHashChanged = !bundle.sha256().equals(lastLocalAssetSha256);
+        boolean firstBundle = lastLocalAssetSha256.isEmpty();
+        lastLocalAssetSha256 = bundle.sha256();
+
+        for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+            if (isLocalSingleplayerHost(server, player)) {
+                // On singleplayer host: reload textures when assets actually changed OR explicitly forced!
+                if (forceReloadTextures || (!firstBundle && assetHashChanged)) {
+                    PlatformServices.INSTANCE.triggerClientResourceReload("LuaCore pack reload");
+                }
+            } else {
+                com.luacore.mc.net.ServerPackSync.sendBundleToPlayer(player, bundle, forceReloadTextures || assetHashChanged);
+            }
+        }
+    }
+
+    private static boolean isLocalSingleplayerHost(@Nullable MinecraftServer server, ServerPlayer player) {
+        return server != null && !server.isDedicatedServer() && server.isSingleplayerOwner(player.getGameProfile());
     }
 
     public String hotReload(MinecraftServer server, String scope) {
@@ -400,10 +508,12 @@ public final class LuaCoreMod {
             }
             case "content" -> {
                 runtime.loadScriptsForSide(folders.root(), ScriptSide.CONTENT, config.common().packMode, PlatformServices.INSTANCE::isModLoaded);
-                String dynJson = contentManager.serializeDynamicSnapshotJson();
-                for (ServerPlayer p : server.getPlayerList().getPlayers()) {
-                    PlatformServices.INSTANCE.syncDynamicContentToPlayer(p, dynJson);
-                }
+                contentManager.generateCarrierFallbackModels();
+                syncServerPackToAll(server, true);
+            }
+            case "textures", "assets", "resources" -> {
+                contentManager.generateCarrierFallbackModels();
+                syncServerPackToAll(server, true);
             }
             case "client", "lang" -> reloadClientScripts();
             default -> {
@@ -446,8 +556,12 @@ public final class LuaCoreMod {
             }
         }
 
-        PlatformServices.INSTANCE.syncDynamicContentToPlayer(player, contentManager.serializeDynamicSnapshotJson());
-        PlatformServices.INSTANCE.syncTooltipsToPlayer(player, clientSystems.tooltipRules());
+        if (config.common().autoSyncServerPack) {
+            syncServerPackToPlayer(player, false);
+        } else {
+            PlatformServices.INSTANCE.syncDynamicContentToPlayer(player, contentManager.serializeDynamicSnapshotJson());
+            PlatformServices.INSTANCE.syncTooltipsToPlayer(player, clientSystems.tooltipRules());
+        }
         PlatformServices.INSTANCE.syncStagesToPlayer(player, runtime.stageStore().getAll(player.getUUID()));
 
         LuaTable payload = new LuaTable();

@@ -4,7 +4,8 @@ All commands are accessible via `/luacore` or the short alias `/lc`.
 
 | Command | Permission | Description |
 |---|---|---|
-| `/luacore reload [scope]` | OP (2) | Hot-reloads scripts without restarting Minecraft! Scopes: `all` (default), `content` (re-reads `content/*.lua`, updates callbacks & activates new dynamic items/blocks/menus), `client`, `lang`, `config`. |
+| `/luacore reload [scope]` | OP (2) | Hot-reloads scripts & datapacks without restarting Minecraft! Scopes: `all` (default, also pushes updated pack & reloads client textures), `content`, `textures`, `client`, `lang`, `config`. |
+| `/luacore reload_textures [targets]` | OP (2) | Pushes the latest server virtual pack (textures, models, dynamic definitions, client scripts) and forces an immediate resource/texture reload on all players or selected targets. |
 | `/luacore give <player> <id> [count]` | OP (2) | Gives **any** native OR zero-restart dynamic LuaCore item (e.g. `/luacore give @s my_pack:ruby_blade 1`). |
 | `/luacore encode_texture <asset_path>` | OP (2) | Encodes a PNG under `luacore/assets/` into click-to-copy Base64 PNG for inline `texture_base64` (also writes `luacore/exported/encoded_texture.txt`). |
 | `/luacore hand` | Any player | Inspects main-hand item and prints click-to-copy valid Lua literals (`"id"`, `"@mod"`, `"#tags"`). |

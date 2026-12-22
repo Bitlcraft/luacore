@@ -113,6 +113,23 @@ public final class NeoForgePlatformServices implements PlatformServices {
     }
 
     @Override
+    public void sendServerPackChunk(ServerPlayer player, LuaCorePayloads.ServerPackChunkPayload chunk) {
+        PacketDistributor.sendToPlayer(player, chunk);
+    }
+
+    @Override
+    public void sendForceTextureReload(ServerPlayer player, String reason) {
+        PacketDistributor.sendToPlayer(player, new LuaCorePayloads.ForceTextureReloadPayload(reason));
+    }
+
+    @Override
+    public void triggerClientResourceReload(String reason) {
+        if (isClientSide()) {
+            LuaCoreNeoForgeClient.triggerResourceReload(reason);
+        }
+    }
+
+    @Override
     public void openDynamicMenu(ServerPlayer player, String menuId, BlockPos blockPos) {
         player.openMenu(new MenuProvider() {
             @Override

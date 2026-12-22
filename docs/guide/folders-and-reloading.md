@@ -67,3 +67,12 @@ end)
 ## Auto-Reload on File Save
 
 Enable `"autoReloadOnSave": true` in `luacore/config/common.json` to automatically reload scripts 350 ms after saving any `.lua`, `.json`, or `.png` file in your editor!
+
+## Dedicated Server Pack Auto-Sync ("Plugin Mode")
+
+LuaCore works like a server plugin out of the box on NeoForge and Fabric servers (`"serverPluginMode": "auto"` in `luacore/config/common.json`):
+
+- Keep your entire pack (`content/`, `server_scripts/`, `client_scripts/`, `assets/`, `data/`) **only on the server** — players only need the LuaCore mod `.jar` installed with an empty `luacore/` folder!
+- On a Dedicated Server, `"serverPluginMode": "auto"` keeps `auto` items/blocks on pre-registered **Dynamic Carriers + `custom_model_data`**, so clients with zero local pack files pass the registry handshake seamlessly.
+- When a player joins, the server streams a SHA-256-cached bundle of all generated & disk textures (including `texture_base64` / `texture_pixels`), models, dynamic definitions, menus, and `client_scripts/`, and automatically reloads client textures.
+- Whenever an admin runs `/reload`, `/luacore reload`, `/luacore reload_textures [@a]`, or calls `server:reload_client_textures()` / `luacore.server.reload_textures()` from Lua, all connected clients automatically receive the update and refresh their textures live without reconnecting!

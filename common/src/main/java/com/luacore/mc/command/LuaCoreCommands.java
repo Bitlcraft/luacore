@@ -65,7 +65,7 @@ public final class LuaCoreCommands {
         var root = Commands.literal("luacore")
                 .then(Commands.literal("help").executes(ctx -> {
                     ctx.getSource().sendSuccess(() -> Component.literal(
-                            "LuaCore Commands: /luacore reload | hand | offhand | give | encode_texture | packmode | dump | docs | profile | stage\n"
+                            "LuaCore Commands: /luacore reload | reload_textures | hand | offhand | give | encode_texture | packmode | dump | docs | profile | stage\n"
                                     + "Docs: https://bitlcraft.github.io/luacore/").withStyle(ChatFormatting.AQUA), false);
                     return 1;
                 }))
@@ -80,6 +80,28 @@ public final class LuaCoreCommands {
                         .executes(ctx -> doReload(ctx.getSource(), "all"))
                         .then(Commands.argument("scope", StringArgumentType.word())
                                 .executes(ctx -> doReload(ctx.getSource(), StringArgumentType.getString(ctx, "scope")))))
+                .then(Commands.literal("reload_textures")
+                        .requires(src -> src.hasPermission(2))
+                        .executes(ctx -> {
+                            MinecraftServer srv = ctx.getSource().getServer();
+                            LuaCoreMod.get().syncServerPackToAll(srv, true);
+                            int count = srv.getPlayerList().getPlayers().size();
+                            ctx.getSource().sendSuccess(() -> Component.literal(
+                                    "[LuaCore] Pushed updated pack & triggered texture reload for " + count + " player(s).")
+                                    .withStyle(ChatFormatting.GREEN), true);
+                            return count;
+                        })
+                        .then(Commands.argument("targets", EntityArgument.players())
+                                .executes(ctx -> {
+                                    var players = EntityArgument.getPlayers(ctx, "targets");
+                                    for (ServerPlayer sp : players) {
+                                        LuaCoreMod.get().syncServerPackToPlayer(sp, true);
+                                    }
+                                    ctx.getSource().sendSuccess(() -> Component.literal(
+                                            "[LuaCore] Pushed updated pack & triggered texture reload for " + players.size() + " player(s).")
+                                            .withStyle(ChatFormatting.GREEN), true);
+                                    return players.size();
+                                })))
                 .then(Commands.literal("packmode")
                         .requires(src -> src.hasPermission(2))
                         .executes(ctx -> {

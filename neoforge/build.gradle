@@ -61,6 +61,7 @@ neoForge {
 
 dependencies {
     compileOnly project(':common')
+    compileOnly "mezz.jei:jei-1.21.1-common-api:${project.jei_version}"
     implementation project(':runtime')
     jarJar(project(':runtime'))
     additionalRuntimeClasspath project(':runtime')

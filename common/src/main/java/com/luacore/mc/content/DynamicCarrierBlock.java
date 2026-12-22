@@ -13,6 +13,7 @@ import net.minecraft.util.RandomSource;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.BaseEntityBlock;
@@ -21,6 +22,8 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntityTicker;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.storage.loot.LootParams;
+import net.minecraft.world.level.storage.loot.parameters.LootContextParams;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.Shapes;
@@ -57,7 +60,24 @@ public class DynamicCarrierBlock extends BaseEntityBlock {
 
     @Override
     protected RenderShape getRenderShape(BlockState state) {
-        return RenderShape.MODEL;
+        return nativeLogicalId != null ? RenderShape.MODEL : RenderShape.ENTITYBLOCK_ANIMATED;
+    }
+
+    @Override
+    protected java.util.List<ItemStack> getDrops(BlockState state, LootParams.Builder params) {
+        if (nativeLogicalId == null) {
+            BlockEntity be = params.getOptionalParameter(LootContextParams.BLOCK_ENTITY);
+            LuaCoreMod mod = LuaCoreMod.getOrNull();
+            if (be instanceof LuaCoreBlockEntity lbe && mod != null) {
+                var defOpt = mod.contentManager().getBlockDef(lbe.logicalBlockId());
+                if (defOpt.isPresent() && !defOpt.get().noDrops() && !defOpt.get().noItem()) {
+                    ItemStack drop = mod.contentManager().createDynamicItemStack(lbe.logicalBlockId(), 1);
+                    if (!drop.isEmpty()) return java.util.List.of(drop);
+                }
+                return java.util.List.of();
+            }
+        }
+        return super.getDrops(state, params);
     }
 
     public String resolveLogicalId(BlockGetter level, BlockPos pos) {

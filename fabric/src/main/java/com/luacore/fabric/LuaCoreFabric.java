@@ -22,7 +22,11 @@ import net.fabricmc.fabric.api.itemgroup.v1.FabricItemGroup;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
+import net.fabricmc.fabric.api.object.builder.v1.trade.TradeOfferHelper;
+import net.fabricmc.fabric.api.registry.FabricBrewingRecipeRegistryBuilder;
 import net.fabricmc.fabric.api.registry.FuelRegistry;
+import net.fabricmc.fabric.api.registry.StrippableBlockRegistry;
+import net.fabricmc.fabric.api.registry.TillableBlockRegistry;
 import net.fabricmc.fabric.api.screenhandler.v1.ExtendedScreenHandlerType;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Registry;
@@ -80,9 +84,10 @@ public final class LuaCoreFabric implements ModInitializer {
         registerBlockCarrier("cardinal", BlockBehaviour.Properties.of().strength(1.5f));
 
         // Native Auto-Promoted blocks from content/*.lua at boot
+        String srvMode = mod.config().common().serverPluginMode;
         Set<Block> beBlocks = new LinkedHashSet<>(LuaCoreDataComponents.DYNAMIC_BLOCK_CARRIERS.values());
         for (ContentDefinition.BlockDef def : mod.contentManager().allBlocks()) {
-            if (def.mode() == ContentDefinition.RegistrationMode.DYNAMIC) continue;
+            if (!mod.contentManager().shouldRegisterNativelyAtBoot(def.mode(), srvMode)) continue;
             ResourceLocation rl = LuaCoreConstants.parseId(def.id());
             Block block = Registry.register(BuiltInRegistries.BLOCK, rl,
                     new DynamicCarrierBlock(mod.contentManager().buildNativeBlockProperties(def), def.id()));
@@ -103,7 +108,7 @@ public final class LuaCoreFabric implements ModInitializer {
 
         // Native Auto-Promoted items from content/*.lua at boot
         for (ContentDefinition.ItemDef def : mod.contentManager().allItems()) {
-            if (def.mode() == ContentDefinition.RegistrationMode.DYNAMIC) continue;
+            if (!mod.contentManager().shouldRegisterNativelyAtBoot(def.mode(), srvMode)) continue;
             ResourceLocation rl = LuaCoreConstants.parseId(def.id());
             Registry.register(BuiltInRegistries.ITEM, rl,
                     new DynamicCarrierItem(mod.contentManager().buildNativeItemProperties(def), def.id()));
@@ -165,6 +170,8 @@ public final class LuaCoreFabric implements ModInitializer {
         PayloadTypeRegistry.playS2C().register(LuaCorePayloads.HudSyncPayload.TYPE, LuaCorePayloads.HudSyncPayload.STREAM_CODEC);
         PayloadTypeRegistry.playS2C().register(LuaCorePayloads.StageSyncPayload.TYPE, LuaCorePayloads.StageSyncPayload.STREAM_CODEC);
         PayloadTypeRegistry.playS2C().register(LuaCorePayloads.DynamicContentSyncPayload.TYPE, LuaCorePayloads.DynamicContentSyncPayload.STREAM_CODEC);
+        PayloadTypeRegistry.playS2C().register(LuaCorePayloads.ServerPackChunkPayload.TYPE, LuaCorePayloads.ServerPackChunkPayload.STREAM_CODEC);
+        PayloadTypeRegistry.playS2C().register(LuaCorePayloads.ForceTextureReloadPayload.TYPE, LuaCorePayloads.ForceTextureReloadPayload.STREAM_CODEC);
 
         ServerPlayNetworking.registerGlobalReceiver(LuaCorePayloads.CustomDataPayload.TYPE, (payload, ctx) ->
                 ctx.server().execute(() -> {
@@ -180,7 +187,21 @@ public final class LuaCoreFabric implements ModInitializer {
         CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, env) -> LuaCoreCommands.register(dispatcher));
         ServerLifecycleEvents.SERVER_STARTING.register(server -> {
             mod.onServerStarting(server);
-            applyFabricFuels(mod);
+            applyFabricGameplayHooks(mod);
+        });
+
+        FabricBrewingRecipeRegistryBuilder.BUILD.register(builder -> {
+            mod.ensureServerScriptsLoadedForDatapack();
+            for (var spec : mod.vanillaGameplay().brewingRecipes()) {
+                var inOpt = BuiltInRegistries.POTION.getHolder(LuaCoreConstants.parseId(spec.inputPotion()));
+                var outOpt = BuiltInRegistries.POTION.getHolder(LuaCoreConstants.parseId(spec.outputPotion()));
+                if (inOpt.isPresent() && outOpt.isPresent()) {
+                    var reagent = ItemBridge.fromIngredientSpec(com.luacore.runtime.dsl.IngredientSpec.parse(spec.reagentItem()));
+                    if (!reagent.isEmpty()) {
+                        builder.registerPotionRecipe(inOpt.get(), reagent, outOpt.get());
+                    }
+                }
+            }
         });
         ServerLifecycleEvents.SERVER_STOPPING.register(mod::onServerStopping);
         ServerTickEvents.END_SERVER_TICK.register(mod::onServerTick);
@@ -230,7 +251,7 @@ public final class LuaCoreFabric implements ModInitializer {
         });
     }
 
-    private static void applyFabricFuels(LuaCoreMod mod) {
+    private static void applyFabricGameplayHooks(LuaCoreMod mod) {
         for (var fuel : mod.vanillaGameplay().fuels()) {
             var ing = ItemBridge.fromIngredientSpec(com.luacore.runtime.dsl.IngredientSpec.parse(fuel.itemOrTag()));
             for (ItemStack st : ing.getItems()) {
@@ -244,6 +265,47 @@ public final class LuaCoreFabric implements ModInitializer {
                     FuelRegistry.INSTANCE.add(BuiltInRegistries.ITEM.get(rl), def.burnTime());
                 }
             }
+        }
+        for (var entry : mod.vanillaGameplay().strippables().entrySet()) {
+            ResourceLocation fromRl = LuaCoreConstants.parseId(entry.getKey());
+            ResourceLocation toRl = LuaCoreConstants.parseId(entry.getValue());
+            if (BuiltInRegistries.BLOCK.containsKey(fromRl) && BuiltInRegistries.BLOCK.containsKey(toRl)) {
+                StrippableBlockRegistry.register(BuiltInRegistries.BLOCK.get(fromRl), BuiltInRegistries.BLOCK.get(toRl));
+            }
+        }
+        for (var entry : mod.vanillaGameplay().tillables().entrySet()) {
+            ResourceLocation fromRl = LuaCoreConstants.parseId(entry.getKey());
+            ResourceLocation toRl = LuaCoreConstants.parseId(entry.getValue());
+            if (BuiltInRegistries.BLOCK.containsKey(fromRl) && BuiltInRegistries.BLOCK.containsKey(toRl)) {
+                Block toBlock = BuiltInRegistries.BLOCK.get(toRl);
+                TillableBlockRegistry.register(BuiltInRegistries.BLOCK.get(fromRl), ctx -> true, toBlock.defaultBlockState());
+            }
+        }
+        for (var spec : mod.vanillaGameplay().villagerTrades()) {
+            ResourceLocation profRl = LuaCoreConstants.parseId(spec.profession());
+            if (!BuiltInRegistries.VILLAGER_PROFESSION.containsKey(profRl)) continue;
+            var prof = BuiltInRegistries.VILLAGER_PROFESSION.get(profRl);
+            TradeOfferHelper.registerVillagerOffers(prof, spec.level(), factories -> factories.add((entity, rand) -> {
+                ItemStack costA = ItemBridge.fromItemSpec(ItemSpec.parse(spec.costA()));
+                ItemStack result = ItemBridge.fromItemSpec(ItemSpec.parse(spec.result()));
+                var optB = spec.costB() != null && !spec.costB().isBlank()
+                        ? Optional.of(new net.minecraft.world.item.trading.ItemCost(
+                                ItemBridge.fromItemSpec(ItemSpec.parse(spec.costB())).getItem(),
+                                ItemBridge.fromItemSpec(ItemSpec.parse(spec.costB())).getCount()))
+                        : Optional.<net.minecraft.world.item.trading.ItemCost>empty();
+                return new net.minecraft.world.item.trading.MerchantOffer(
+                        new net.minecraft.world.item.trading.ItemCost(costA.getItem(), costA.getCount()),
+                        optB, result, spec.maxUses(), spec.villagerXp(), spec.priceMultiplier());
+            }));
+        }
+        for (var spec : mod.vanillaGameplay().wanderingTrades()) {
+            TradeOfferHelper.registerWanderingTraderOffers(spec.level(), factories -> factories.add((entity, rand) -> {
+                ItemStack costA = ItemBridge.fromItemSpec(ItemSpec.parse(spec.costA()));
+                ItemStack result = ItemBridge.fromItemSpec(ItemSpec.parse(spec.result()));
+                return new net.minecraft.world.item.trading.MerchantOffer(
+                        new net.minecraft.world.item.trading.ItemCost(costA.getItem(), costA.getCount()),
+                        result, spec.maxUses(), spec.villagerXp(), spec.priceMultiplier());
+            }));
         }
     }
 }

@@ -4,9 +4,11 @@ import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
+import com.google.gson.reflect.TypeToken;
 import com.luacore.mc.LuaCoreConstants;
 import com.luacore.mc.bridge.TextBridge;
 import com.luacore.mc.pack.VirtualPackManager;
+import com.luacore.mc.platform.PlatformServices;
 import com.luacore.runtime.dsl.ContentDefinition;
 import com.luacore.runtime.dsl.ItemSpec;
 import com.luacore.runtime.dsl.TextureDecoder;
@@ -24,6 +26,7 @@ import net.minecraft.world.food.FoodProperties;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Rarity;
+import net.minecraft.world.item.component.CustomModelData;
 import net.minecraft.world.item.component.ItemAttributeModifiers;
 import net.minecraft.world.item.component.ItemLore;
 import net.minecraft.world.item.component.Tool;
@@ -34,8 +37,11 @@ import net.minecraft.world.level.material.MapColor;
 import org.squiddev.cobalt.*;
 import org.squiddev.cobalt.function.LibFunction;
 
+import java.lang.reflect.Type;
+import java.nio.charset.StandardCharsets;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.zip.CRC32;
 
 /**
  * Brain of LuaCore's Auto-Promotion Dual-Engine:
@@ -47,6 +53,9 @@ import java.util.concurrent.ConcurrentHashMap;
  */
 public final class ContentManager {
     private static final Gson GSON = new GsonBuilder().create();
+    private static final Type ITEM_LIST_TYPE = new TypeToken<List<ContentDefinition.ItemDef>>() {}.getType();
+    private static final Type BLOCK_LIST_TYPE = new TypeToken<List<ContentDefinition.BlockDef>>() {}.getType();
+    private static final Type MENU_LIST_TYPE = new TypeToken<List<ContentDefinition.MenuDef>>() {}.getType();
 
     private final LuaCoreRuntime runtime;
     private final VirtualPackManager virtualPacks;
@@ -60,6 +69,11 @@ public final class ContentManager {
     private final Map<String, ContentDefinition.CreativeTabDef> creativeTabs = new ConcurrentHashMap<>();
     private final Map<String, ContentDefinition.MenuDef> menus = new ConcurrentHashMap<>();
     private final Map<String, ContentDefinition.PortalDef> portals = new ConcurrentHashMap<>();
+
+    // Remote server-pushed definitions (take precedence while connected to a LuaCore server!)
+    private final Map<String, ContentDefinition.ItemDef> remoteItems = new ConcurrentHashMap<>();
+    private final Map<String, ContentDefinition.BlockDef> remoteBlocks = new ConcurrentHashMap<>();
+    private final Map<String, ContentDefinition.MenuDef> remoteMenus = new ConcurrentHashMap<>();
 
     private final Set<String> nativeBootItems = ConcurrentHashMap.newKeySet();
     private final Set<String> nativeBootBlocks = ConcurrentHashMap.newKeySet();
@@ -243,14 +257,69 @@ public final class ContentManager {
         lc.rawset("textures", texturesTbl);
     }
 
+    /**
+     * Deterministic positive CustomModelData ID per logical LuaCore item/block ID so Dynamic Carrier
+     * items render their exact custom Base64/pixel-art/PNG model even without native registration!
+     */
+    public static int computeCustomModelData(String id) {
+        CRC32 crc = new CRC32();
+        crc.update(ItemSpec.normalizeId(id).getBytes(StandardCharsets.UTF_8));
+        return 10_000 + (int) (crc.getValue() % 90_000_000L);
+    }
+
+    /**
+     * Determines whether an item/block should register natively in BuiltInRegistries at boot
+     * or stay on pre-registered Dynamic Carriers (Server Plugin Mode!).
+     */
+    public boolean shouldRegisterNativelyAtBoot(ContentDefinition.RegistrationMode mode, String serverPluginMode) {
+        if (mode == ContentDefinition.RegistrationMode.DYNAMIC) return false;
+        if (mode == ContentDefinition.RegistrationMode.NATIVE) return true;
+        String cfg = serverPluginMode == null ? "auto" : serverPluginMode.trim().toLowerCase(Locale.ROOT);
+        if ("always".equals(cfg)) return false;
+        if ("never".equals(cfg)) return true;
+        // "auto": Dedicated Server stays 100% Dynamic Carrier mode so clients with empty luacore/ join cleanly!
+        return PlatformServices.INSTANCE.isClientSide();
+    }
+
     public void generateCarrierFallbackModels() {
-        for (String type : List.of("basic", "sword", "pickaxe", "axe", "shovel", "hoe", "shears",
-                "helmet", "chestplate", "leggings", "boots", "bow", "music_disc")) {
+        List<String> itemTypes = List.of("basic", "sword", "pickaxe", "axe", "shovel", "hoe", "shears",
+                "helmet", "chestplate", "leggings", "boots", "bow", "music_disc");
+        Map<String, List<Map.Entry<Integer, String>>> overridesByType = new LinkedHashMap<>();
+        for (String t : itemTypes) overridesByType.put(t, new ArrayList<>());
+
+        for (ContentDefinition.ItemDef def : allItems()) {
+            String t = overridesByType.containsKey(def.itemType()) ? def.itemType() : "basic";
+            String[] parts = def.id().split(":", 2);
+            overridesByType.get(t).add(Map.entry(computeCustomModelData(def.id()), parts[0] + ":item/" + parts[1]));
+        }
+        // Dynamic block items use the `basic` carrier and point to the block's item model!
+        for (ContentDefinition.BlockDef bDef : allBlocks()) {
+            if (bDef.noItem()) continue;
+            String[] parts = bDef.id().split(":", 2);
+            overridesByType.get("basic").add(Map.entry(computeCustomModelData(bDef.id()), parts[0] + ":item/" + parts[1]));
+        }
+
+        for (String type : itemTypes) {
             JsonObject model = new JsonObject();
             model.addProperty("parent", isHandheldType(type) ? "minecraft:item/handheld" : "minecraft:item/generated");
             JsonObject textures = new JsonObject();
             textures.addProperty("layer0", "minecraft:item/nether_star");
             model.add("textures", textures);
+
+            List<Map.Entry<Integer, String>> ovs = overridesByType.get(type);
+            if (!ovs.isEmpty()) {
+                ovs.sort(Comparator.comparingInt(Map.Entry::getKey));
+                JsonArray arr = new JsonArray();
+                for (var ov : ovs) {
+                    JsonObject entry = new JsonObject();
+                    JsonObject pred = new JsonObject();
+                    pred.addProperty("custom_model_data", ov.getKey());
+                    entry.add("predicate", pred);
+                    entry.addProperty("model", ov.getValue());
+                    arr.add(entry);
+                }
+                model.add("overrides", arr);
+            }
             virtualPacks.putAssetJson("assets/luacore/models/item/dynamic_" + type + ".json", model);
         }
         for (String bType : List.of("solid", "cutout", "translucent", "no_collision", "cardinal")) {
@@ -267,6 +336,7 @@ public final class ContentManager {
     public void generateBlockLootTables() {
         for (ContentDefinition.BlockDef def : blocks.values()) {
             if (def.noDrops() || def.noItem()) continue;
+            if (!BuiltInRegistries.BLOCK.containsKey(LuaCoreConstants.parseId(def.id()))) continue;
             String[] parts = def.id().split(":", 2);
             JsonObject loot = new JsonObject();
             loot.addProperty("type", "minecraft:block");
@@ -315,17 +385,89 @@ public final class ContentManager {
         return nativeBootBlocks.contains(ItemSpec.normalizeId(id));
     }
 
-    public Collection<ContentDefinition.ItemDef> allItems() { return Collections.unmodifiableCollection(items.values()); }
-    public Collection<ContentDefinition.BlockDef> allBlocks() { return Collections.unmodifiableCollection(blocks.values()); }
+    public Collection<ContentDefinition.ItemDef> allItems() {
+        if (remoteItems.isEmpty()) return Collections.unmodifiableCollection(items.values());
+        Map<String, ContentDefinition.ItemDef> merged = new LinkedHashMap<>(items);
+        merged.putAll(remoteItems);
+        return Collections.unmodifiableCollection(merged.values());
+    }
+
+    public Collection<ContentDefinition.BlockDef> allBlocks() {
+        if (remoteBlocks.isEmpty()) return Collections.unmodifiableCollection(blocks.values());
+        Map<String, ContentDefinition.BlockDef> merged = new LinkedHashMap<>(blocks);
+        merged.putAll(remoteBlocks);
+        return Collections.unmodifiableCollection(merged.values());
+    }
+
     public Collection<ContentDefinition.FluidDef> allFluids() { return Collections.unmodifiableCollection(fluids.values()); }
     public Collection<ContentDefinition.MobEffectDef> allMobEffects() { return Collections.unmodifiableCollection(mobEffects.values()); }
     public Collection<ContentDefinition.CreativeTabDef> allCreativeTabs() { return Collections.unmodifiableCollection(creativeTabs.values()); }
-    public Collection<ContentDefinition.MenuDef> allMenus() { return Collections.unmodifiableCollection(menus.values()); }
+
+    public Collection<ContentDefinition.MenuDef> allMenus() {
+        if (remoteMenus.isEmpty()) return Collections.unmodifiableCollection(menus.values());
+        Map<String, ContentDefinition.MenuDef> merged = new LinkedHashMap<>(menus);
+        merged.putAll(remoteMenus);
+        return Collections.unmodifiableCollection(merged.values());
+    }
+
     public Collection<ContentDefinition.PortalDef> allPortals() { return Collections.unmodifiableCollection(portals.values()); }
 
-    public Optional<ContentDefinition.ItemDef> getItemDef(String id) { return Optional.ofNullable(items.get(ItemSpec.normalizeId(id))); }
-    public Optional<ContentDefinition.BlockDef> getBlockDef(String id) { return Optional.ofNullable(blocks.get(ItemSpec.normalizeId(id))); }
-    public Optional<ContentDefinition.MenuDef> getMenuDef(String id) { return Optional.ofNullable(menus.get(ItemSpec.normalizeId(id))); }
+    public Optional<ContentDefinition.ItemDef> getItemDef(String id) {
+        String norm = ItemSpec.normalizeId(id);
+        ContentDefinition.ItemDef r = remoteItems.get(norm);
+        return Optional.ofNullable(r != null ? r : items.get(norm));
+    }
+
+    public Optional<ContentDefinition.BlockDef> getBlockDef(String id) {
+        String norm = ItemSpec.normalizeId(id);
+        ContentDefinition.BlockDef r = remoteBlocks.get(norm);
+        return Optional.ofNullable(r != null ? r : blocks.get(norm));
+    }
+
+    public Optional<ContentDefinition.MenuDef> getMenuDef(String id) {
+        String norm = ItemSpec.normalizeId(id);
+        ContentDefinition.MenuDef r = remoteMenus.get(norm);
+        return Optional.ofNullable(r != null ? r : menus.get(norm));
+    }
+
+    public boolean hasRemoteDefinitions() {
+        return !remoteItems.isEmpty() || !remoteBlocks.isEmpty() || !remoteMenus.isEmpty();
+    }
+
+    public void applyRemoteSnapshotJson(String json) {
+        remoteItems.clear();
+        remoteBlocks.clear();
+        remoteMenus.clear();
+        if (json == null || json.isBlank()) return;
+        try {
+            JsonObject root = GSON.fromJson(json, JsonObject.class);
+            if (root == null) return;
+            if (root.has("items")) {
+                List<ContentDefinition.ItemDef> list = GSON.fromJson(root.get("items"), ITEM_LIST_TYPE);
+                if (list != null) list.forEach(d -> remoteItems.put(ItemSpec.normalizeId(d.id()), d));
+            }
+            if (root.has("blocks")) {
+                List<ContentDefinition.BlockDef> list = GSON.fromJson(root.get("blocks"), BLOCK_LIST_TYPE);
+                if (list != null) list.forEach(d -> remoteBlocks.put(ItemSpec.normalizeId(d.id()), d));
+            }
+            if (root.has("menus")) {
+                List<ContentDefinition.MenuDef> list = GSON.fromJson(root.get("menus"), MENU_LIST_TYPE);
+                if (list != null) list.forEach(d -> remoteMenus.put(ItemSpec.normalizeId(d.id()), d));
+            }
+            generateCarrierFallbackModels();
+            LuaCoreConstants.LOG.info("[ServerSync] Loaded remote definitions: {} items, {} blocks, {} menus.",
+                    remoteItems.size(), remoteBlocks.size(), remoteMenus.size());
+        } catch (Exception e) {
+            LuaCoreConstants.LOG.warn("[ServerSync] Failed parsing remote content snapshot: {}", e.getMessage());
+        }
+    }
+
+    public void clearRemoteDefinitions() {
+        remoteItems.clear();
+        remoteBlocks.clear();
+        remoteMenus.clear();
+        generateCarrierFallbackModels();
+    }
 
     public Map<String, Map<String, Object>> itemModifications() { return itemModifications; }
     public Map<String, Map<String, Object>> blockModifications() { return blockModifications; }
@@ -336,7 +478,7 @@ public final class ContentManager {
      */
     public ItemStack createDynamicItemStack(String id, int count) {
         String norm = ItemSpec.normalizeId(id);
-        ContentDefinition.ItemDef def = items.get(norm);
+        ContentDefinition.ItemDef def = getItemDef(norm).orElse(null);
         if (def != null) {
             Item carrier = LuaCoreDataComponents.carrierItemFor(def.itemType());
             if (carrier == null) return ItemStack.EMPTY;
@@ -345,11 +487,12 @@ public final class ContentManager {
             if (LuaCoreDataComponents.DYNAMIC_ID != null) {
                 stack.set(LuaCoreDataComponents.DYNAMIC_ID, rl);
             }
+            stack.set(DataComponents.CUSTOM_MODEL_DATA, new CustomModelData(computeCustomModelData(norm)));
             applyItemDefComponents(stack, def);
             return stack;
         }
-        // Also allow creating dynamic ItemStacks for hot-added blocks!
-        ContentDefinition.BlockDef bDef = blocks.get(norm);
+        // Also allow creating dynamic ItemStacks for hot-added / server-synced blocks!
+        ContentDefinition.BlockDef bDef = getBlockDef(norm).orElse(null);
         if (bDef != null) {
             Item carrier = LuaCoreDataComponents.carrierItemFor("basic");
             if (carrier == null) return ItemStack.EMPTY;
@@ -357,6 +500,7 @@ public final class ContentManager {
             if (LuaCoreDataComponents.DYNAMIC_ID != null) {
                 stack.set(LuaCoreDataComponents.DYNAMIC_ID, LuaCoreConstants.parseId(norm));
             }
+            stack.set(DataComponents.CUSTOM_MODEL_DATA, new CustomModelData(computeCustomModelData(norm)));
             if (bDef.displayName() != null && !bDef.displayName().isBlank()) {
                 stack.set(DataComponents.ITEM_NAME, TextBridge.parseMiniString(bDef.displayName()));
             }

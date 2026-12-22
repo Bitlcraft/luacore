@@ -41,6 +41,7 @@ public final class VirtualPackManager {
     private final LuaCoreFolders folders;
     private final Map<String, byte[]> generatedData = new ConcurrentHashMap<>();
     private final Map<String, byte[]> generatedAssets = new ConcurrentHashMap<>();
+    private final Map<String, byte[]> remoteServerAssets = new ConcurrentHashMap<>();
 
     public VirtualPackManager(LuaCoreFolders folders) {
         this.folders = folders;
@@ -52,6 +53,47 @@ public final class VirtualPackManager {
 
     public void clearGeneratedAssets() {
         generatedAssets.clear();
+    }
+
+    public void setRemoteServerAssets(Map<String, byte[]> assets) {
+        remoteServerAssets.clear();
+        if (assets != null) {
+            for (Map.Entry<String, byte[]> e : assets.entrySet()) {
+                remoteServerAssets.put(normalizePackPath(e.getKey(), "assets/"), e.getValue());
+            }
+        }
+    }
+
+    public void clearRemoteServerAssets() {
+        remoteServerAssets.clear();
+    }
+
+    public boolean hasRemoteServerAssets() {
+        return !remoteServerAssets.isEmpty();
+    }
+
+    /**
+     * Collects ALL client-side assets (both programmatically generated models/Base64/pixel-art PNGs
+     * and on-disk files in `luacore/assets/`) so a server can stream them seamlessly to joining clients.
+     */
+    public Map<String, byte[]> collectAllClientAssets() {
+        Map<String, byte[]> all = new TreeMap<>(generatedAssets);
+        Path assetsDir = folders.assetsDir();
+        if (Files.isDirectory(assetsDir)) {
+            try (Stream<Path> walk = Files.walk(assetsDir)) {
+                walk.filter(Files::isRegularFile).forEach(file -> {
+                    try {
+                        String rel = assetsDir.relativize(file).toString().replace('\\', '/');
+                        all.put("assets/" + rel, Files.readAllBytes(file));
+                    } catch (IOException e) {
+                        LuaCoreConstants.LOG.warn("Failed reading asset file for server sync {}: {}", file, e.getMessage());
+                    }
+                });
+            } catch (IOException e) {
+                LuaCoreConstants.LOG.warn("Failed walking assets dir for server sync: {}", e.getMessage());
+            }
+        }
+        return all;
     }
 
     public void putDataJson(String path, JsonElement json) {
@@ -153,6 +195,13 @@ public final class VirtualPackManager {
                 return null;
             }
             String fullKey = prefix + loc.getNamespace() + "/" + loc.getPath();
+            // Remote server-pushed assets take top priority when connected to a LuaCore server!
+            if (packType == PackType.CLIENT_RESOURCES && !remoteServerAssets.isEmpty()) {
+                byte[] remote = remoteServerAssets.get(fullKey);
+                if (remote != null) {
+                    return () -> new ByteArrayInputStream(remote);
+                }
+            }
             // Disk files override programmatically generated defaults
             Path diskFile = diskDir.resolve(loc.getNamespace()).resolve(loc.getPath());
             if (Files.isRegularFile(diskFile)) {
@@ -198,6 +247,19 @@ public final class VirtualPackManager {
                     LuaCoreConstants.LOG.warn("Failed walking virtual pack dir {}", start, e);
                 }
             }
+            // 3. Remote server-pushed assets (highest precedence while connected to a server!)
+            if (packType == PackType.CLIENT_RESOURCES && !remoteServerAssets.isEmpty()) {
+                for (Map.Entry<String, byte[]> entry : remoteServerAssets.entrySet()) {
+                    if (entry.getKey().startsWith(searchPrefix)) {
+                        String rel = entry.getKey().substring((prefix + namespace + "/").length());
+                        ResourceLocation loc = ResourceLocation.tryBuild(namespace, rel);
+                        if (loc != null) {
+                            byte[] data = entry.getValue();
+                            output.accept(loc, () -> new ByteArrayInputStream(data));
+                        }
+                    }
+                }
+            }
         }
 
         @Override
@@ -214,6 +276,17 @@ public final class VirtualPackManager {
                     int slash = rest.indexOf('/');
                     if (slash > 0) {
                         namespaces.add(rest.substring(0, slash));
+                    }
+                }
+            }
+            if (packType == PackType.CLIENT_RESOURCES) {
+                for (String key : remoteServerAssets.keySet()) {
+                    if (key.startsWith(prefix)) {
+                        String rest = key.substring(prefix.length());
+                        int slash = rest.indexOf('/');
+                        if (slash > 0) {
+                            namespaces.add(rest.substring(0, slash));
+                        }
                     }
                 }
             }

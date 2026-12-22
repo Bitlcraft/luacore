@@ -351,6 +351,13 @@ public final class WorldBridge {
                     }
                     return Constants.NIL;
                 });
+                case "reload_textures" -> LibFunction.create((st, s2) -> {
+                    if (p instanceof ServerPlayer sp) {
+                        LuaCoreMod.get().syncServerPackToPlayer(sp, true);
+                        return Constants.TRUE;
+                    }
+                    return Constants.FALSE;
+                });
                 default -> Constants.NIL;
             };
         }));
@@ -385,6 +392,14 @@ public final class WorldBridge {
                     LuaFunction fn = fnVal.checkFunction();
                     LuaCoreMod.get().scheduleTicks(delay, fn);
                     return Constants.NIL;
+                });
+                case "reload_client_textures" -> LibFunction.createV((st, args) -> {
+                    if (args.count() >= 2 && args.arg(2) instanceof LuaUserdata ud && ud.toUserdata() instanceof ServerPlayer sp) {
+                        LuaCoreMod.get().syncServerPackToPlayer(sp, true);
+                    } else {
+                        LuaCoreMod.get().syncServerPackToAll(srv, true);
+                    }
+                    return Constants.TRUE;
                 });
                 default -> Constants.NIL;
             };

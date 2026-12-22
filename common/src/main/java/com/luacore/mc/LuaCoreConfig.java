@@ -23,6 +23,15 @@ public final class LuaCoreConfig {
         public boolean enableDynamicHotAdd = true;
         public boolean enableAutoPromotion = true;
         public boolean migrateDynamicOnPromotion = true;
+        /**
+         * "auto"   = dedicated servers stay in 100% Dynamic Carrier mode so clients with empty luacore/ connect seamlessly;
+         *            singleplayer auto-promotes to native registries.
+         * "always" = always use Dynamic Carriers everywhere.
+         * "never"  = always register natively at boot (requires matching scripts on both client and server).
+         */
+        public String serverPluginMode = "auto";
+        public boolean autoSyncServerPack = true;
+        public boolean autoReloadClientTextures = true;
     }
 
     public static final class ClientConfig {

@@ -84,6 +84,14 @@ public final class ClientSystems {
         clientTooltipRules.clear();
         clientHudWidgets.clear();
         langOverrides.clear();
+        viewerAddedItems.clear();
+        viewerHiddenItems.clear();
+        viewerPurgedItems.clear();
+        viewerRemovedCategories.clear();
+        viewerRemovedRecipes.clear();
+        viewerInfos.clear();
+        viewerGroups.clear();
+        viewerSubtypes.clear();
     }
 
     public List<TooltipRuleSpec.Rule> tooltipRules() {

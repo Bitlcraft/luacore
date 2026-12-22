@@ -7,20 +7,24 @@ import com.luacore.mc.LuaCoreMod;
 import com.luacore.mc.bridge.ItemBridge;
 import com.luacore.mc.bridge.NbtBridge;
 import com.luacore.mc.bridge.TextBridge;
+import com.luacore.mc.client.DynamicBlockEntityRenderer;
 import com.luacore.mc.client.DynamicMenuScreen;
 import com.luacore.mc.client.HudOverlayRenderer;
 import com.luacore.mc.content.LuaCoreDataComponents;
 import com.luacore.mc.net.LuaCorePayloads;
+import com.luacore.mc.net.ServerPackSync;
 import com.luacore.runtime.dsl.HudWidgetSpec;
 import com.luacore.runtime.dsl.IngredientSpec;
 import com.luacore.runtime.dsl.TooltipRuleSpec;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.item.v1.ItemTooltipCallback;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.MenuScreens;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.renderer.blockentity.BlockEntityRenderers;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import org.squiddev.cobalt.LuaTable;
 import org.squiddev.cobalt.ValueFactory;
@@ -36,6 +40,7 @@ public final class LuaCoreFabricClient implements ClientModInitializer {
     @Override
     public void onInitializeClient() {
         MenuScreens.register(LuaCoreDataComponents.DYNAMIC_MENU, DynamicMenuScreen::new);
+        BlockEntityRenderers.register(LuaCoreDataComponents.DYNAMIC_BLOCK_ENTITY, DynamicBlockEntityRenderer::new);
 
         HudRenderCallback.EVENT.register((guiGraphics, tickCounter) ->
                 HudOverlayRenderer.renderIngame(guiGraphics));
@@ -96,9 +101,29 @@ public final class LuaCoreFabricClient implements ClientModInitializer {
 
         ClientPlayNetworking.registerGlobalReceiver(LuaCorePayloads.DynamicContentSyncPayload.TYPE, (payload, ctx) ->
                 ctx.client().execute(() ->
-                        LuaCoreConstants.LOG.debug("Synced dynamic LuaCore definitions ({} bytes)", payload.contentJson().length())));
+                        LuaCoreMod.get().contentManager().applyRemoteSnapshotJson(payload.contentJson())));
+
+        ClientPlayNetworking.registerGlobalReceiver(LuaCorePayloads.ServerPackChunkPayload.TYPE, (payload, ctx) ->
+                ctx.client().execute(() -> ServerPackSync.handleChunkOnClient(payload)));
+
+        ClientPlayNetworking.registerGlobalReceiver(LuaCorePayloads.ForceTextureReloadPayload.TYPE, (payload, ctx) ->
+                ctx.client().execute(() -> ServerPackSync.handleForceReloadOnClient(payload)));
+
+        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) ->
+                client.execute(ServerPackSync::onClientDisconnect));
 
         LuaCoreMod.get().reloadClientScripts();
+    }
+
+    public static void triggerResourceReload(String reason) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc != null) {
+            mc.execute(() -> {
+                DynamicBlockEntityRenderer.clearCache();
+                LuaCoreConstants.LOG.info("[LuaCore] Reloading client resource packs ({})", reason);
+                mc.reloadResourcePacks();
+            });
+        }
     }
 
     public static void sendToServer(CustomPacketPayload payload) {

@@ -19,9 +19,11 @@ import java.util.*;
 public final class RecipeSchema {
     public enum Role {
         INPUT_ITEM,
+        INPUT_COUNTED_ITEM,
         INPUT_ITEM_LIST,
         OUTPUT_ITEM,
         OUTPUT_CHANCE_LIST,
+        OUTPUT_WRAPPED_CHANCE_LIST,
         INPUT_FLUID,
         OUTPUT_FLUID,
         NESTED_RECIPES,
@@ -114,8 +116,8 @@ public final class RecipeSchema {
 
         for (Field field : fields) {
             boolean matchesSide = replaceInputs
-                    ? (field.role() == Role.INPUT_ITEM || field.role() == Role.INPUT_ITEM_LIST)
-                    : (field.role() == Role.OUTPUT_ITEM || field.role() == Role.OUTPUT_CHANCE_LIST);
+                    ? (field.role() == Role.INPUT_ITEM || field.role() == Role.INPUT_COUNTED_ITEM || field.role() == Role.INPUT_ITEM_LIST)
+                    : (field.role() == Role.OUTPUT_ITEM || field.role() == Role.OUTPUT_CHANCE_LIST || field.role() == Role.OUTPUT_WRAPPED_CHANCE_LIST);
             if (!matchesSide || !recipeJson.has(field.jsonKey())) {
                 continue;
             }
@@ -181,27 +183,39 @@ public final class RecipeSchema {
     @SuppressWarnings("unchecked")
     private static JsonElement encodeFieldValue(Role role, Object value) {
         return switch (role) {
-            case INPUT_ITEM -> encodeIngredient(value);
+            case INPUT_ITEM -> encodeIngredient(value, false);
+            case INPUT_COUNTED_ITEM -> encodeIngredient(value, true);
             case INPUT_ITEM_LIST -> {
                 JsonArray arr = new JsonArray();
                 if (value instanceof Iterable<?> iter) {
                     for (Object item : iter) {
-                        arr.add(encodeIngredient(item));
+                        arr.add(encodeIngredient(item, false));
                     }
                 } else {
-                    arr.add(encodeIngredient(value));
+                    arr.add(encodeIngredient(value, false));
                 }
                 yield arr;
             }
-            case OUTPUT_ITEM -> encodeItemStack(value, false);
+            case OUTPUT_ITEM -> encodeItemStack(value, false, true);
             case OUTPUT_CHANCE_LIST -> {
                 JsonArray arr = new JsonArray();
                 if (value instanceof Iterable<?> iter) {
                     for (Object item : iter) {
-                        arr.add(encodeItemStack(item, true));
+                        arr.add(encodeItemStack(item, true, false));
                     }
                 } else {
-                    arr.add(encodeItemStack(value, true));
+                    arr.add(encodeItemStack(value, true, false));
+                }
+                yield arr;
+            }
+            case OUTPUT_WRAPPED_CHANCE_LIST -> {
+                JsonArray arr = new JsonArray();
+                if (value instanceof Iterable<?> iter) {
+                    for (Object item : iter) {
+                        arr.add(encodeWrappedItemStack(item));
+                    }
+                } else {
+                    arr.add(encodeWrappedItemStack(value));
                 }
                 yield arr;
             }
@@ -214,7 +228,7 @@ public final class RecipeSchema {
         };
     }
 
-    private static JsonElement encodeIngredient(Object value) {
+    private static JsonElement encodeIngredient(Object value, boolean alwaysIncludeCount) {
         if (value instanceof JsonElement je) {
             return je;
         }
@@ -230,13 +244,28 @@ public final class RecipeSchema {
         } else {
             obj.addProperty("item", ItemSpec.normalizeId(String.valueOf(value)));
         }
-        if (spec.count() > 1) {
+        if (alwaysIncludeCount || spec.count() > 1) {
             obj.addProperty("count", spec.count());
         }
         return obj;
     }
 
-    private static JsonElement encodeItemStack(Object value, boolean allowChance) {
+    private static JsonElement encodeWrappedItemStack(Object value) {
+        JsonObject stack = encodeItemStack(value, false, true).getAsJsonObject();
+        JsonObject wrapper = new JsonObject();
+        wrapper.add("item", stack);
+        if (value instanceof Map<?, ?> map && map.containsKey("chance")) {
+            wrapper.addProperty("chance", ((Number) map.get("chance")).doubleValue());
+        } else if (!(value instanceof JsonElement) && !(value instanceof Map<?, ?>)) {
+            ItemSpec spec = ItemSpec.parse(String.valueOf(value));
+            if (spec.chance() < 1.0) {
+                wrapper.addProperty("chance", spec.chance());
+            }
+        }
+        return wrapper;
+    }
+
+    private static JsonElement encodeItemStack(Object value, boolean allowChance, boolean alwaysIncludeCount) {
         if (value instanceof JsonElement je) {
             return je;
         }
@@ -247,7 +276,7 @@ public final class RecipeSchema {
                 ItemSpec spec = ItemSpec.parse(String.valueOf(itemObj));
                 obj.addProperty("id", spec.id());
                 int count = map.containsKey("count") ? ((Number) map.get("count")).intValue() : spec.count();
-                if (count > 1) {
+                if (alwaysIncludeCount || count > 1) {
                     obj.addProperty("count", count);
                 }
             }
@@ -259,7 +288,7 @@ public final class RecipeSchema {
         ItemSpec spec = ItemSpec.parse(String.valueOf(value));
         JsonObject obj = new JsonObject();
         obj.addProperty("id", spec.id());
-        if (spec.count() > 1) {
+        if (alwaysIncludeCount || spec.count() > 1) {
             obj.addProperty("count", spec.count());
         }
         if (allowChance && spec.chance() < 1.0) {

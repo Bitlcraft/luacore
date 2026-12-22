@@ -24,21 +24,21 @@ function M.register_all()
         },
     })
 
-    -- Farmer's Delight: Cutting Board
+    -- Farmer's Delight: Cutting Board (MC 1.21.1 wrapped `item` result format!)
     luacore.recipes.register_schema("farmersdelight:cutting", {
         description = "Farmer's Delight Cutting Board recipe",
         fields = {
             { key = "inputs", json_key = "ingredients", role = "INPUT_ITEM_LIST", required = true },
             { key = "tool", json_key = "tool", role = "INPUT_ITEM", required = true },
-            { key = "outputs", json_key = "result", role = "OUTPUT_CHANCE_LIST", required = true },
+            { key = "outputs", json_key = "result", role = "OUTPUT_WRAPPED_CHANCE_LIST", required = true },
         },
     })
 
-    -- Mekanism: Enriching
+    -- Mekanism: Enriching (MC 1.21.1 counted input format!)
     luacore.recipes.register_schema("mekanism:enriching", {
         description = "Mekanism Enrichment Chamber recipe",
         fields = {
-            { key = "input", json_key = "input", role = "INPUT_ITEM", required = true },
+            { key = "input", json_key = "input", role = "INPUT_COUNTED_ITEM", required = true },
             { key = "output", json_key = "output", role = "OUTPUT_ITEM", required = true },
         },
     })

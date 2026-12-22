@@ -4,7 +4,8 @@
 
 | 命令 | 权限 | 说明 |
 |---|---|---|
-| `/luacore reload [scope]` | OP (2) | 无需重启 Minecraft 即可热重载脚本！可选范围：`all`（默认）、`content`（重新读取 `content/*.lua`，更新回调并实时激活新的动态物品/方块/菜单）、`client`、`lang`、`config`。 |
+| `/luacore reload [scope]` | OP (2) | 无需重启 Minecraft 即可热重载脚本与数据包！可选范围：`all`（默认，同时推送最新服务端资源包并触发客户端材质重载）、`content`、`textures`、`client`、`lang`、`config`。 |
+| `/luacore reload_textures [targets]` | OP (2) | 向所有玩家或指定玩家推送最新服务端虚拟资源包（贴图、模型、动态内容定义与 `client_scripts`）并立即强制刷新客户端材质。 |
 | `/luacore give <player> <id> [count]` | OP (2) | 给予**任意**原生或零重启载体形式的 LuaCore 物品（例如 `/luacore give @s my_pack:ruby_blade 1`）。 |
 | `/luacore encode_texture <asset_path>` | OP (2) | 将 `luacore/assets/` 下的 PNG 编码为可点击复制的 Base64 字符串用于内联 `texture_base64`（同时保存到 `luacore/exported/encoded_texture.txt`）。 |
 | `/luacore hand` | 任意玩家 | 检查主手物品，并输出可点击复制的合法 Lua 字面量（`"id"`、`"@mod"`、`"#tags"`）。 |

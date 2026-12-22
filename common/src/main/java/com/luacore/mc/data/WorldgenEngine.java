@@ -1,10 +1,12 @@
 package com.luacore.mc.data;
 
+import com.luacore.mc.LuaCoreConstants;
 import com.luacore.mc.pack.VirtualPackManager;
 import com.luacore.runtime.dsl.ItemSpec;
 import com.luacore.runtime.dsl.WorldgenCompiler;
 import com.luacore.runtime.vm.LuaCoreRuntime;
 import com.luacore.runtime.vm.LuaValueCodec;
+import net.minecraft.core.registries.BuiltInRegistries;
 import org.squiddev.cobalt.Constants;
 import org.squiddev.cobalt.LuaError;
 import org.squiddev.cobalt.LuaTable;
@@ -89,10 +91,23 @@ public final class WorldgenEngine {
             );
             ores.add(spec);
 
-            WorldgenCompiler.CompiledOreDatapack compiled = WorldgenCompiler.compileOre(spec);
-            virtualPacks.putDataJson(compiled.configuredFeaturePath(), compiled.configuredFeatureJson());
-            virtualPacks.putDataJson(compiled.placedFeaturePath(), compiled.placedFeatureJson());
-            virtualPacks.putDataJson(compiled.neoForgeBiomeModifierPath(), compiled.neoForgeBiomeModifierJson());
+            // In Server-Plugin / Dynamic Carrier mode, custom blocks aren't in BuiltInRegistries.BLOCK;
+            // only emit datapack worldgen JSON when every target block exists natively in BuiltInRegistries.BLOCK!
+            boolean allBlocksRegistered = true;
+            for (WorldgenCompiler.OreTarget target : targets) {
+                if (!BuiltInRegistries.BLOCK.containsKey(LuaCoreConstants.parseId(target.replaceWithBlock()))) {
+                    LuaCoreConstants.LOG.info("[Worldgen] Skipping datapack ore '{}' because block '{}' is running in Dynamic Carrier / Server-Plugin mode.",
+                            spec.id(), target.replaceWithBlock());
+                    allBlocksRegistered = false;
+                    break;
+                }
+            }
+            if (allBlocksRegistered) {
+                WorldgenCompiler.CompiledOreDatapack compiled = WorldgenCompiler.compileOre(spec);
+                virtualPacks.putDataJson(compiled.configuredFeaturePath(), compiled.configuredFeatureJson());
+                virtualPacks.putDataJson(compiled.placedFeaturePath(), compiled.placedFeatureJson());
+                virtualPacks.putDataJson(compiled.neoForgeBiomeModifierPath(), compiled.neoForgeBiomeModifierJson());
+            }
             return ValueFactory.valueOf(spec.id());
         }));
 

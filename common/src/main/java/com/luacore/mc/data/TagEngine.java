@@ -122,7 +122,10 @@ public final class TagEngine {
         JsonArray values = new JsonArray();
         Set<String> entries = additions.getOrDefault(key, new LinkedHashSet<>());
         for (String e : entries) {
-            values.add(e);
+            JsonObject entryObj = new JsonObject();
+            entryObj.addProperty("id", e);
+            entryObj.addProperty("required", false);
+            values.add(entryObj);
         }
         root.add("values", values);
 

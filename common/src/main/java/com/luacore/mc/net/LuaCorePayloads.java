@@ -66,4 +66,58 @@ public final class LuaCorePayloads {
             return TYPE;
         }
     }
+
+    /**
+     * Chunked Server->Client compressed pack bundle (assets/ textures & models, dynamic content defs,
+     * client_scripts, lang overrides, tooltips, and recipe viewer rules).
+     */
+    public record ServerPackChunkPayload(
+            String syncId,
+            String sha256,
+            int chunkIndex,
+            int totalChunks,
+            boolean forceReloadTextures,
+            byte[] chunkData
+    ) implements CustomPacketPayload {
+        public static final Type<ServerPackChunkPayload> TYPE = new Type<>(LuaCoreConstants.id("server_pack_chunk"));
+        public static final StreamCodec<FriendlyByteBuf, ServerPackChunkPayload> STREAM_CODEC = StreamCodec.of(
+                (buf, p) -> {
+                    buf.writeUtf(p.syncId(), 64);
+                    buf.writeUtf(p.sha256(), 128);
+                    buf.writeVarInt(p.chunkIndex());
+                    buf.writeVarInt(p.totalChunks());
+                    buf.writeBoolean(p.forceReloadTextures());
+                    buf.writeByteArray(p.chunkData());
+                },
+                buf -> new ServerPackChunkPayload(
+                        buf.readUtf(64),
+                        buf.readUtf(128),
+                        buf.readVarInt(),
+                        buf.readVarInt(),
+                        buf.readBoolean(),
+                        buf.readByteArray(262_144)
+                )
+        );
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() {
+            return TYPE;
+        }
+    }
+
+    /**
+     * Tells a client to immediately reload its resource packs / textures (triggered on /reload or /luacore reload_textures).
+     */
+    public record ForceTextureReloadPayload(String reason) implements CustomPacketPayload {
+        public static final Type<ForceTextureReloadPayload> TYPE = new Type<>(LuaCoreConstants.id("force_texture_reload"));
+        public static final StreamCodec<FriendlyByteBuf, ForceTextureReloadPayload> STREAM_CODEC = StreamCodec.composite(
+                ByteBufCodecs.STRING_UTF8, ForceTextureReloadPayload::reason,
+                ForceTextureReloadPayload::new
+        );
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() {
+            return TYPE;
+        }
+    }
 }

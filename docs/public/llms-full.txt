@@ -141,6 +141,15 @@ end)
 
 Enable `"autoReloadOnSave": true` in `luacore/config/common.json` to automatically reload scripts 350 ms after saving any `.lua`, `.json`, or `.png` file in your editor!
 
+## Dedicated Server Pack Auto-Sync ("Plugin Mode")
+
+LuaCore works like a server plugin out of the box on NeoForge and Fabric servers (`"serverPluginMode": "auto"` in `luacore/config/common.json`):
+
+- Keep your entire pack (`content/`, `server_scripts/`, `client_scripts/`, `assets/`, `data/`) **only on the server** — players only need the LuaCore mod `.jar` installed with an empty `luacore/` folder!
+- On a Dedicated Server, `"serverPluginMode": "auto"` keeps `auto` items/blocks on pre-registered **Dynamic Carriers + `custom_model_data`**, so clients with zero local pack files pass the registry handshake seamlessly.
+- When a player joins, the server streams a SHA-256-cached bundle of all generated & disk textures (including `texture_base64` / `texture_pixels`), models, dynamic definitions, menus, and `client_scripts/`, and automatically reloads client textures.
+- Whenever an admin runs `/reload`, `/luacore reload`, `/luacore reload_textures [@a]`, or calls `server:reload_client_textures()` / `luacore.server.reload_textures()` from Lua, all connected clients automatically receive the update and refresh their textures live without reconnecting!
+
 
 ---
 <!-- source: guide/core-concepts.md -->
@@ -329,7 +338,8 @@ All commands are accessible via `/luacore` or the short alias `/lc`.
 
 | Command | Permission | Description |
 |---|---|---|
-| `/luacore reload [scope]` | OP (2) | Hot-reloads scripts without restarting Minecraft! Scopes: `all` (default), `content` (re-reads `content/*.lua`, updates callbacks & activates new dynamic items/blocks/menus), `client`, `lang`, `config`. |
+| `/luacore reload [scope]` | OP (2) | Hot-reloads scripts & datapacks without restarting Minecraft! Scopes: `all` (default, also pushes updated pack & reloads client textures), `content`, `textures`, `client`, `lang`, `config`. |
+| `/luacore reload_textures [targets]` | OP (2) | Pushes the latest server virtual pack (textures, models, dynamic definitions, client scripts) and forces an immediate resource/texture reload on all players or selected targets. |
 | `/luacore give <player> <id> [count]` | OP (2) | Gives **any** native OR zero-restart dynamic LuaCore item (e.g. `/luacore give @s my_pack:ruby_blade 1`). |
 | `/luacore encode_texture <asset_path>` | OP (2) | Encodes a PNG under `luacore/assets/` into click-to-copy Base64 PNG for inline `texture_base64` (also writes `luacore/exported/encoded_texture.txt`). |
 | `/luacore hand` | Any player | Inspects main-hand item and prints click-to-copy valid Lua literals (`"id"`, `"@mod"`, `"#tags"`). |

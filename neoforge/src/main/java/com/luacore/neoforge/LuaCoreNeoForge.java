@@ -29,11 +29,13 @@ import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.common.Mod;
+import net.neoforged.neoforge.common.ItemAbilities;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.common.extensions.IMenuTypeExtension;
 import net.neoforged.neoforge.event.AddPackFindersEvent;
 import net.neoforged.neoforge.event.RegisterCommandsEvent;
 import net.neoforged.neoforge.event.ServerChatEvent;
+import net.neoforged.neoforge.event.brewing.RegisterBrewingRecipesEvent;
 import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
 import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
@@ -224,6 +226,38 @@ public final class LuaCoreNeoForge {
             }
         });
 
+        // Built-in Potion Brewing (`luacore.gameplay.add_brewing`)
+        gameBus.addListener((RegisterBrewingRecipesEvent e) -> {
+            mod.ensureServerScriptsLoadedForDatapack();
+            for (var spec : mod.vanillaGameplay().brewingRecipes()) {
+                var inOpt = BuiltInRegistries.POTION.getHolder(LuaCoreConstants.parseId(spec.inputPotion()));
+                var outOpt = BuiltInRegistries.POTION.getHolder(LuaCoreConstants.parseId(spec.outputPotion()));
+                if (inOpt.isPresent() && outOpt.isPresent()) {
+                    var reagent = ItemBridge.fromIngredientSpec(com.luacore.runtime.dsl.IngredientSpec.parse(spec.reagentItem()));
+                    for (ItemStack st : reagent.getItems()) {
+                        e.getBuilder().addMix(inOpt.get(), st.getItem(), outOpt.get());
+                    }
+                }
+            }
+        });
+
+        // Built-in Axe Stripping & Hoe Tilling (`luacore.gameplay.add_strippable` / `add_tillable`)
+        gameBus.addListener((BlockEvent.BlockToolModificationEvent e) -> {
+            String blockId = BuiltInRegistries.BLOCK.getKey(e.getState().getBlock()).toString();
+            String targetId = null;
+            if (e.getItemAbility() == ItemAbilities.AXE_STRIP) {
+                targetId = mod.vanillaGameplay().strippables().get(blockId);
+            } else if (e.getItemAbility() == ItemAbilities.HOE_TILL) {
+                targetId = mod.vanillaGameplay().tillables().get(blockId);
+            }
+            if (targetId != null) {
+                ResourceLocation rl = LuaCoreConstants.parseId(targetId);
+                if (BuiltInRegistries.BLOCK.containsKey(rl)) {
+                    e.setFinalState(BuiltInRegistries.BLOCK.get(rl).defaultBlockState());
+                }
+            }
+        });
+
         if (net.neoforged.fml.loading.FMLEnvironment.dist.isClient()) {
             LuaCoreNeoForgeClient.init(modBus);
         }
@@ -244,8 +278,9 @@ public final class LuaCoreNeoForge {
             registerBlockCarrier(helper, "cardinal", BlockBehaviour.Properties.of().strength(1.5f));
 
             // Native Auto-Promoted blocks defined in content/*.lua at boot!
+            String srvMode = mod.config().common().serverPluginMode;
             for (ContentDefinition.BlockDef def : mod.contentManager().allBlocks()) {
-                if (def.mode() == ContentDefinition.RegistrationMode.DYNAMIC) continue;
+                if (!mod.contentManager().shouldRegisterNativelyAtBoot(def.mode(), srvMode)) continue;
                 ResourceLocation rl = LuaCoreConstants.parseId(def.id());
                 Block block = new DynamicCarrierBlock(mod.contentManager().buildNativeBlockProperties(def), def.id());
                 helper.register(rl, block);
@@ -263,8 +298,9 @@ public final class LuaCoreNeoForge {
             }
 
             // Native Auto-Promoted items defined in content/*.lua at boot!
+            String srvMode = mod.config().common().serverPluginMode;
             for (ContentDefinition.ItemDef def : mod.contentManager().allItems()) {
-                if (def.mode() == ContentDefinition.RegistrationMode.DYNAMIC) continue;
+                if (!mod.contentManager().shouldRegisterNativelyAtBoot(def.mode(), srvMode)) continue;
                 ResourceLocation rl = LuaCoreConstants.parseId(def.id());
                 Item item = new DynamicCarrierItem(mod.contentManager().buildNativeItemProperties(def), def.id());
                 helper.register(rl, item);
@@ -273,7 +309,7 @@ public final class LuaCoreNeoForge {
 
             // Native BlockItems for native blocks
             for (ContentDefinition.BlockDef def : mod.contentManager().allBlocks()) {
-                if (def.mode() == ContentDefinition.RegistrationMode.DYNAMIC || def.noItem()) continue;
+                if (!mod.contentManager().shouldRegisterNativelyAtBoot(def.mode(), srvMode) || def.noItem()) continue;
                 ResourceLocation rl = LuaCoreConstants.parseId(def.id());
                 if (BuiltInRegistries.BLOCK.containsKey(rl)) {
                     helper.register(rl, new LuaCoreBlockItem(BuiltInRegistries.BLOCK.get(rl), new Item.Properties(), def.id()));
@@ -369,7 +405,19 @@ public final class LuaCoreNeoForge {
                 LuaCorePayloads.DynamicContentSyncPayload.TYPE,
                 LuaCorePayloads.DynamicContentSyncPayload.STREAM_CODEC,
                 (payload, ctx) -> ctx.enqueueWork(() ->
-                        LuaCoreConstants.LOG.debug("Synced dynamic LuaCore definitions ({} bytes)", payload.contentJson().length()))
+                        LuaCoreMod.get().contentManager().applyRemoteSnapshotJson(payload.contentJson()))
+        );
+        registrar.playToClient(
+                LuaCorePayloads.ServerPackChunkPayload.TYPE,
+                LuaCorePayloads.ServerPackChunkPayload.STREAM_CODEC,
+                (payload, ctx) -> ctx.enqueueWork(() ->
+                        com.luacore.mc.net.ServerPackSync.handleChunkOnClient(payload))
+        );
+        registrar.playToClient(
+                LuaCorePayloads.ForceTextureReloadPayload.TYPE,
+                LuaCorePayloads.ForceTextureReloadPayload.STREAM_CODEC,
+                (payload, ctx) -> ctx.enqueueWork(() ->
+                        com.luacore.mc.net.ServerPackSync.handleForceReloadOnClient(payload))
         );
     }
 }

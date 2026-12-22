@@ -4,13 +4,19 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.luacore.mc.LuaCoreConstants;
+import com.luacore.mc.LuaCoreMod;
+import com.luacore.mc.content.LuaCoreDataComponents;
 import com.luacore.mc.pack.VirtualPackManager;
 import com.luacore.runtime.dsl.IngredientSpec;
 import com.luacore.runtime.dsl.ItemSpec;
 import com.luacore.runtime.dsl.RecipeSchema;
 import com.luacore.runtime.vm.LuaCoreRuntime;
 import com.luacore.runtime.vm.LuaValueCodec;
+import com.mojang.serialization.JsonOps;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
 import org.squiddev.cobalt.*;
 import org.squiddev.cobalt.function.LibFunction;
 
@@ -63,6 +69,16 @@ public final class RecipeEngine {
         replacements.clear();
         stagedRules.clear();
         generatedRecipes.clear();
+    }
+
+    public String requiredStageForRecipe(String recipeId) {
+        String norm = ItemSpec.normalizeId(recipeId);
+        for (StagedRecipeRule rule : stagedRules) {
+            if (rule.recipeId().equals(norm)) {
+                return rule.stage();
+            }
+        }
+        return null;
     }
 
     public List<RecipeFilter> removals() { return removals; }
@@ -405,6 +421,7 @@ public final class RecipeEngine {
                     .orElseThrow(() -> new LuaError("Unknown recipe schema: " + typeId));
             LuaTable cfg = cfgVal.checkTable();
             JsonObject json = schema.serialize(LuaValueCodec.tableToMap(cfg));
+            resolveDynamicOutputsInJson(json);
             return ValueFactory.valueOf(registerGeneratedRecipe(typeId.replace(':', '_'), json, cfg));
         }));
 
@@ -512,21 +529,96 @@ public final class RecipeEngine {
         if (spec instanceof IngredientSpec.TagRef tag) {
             obj.addProperty("tag", tag.tagId());
         } else if (spec instanceof IngredientSpec.ItemRef item) {
-            obj.addProperty("item", item.item().id());
+            obj.addProperty("item", resolveIngredientItemId(item.item().id()));
         } else {
-            obj.addProperty("item", ItemSpec.normalizeId(raw));
+            obj.addProperty("item", resolveIngredientItemId(ItemSpec.normalizeId(raw)));
         }
         return obj;
     }
 
+    private static String resolveIngredientItemId(String id) {
+        ResourceLocation rl = LuaCoreConstants.parseId(id);
+        if (BuiltInRegistries.ITEM.containsKey(rl)) {
+            return id;
+        }
+        LuaCoreMod mod = LuaCoreMod.getOrNull();
+        if (mod != null) {
+            var itemDef = mod.contentManager().getItemDef(id);
+            if (itemDef.isPresent()) {
+                Item carrier = LuaCoreDataComponents.carrierItemFor(itemDef.get().itemType());
+                if (carrier != null) return BuiltInRegistries.ITEM.getKey(carrier).toString();
+            }
+            if (mod.contentManager().getBlockDef(id).isPresent()) {
+                Item carrier = LuaCoreDataComponents.carrierItemFor("basic");
+                if (carrier != null) return BuiltInRegistries.ITEM.getKey(carrier).toString();
+            }
+        }
+        return id;
+    }
+
     public static JsonObject encodeResultJson(String raw) {
         ItemSpec spec = ItemSpec.parse(raw);
+        ResourceLocation rl = LuaCoreConstants.parseId(spec.id());
+        if (!BuiltInRegistries.ITEM.containsKey(rl)) {
+            LuaCoreMod mod = LuaCoreMod.getOrNull();
+            if (mod != null) {
+                ItemStack dyn = mod.contentManager().createDynamicItemStack(spec.id(), spec.count());
+                if (!dyn.isEmpty()) {
+                    var encoded = ItemStack.CODEC.encodeStart(JsonOps.INSTANCE, dyn).result();
+                    if (encoded.isPresent() && encoded.get().isJsonObject()) {
+                        return encoded.get().getAsJsonObject();
+                    }
+                }
+            }
+        }
         JsonObject obj = new JsonObject();
         obj.addProperty("id", spec.id());
         if (spec.count() > 1) {
             obj.addProperty("count", spec.count());
         }
         return obj;
+    }
+
+    private static void resolveDynamicOutputsInJson(JsonElement el) {
+        if (el == null) return;
+        if (el.isJsonObject()) {
+            JsonObject obj = el.getAsJsonObject();
+            if (obj.has("id") && obj.get("id").isJsonPrimitive() && !obj.has("components")) {
+                String rawId = ItemSpec.normalizeId(obj.get("id").getAsString());
+                ResourceLocation rl = LuaCoreConstants.parseId(rawId);
+                if (!BuiltInRegistries.ITEM.containsKey(rl)) {
+                    LuaCoreMod mod = LuaCoreMod.getOrNull();
+                    if (mod != null) {
+                        int count = obj.has("count") && obj.get("count").isJsonPrimitive() ? obj.get("count").getAsInt() : 1;
+                        ItemStack dyn = mod.contentManager().createDynamicItemStack(rawId, count);
+                        if (!dyn.isEmpty()) {
+                            var encoded = ItemStack.CODEC.encodeStart(JsonOps.INSTANCE, dyn).result();
+                            if (encoded.isPresent() && encoded.get().isJsonObject()) {
+                                JsonObject enc = encoded.get().getAsJsonObject();
+                                JsonElement savedChance = obj.get("chance");
+                                obj.entrySet().clear();
+                                for (var entry : enc.entrySet()) {
+                                    obj.add(entry.getKey(), entry.getValue());
+                                }
+                                if (savedChance != null) {
+                                    obj.add("chance", savedChance);
+                                }
+                                return;
+                            }
+                        }
+                    }
+                }
+            }
+            for (var entry : obj.entrySet()) {
+                if (entry.getValue().isJsonObject() || entry.getValue().isJsonArray()) {
+                    resolveDynamicOutputsInJson(entry.getValue());
+                }
+            }
+        } else if (el.isJsonArray()) {
+            for (JsonElement child : el.getAsJsonArray()) {
+                resolveDynamicOutputsInJson(child);
+            }
+        }
     }
 
     private static String stripCountPrefix(String raw) {

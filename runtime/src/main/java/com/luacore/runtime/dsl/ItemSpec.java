@@ -20,6 +20,7 @@ public record ItemSpec(
         double chance
 ) {
     private static final Pattern COUNT_PREFIX = Pattern.compile("^(\\d+)\\s*[xX]\\s+(.+)$");
+    private static final Pattern CHANCE_PREFIX = Pattern.compile("^(\\d+(?:\\.\\d+)?)%\\s+(.+)$");
 
     public ItemSpec {
         namespace = normalizeSegment(namespace == null || namespace.isBlank() ? "minecraft" : namespace);
@@ -54,11 +55,20 @@ public record ItemSpec(
         }
         String s = raw.trim();
         int count = 1;
+        double chance = 1.0;
 
-        Matcher countMatcher = COUNT_PREFIX.matcher(s);
-        if (countMatcher.matches()) {
-            count = Math.max(1, Integer.parseInt(countMatcher.group(1)));
-            s = countMatcher.group(2).trim();
+        // Parse optional chance ("50% ...") and count ("2x ...") in either order
+        for (int pass = 0; pass < 2; pass++) {
+            Matcher chanceMatcher = CHANCE_PREFIX.matcher(s);
+            if (chanceMatcher.matches()) {
+                chance = Math.max(0.0001, Math.min(1.0, Double.parseDouble(chanceMatcher.group(1)) / 100.0));
+                s = chanceMatcher.group(2).trim();
+            }
+            Matcher countMatcher = COUNT_PREFIX.matcher(s);
+            if (countMatcher.matches()) {
+                count = Math.max(1, Integer.parseInt(countMatcher.group(1)));
+                s = countMatcher.group(2).trim();
+            }
         }
 
         String components = null;
@@ -79,7 +89,7 @@ public record ItemSpec(
             path = s.substring(colonIdx + 1);
         }
 
-        return new ItemSpec(namespace, path, count, components, 1.0);
+        return new ItemSpec(namespace, path, count, components, chance);
     }
 
     public static String normalizeId(String raw) {
