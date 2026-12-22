@@ -59,6 +59,8 @@ public final class LuaCoreMod {
 
     private ScriptFileWatcher fileWatcher;
     private volatile MinecraftServer activeServer;
+    private volatile boolean serverScriptsLoadedOnce = false;
+    private volatile boolean skipNextPackOpenReload = false;
 
     private LuaCoreMod() {
         PlatformServices platform = PlatformServices.INSTANCE;
@@ -230,6 +232,7 @@ public final class LuaCoreMod {
         var startupRes = runtime.loadScriptsForSide(folders.root(), ScriptSide.STARTUP, mode, isLoaded);
         var contentRes = runtime.loadScriptsForSide(folders.root(), ScriptSide.CONTENT, mode, isLoaded);
         flushContentTagsIntoTagEngine();
+        contentManager.generateBlockLootTables();
 
         runtime.dispatchLuaEvent("startup.init", null, false, new LuaTable());
         LuaCoreConstants.LOG.info("LuaCore startup complete: {} startup scripts, {} content scripts ({} items, {} blocks, {} menus).",
@@ -305,7 +308,24 @@ public final class LuaCoreMod {
         scheduledTasks.add(new ScheduledTask(Math.max(1, ticks), fn));
     }
 
-    public void reloadServerScripts(@Nullable MinecraftServer server) {
+    public synchronized void onDatapackPackOpen() {
+        if (skipNextPackOpenReload) {
+            skipNextPackOpenReload = false;
+            return;
+        }
+        if (!serverScriptsLoadedOnce || activeServer != null) {
+            reloadServerScripts(activeServer);
+        }
+    }
+
+    public synchronized void ensureServerScriptsLoadedForDatapack() {
+        if (!serverScriptsLoadedOnce) {
+            reloadServerScripts(activeServer);
+        }
+    }
+
+    public synchronized void reloadServerScripts(@Nullable MinecraftServer server) {
+        serverScriptsLoadedOnce = true;
         PlatformServices.INSTANCE.clearNativeEvents(ScriptSide.SERVER);
         virtualPacks.clearGeneratedData();
         recipeEngine.reset();
@@ -321,6 +341,7 @@ public final class LuaCoreMod {
         // Reload content scripts in Hot-Reload mode (updates ALL callbacks + activates any newly added dynamic items/blocks/menus!)
         runtime.loadScriptsForSide(folders.root(), ScriptSide.CONTENT, mode, isLoaded);
         flushContentTagsIntoTagEngine();
+        contentManager.generateBlockLootTables();
         var serverRes = runtime.loadScriptsForSide(folders.root(), ScriptSide.SERVER, mode, isLoaded);
 
         // Fire data generation events
@@ -328,6 +349,9 @@ public final class LuaCoreMod {
         runtime.dispatchLuaEvent("server.after_recipes", null, false, new LuaTable());
         runtime.dispatchLuaEvent("server.tags", null, false, new LuaTable());
         runtime.dispatchLuaEvent("server.generate_data", null, false, new LuaTable());
+
+        // Apply compostable recipes directly to vanilla ComposterBlock.COMPOSTABLES!
+        applyLiveCompostables();
 
         if (server != null) {
             com.luacore.mc.command.LuaCoreCommands.syncBasicCommandsLive(server);
@@ -340,6 +364,21 @@ public final class LuaCoreMod {
         LuaCoreConstants.LOG.info("Reloaded {} server scripts ({} recipes generated, {} loot rules, {} ores).",
                 serverRes.scriptsLoaded(), recipeEngine.generatedRecipes().size(),
                 lootEngine.rules().size(), worldgenEngine.ores().size());
+    }
+
+    private void applyLiveCompostables() {
+        for (String remId : vanillaGameplay.removedCompostables()) {
+            var rl = LuaCoreConstants.parseId(remId);
+            if (BuiltInRegistries.ITEM.containsKey(rl)) {
+                net.minecraft.world.level.block.ComposterBlock.COMPOSTABLES.removeFloat(BuiltInRegistries.ITEM.get(rl));
+            }
+        }
+        for (var spec : vanillaGameplay.compostables()) {
+            var ing = ItemBridge.fromIngredientSpec(com.luacore.runtime.dsl.IngredientSpec.parse(spec.itemOrTag()));
+            for (var stack : ing.getItems()) {
+                net.minecraft.world.level.block.ComposterBlock.COMPOSTABLES.put(stack.getItem(), spec.chance());
+            }
+        }
     }
 
     public void reloadClientScripts() {
@@ -372,6 +411,11 @@ public final class LuaCoreMod {
                 reloadServerScripts(server);
                 if (PlatformServices.INSTANCE.isClientSide()) {
                     reloadClientScripts();
+                }
+                // Trigger Minecraft datapack reload so RecipeManagerMixin & tags update immediately in-game!
+                if (server != null) {
+                    skipNextPackOpenReload = true;
+                    server.reloadResources(server.getPackRepository().getSelectedIds());
                 }
             }
         }

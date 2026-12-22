@@ -15,7 +15,8 @@ luacore.events.on("server.recipes", function()
             R = "minecraft:diamond",
             S = "minecraft:blaze_rod",
         },
-        stage = "nether_tier", -- Optional built-in progression stage gating!
+        -- Optional built-in progression stage gating:
+        -- stage = "nether_tier",
     })
 
     -- Shapeless crafting with count prefixes & tags

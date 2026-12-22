@@ -3,8 +3,13 @@
   "minVersion": "0.8",
   "package": "com.luacore.mc.mixin",
   "compatibilityLevel": "JAVA_21",
-  "mixins": [],
-  "client": [],
+  "mixins": [
+    "RecipeManagerMixin",
+    "LootTableMixin"
+  ],
+  "client": [
+    "ClientLanguageMixin"
+  ],
   "server": [],
   "injectors": {
     "defaultRequire": 1

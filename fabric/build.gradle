@@ -93,10 +93,16 @@ tasks.named('processResources', ProcessResources) {
             mod_issues           : project.mod_issues,
             minecraft_version    : project.minecraft_version,
             fabric_loader_version: project.fabric_loader_version,
-            fabric_api_version   : project.fabric_api_version
+            fabric_api_version   : project.fabric_api_version,
+            mixin_refmap         : "${project.mod_id}.refmap.json"
     ]
     inputs.properties replaceProperties
     filesMatching(['fabric.mod.json', 'pack.mcmeta']) {
         expand replaceProperties
+    }
+    filesMatching('luacore.mixins.json') {
+        filter { String line ->
+            line.contains('"compatibilityLevel"') ? line + '\n  "refmap": "' + project.mod_id + '.refmap.json",' : line
+        }
     }
 }

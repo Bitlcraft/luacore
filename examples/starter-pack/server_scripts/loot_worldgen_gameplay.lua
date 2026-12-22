@@ -11,9 +11,9 @@ luacore.loot.on_entity("minecraft:zombie", {
     add = "minecraft:iron_nugget",
 })
 
--- 2. Live Worldgen DSL (compiles to 1.21 ConfiguredFeature + PlacedFeature + BiomeModifiers!)
-luacore.worldgen.add_ore("my_pack:orichalcum_ore", {
-    block = "my_pack:orichalcum_block",
+-- 2. Live Worldgen DSL (1st arg = feature ID; `block` = real registered block ID!)
+luacore.worldgen.add_ore("my_pack:orichalcum_ore_vein", {
+    block = "my_pack:orichalcum_ore",
     replace = "#minecraft:stone_ore_replaceables",
     biomes = { "#minecraft:is_overworld" },
     vein_size = 6,

@@ -65,6 +65,37 @@ function M.register_metal_set(metal_id, display_name)
             },
         },
     })
+
+    luacore.blocks.register("my_pack:" .. metal_id .. "_ore", {
+        name = display_name .. " Ore",
+        hardness = 3.5,
+        resistance = 3.5,
+        requires_tool = true,
+        sound = "stone",
+        map_color = "stone",
+        block_tags = { "#minecraft:mineable/pickaxe", "#minecraft:needs_iron_tool" },
+        texture_pixels = {
+            palette = { ["S"] = "#7A7A7A", ["D"] = "#5E5E5E", ["L"] = "#929292", ["M"] = "#45BFA6", ["B"] = "#A3F7E5" },
+            rows = {
+                "SDSSLSSSDSSLSSSD",
+                "DSSSLSDSSSSDSSLS",
+                "SSLMBSDSSSDSSLSD",
+                "SDMMBMDSSLSSSDSS",
+                "SSSDMDSSSSSDSSLS",
+                "DSSSSDSSSSLBMDSS",
+                "SSLSSSSSDMMBMSSD",
+                "SDSSSSLSSDMMDSSS",
+                "SSSDSSSSSDSSSLSD",
+                "DSSLBMDSSSSDSSSS",
+                "SSMMBMSSSLSSSDSS",
+                "SDDMDDSSSSSDSSLS",
+                "SSSSSSDLSSSDMMBD",
+                "DSSSLSSSSSDMMBMS",
+                "SSLSDSSSDSSDMDSD",
+                "SDSSSDSSLSSSSSDS",
+            },
+        },
+    })
 end
 
 return M

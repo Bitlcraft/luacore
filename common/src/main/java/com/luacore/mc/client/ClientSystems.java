@@ -40,8 +40,9 @@ public final class ClientSystems {
     private final LuaCoreRuntime runtime;
     private final LuaCoreFolders folders;
 
-    // Tooltips (server-synced + client)
-    private final List<TooltipRuleSpec.Rule> tooltipRules = new CopyOnWriteArrayList<>();
+    // Tooltips separated by owning side so server reloads NEVER wipe client_scripts tooltips!
+    private final List<TooltipRuleSpec.Rule> serverTooltipRules = new CopyOnWriteArrayList<>();
+    private final List<TooltipRuleSpec.Rule> clientTooltipRules = new CopyOnWriteArrayList<>();
 
     // Unified Recipe Viewer operations (JEI / REI / EMI)
     private final List<String> viewerAddedItems = new CopyOnWriteArrayList<>();
@@ -68,7 +69,7 @@ public final class ClientSystems {
     }
 
     public void resetServerSyncable() {
-        tooltipRules.clear();
+        serverTooltipRules.clear();
         viewerAddedItems.clear();
         viewerHiddenItems.clear();
         viewerPurgedItems.clear();
@@ -80,11 +81,25 @@ public final class ClientSystems {
     }
 
     public void resetClientOnly() {
+        clientTooltipRules.clear();
         clientHudWidgets.clear();
         langOverrides.clear();
     }
 
-    public List<TooltipRuleSpec.Rule> tooltipRules() { return tooltipRules; }
+    public List<TooltipRuleSpec.Rule> tooltipRules() {
+        if (serverTooltipRules.isEmpty()) return clientTooltipRules;
+        if (clientTooltipRules.isEmpty()) return serverTooltipRules;
+        List<TooltipRuleSpec.Rule> combined = new ArrayList<>(serverTooltipRules.size() + clientTooltipRules.size());
+        combined.addAll(serverTooltipRules);
+        combined.addAll(clientTooltipRules);
+        return combined;
+    }
+
+    private List<TooltipRuleSpec.Rule> activeTooltipSink() {
+        return runtime.activeLoadingSide() == com.luacore.runtime.script.ScriptSide.CLIENT
+                ? clientTooltipRules
+                : serverTooltipRules;
+    }
     public List<String> viewerAddedItems() { return viewerAddedItems; }
     public List<String> viewerHiddenItems() { return viewerHiddenItems; }
     public List<String> viewerPurgedItems() { return viewerPurgedItems; }
@@ -96,6 +111,19 @@ public final class ClientSystems {
     public Map<String, HudWidgetSpec> clientHudWidgets() { return clientHudWidgets; }
     public Map<String, String> langOverridesFor(String locale) {
         return langOverrides.getOrDefault(locale.toLowerCase(Locale.ROOT), Map.of());
+    }
+
+    public String resolveLangOverride(String locale, String key) {
+        if (langOverrides.isEmpty() || key == null) return null;
+        if (locale != null) {
+            Map<String, String> exact = langOverrides.get(locale.toLowerCase(Locale.ROOT));
+            if (exact != null) {
+                String v = exact.get(key);
+                if (v != null) return v;
+            }
+        }
+        Map<String, String> wildcard = langOverrides.get("*");
+        return wildcard != null ? wildcard.get(key) : null;
     }
     public List<KeybindSpec> keybinds() { return keybinds; }
 
@@ -120,7 +148,7 @@ public final class ClientSystems {
             List<String> lines = LuaValueCodec.toStringList(args.arg(2));
             TooltipRuleSpec.Requirements reqs = args.count() >= 3 && args.arg(3) instanceof LuaTable rt
                     ? parseRequirements(rt) : TooltipRuleSpec.Requirements.NONE;
-            tooltipRules.add(new TooltipRuleSpec.Rule(filter, reqs,
+            activeTooltipSink().add(new TooltipRuleSpec.Rule(filter, reqs,
                     List.of(new TooltipRuleSpec.Action(TooltipRuleSpec.ActionType.ADD, -1, lines, null, null))));
             return Constants.TRUE;
         }));
@@ -140,7 +168,7 @@ public final class ClientSystems {
             if (dynId != null) {
                 actions.add(new TooltipRuleSpec.Action(TooltipRuleSpec.ActionType.DYNAMIC, -1, List.of(), null, dynId));
             }
-            tooltipRules.add(new TooltipRuleSpec.Rule(filterVal.checkString(), reqs, actions));
+            activeTooltipSink().add(new TooltipRuleSpec.Rule(filterVal.checkString(), reqs, actions));
             return Constants.TRUE;
         }));
         lc.rawset("tooltips", tt);

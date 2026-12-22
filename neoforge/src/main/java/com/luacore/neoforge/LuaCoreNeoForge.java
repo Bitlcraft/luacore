@@ -38,11 +38,14 @@ import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
 import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
+import net.neoforged.neoforge.event.furnace.FurnaceFuelBurnTimeEvent;
 import net.neoforged.neoforge.event.level.BlockEvent;
 import net.neoforged.neoforge.event.level.ExplosionEvent;
 import net.neoforged.neoforge.event.server.ServerStartingEvent;
 import net.neoforged.neoforge.event.server.ServerStoppingEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
+import net.neoforged.neoforge.event.village.VillagerTradesEvent;
+import net.neoforged.neoforge.event.village.WandererTradesEvent;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 import net.neoforged.neoforge.registries.RegisterEvent;
 import org.squiddev.cobalt.LuaTable;
@@ -169,6 +172,58 @@ public final class LuaCoreNeoForge {
             if (res.isCancelled()) e.setCanceled(true);
         });
 
+        // Built-in Fuels (`luacore.gameplay.set_fuel` & item `burn_time`)
+        gameBus.addListener((FurnaceFuelBurnTimeEvent e) -> {
+            ItemStack st = e.getItemStack();
+            for (var fuel : mod.vanillaGameplay().fuels()) {
+                if (ItemBridge.fromIngredientSpec(com.luacore.runtime.dsl.IngredientSpec.parse(fuel.itemOrTag())).test(st)) {
+                    e.setBurnTime(fuel.burnTicks());
+                    return;
+                }
+            }
+            mod.contentManager().getItemDef(ItemBridge.logicalItemId(st)).ifPresent(def -> {
+                if (def.burnTime() > 0) e.setBurnTime(def.burnTime());
+            });
+        });
+
+        // Built-in Villager Trades (`luacore.gameplay.add_villager_trade`)
+        gameBus.addListener((VillagerTradesEvent e) -> {
+            String profId = BuiltInRegistries.VILLAGER_PROFESSION.getKey(e.getType()).toString();
+            if (mod.vanillaGameplay().clearedProfessions().contains(profId)) {
+                e.getTrades().values().forEach(List::clear);
+            }
+            for (var spec : mod.vanillaGameplay().villagerTrades()) {
+                if (!spec.profession().equals(profId)) continue;
+                var tierTrades = e.getTrades().get(spec.level());
+                if (tierTrades == null) continue;
+                tierTrades.add((trader, rand) -> {
+                    ItemStack costA = ItemBridge.fromItemSpec(com.luacore.runtime.dsl.ItemSpec.parse(spec.costA()));
+                    ItemStack result = ItemBridge.fromItemSpec(com.luacore.runtime.dsl.ItemSpec.parse(spec.result()));
+                    var optB = spec.costB() != null && !spec.costB().isBlank()
+                            ? Optional.of(new net.minecraft.world.item.trading.ItemCost(
+                                    ItemBridge.fromItemSpec(com.luacore.runtime.dsl.ItemSpec.parse(spec.costB())).getItem(),
+                                    ItemBridge.fromItemSpec(com.luacore.runtime.dsl.ItemSpec.parse(spec.costB())).getCount()))
+                            : Optional.<net.minecraft.world.item.trading.ItemCost>empty();
+                    return new net.minecraft.world.item.trading.MerchantOffer(
+                            new net.minecraft.world.item.trading.ItemCost(costA.getItem(), costA.getCount()),
+                            optB, result, spec.maxUses(), spec.villagerXp(), spec.priceMultiplier());
+                });
+            }
+        });
+
+        gameBus.addListener((WandererTradesEvent e) -> {
+            for (var spec : mod.vanillaGameplay().wanderingTrades()) {
+                var targetList = spec.level() >= 2 ? e.getRareTrades() : e.getGenericTrades();
+                targetList.add((trader, rand) -> {
+                    ItemStack costA = ItemBridge.fromItemSpec(com.luacore.runtime.dsl.ItemSpec.parse(spec.costA()));
+                    ItemStack result = ItemBridge.fromItemSpec(com.luacore.runtime.dsl.ItemSpec.parse(spec.result()));
+                    return new net.minecraft.world.item.trading.MerchantOffer(
+                            new net.minecraft.world.item.trading.ItemCost(costA.getItem(), costA.getCount()),
+                            result, spec.maxUses(), spec.villagerXp(), spec.priceMultiplier());
+                });
+            }
+        });
+
         if (net.neoforged.fml.loading.FMLEnvironment.dist.isClient()) {
             LuaCoreNeoForgeClient.init(modBus);
         }
@@ -221,7 +276,7 @@ public final class LuaCoreNeoForge {
                 if (def.mode() == ContentDefinition.RegistrationMode.DYNAMIC || def.noItem()) continue;
                 ResourceLocation rl = LuaCoreConstants.parseId(def.id());
                 if (BuiltInRegistries.BLOCK.containsKey(rl)) {
-                    helper.register(rl, new BlockItem(BuiltInRegistries.BLOCK.get(rl), new Item.Properties()));
+                    helper.register(rl, new LuaCoreBlockItem(BuiltInRegistries.BLOCK.get(rl), new Item.Properties(), def.id()));
                 }
             }
         });

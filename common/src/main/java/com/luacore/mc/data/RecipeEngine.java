@@ -1,6 +1,7 @@
 package com.luacore.mc.data;
 
 import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.luacore.mc.LuaCoreConstants;
 import com.luacore.mc.pack.VirtualPackManager;
@@ -9,6 +10,7 @@ import com.luacore.runtime.dsl.ItemSpec;
 import com.luacore.runtime.dsl.RecipeSchema;
 import com.luacore.runtime.vm.LuaCoreRuntime;
 import com.luacore.runtime.vm.LuaValueCodec;
+import net.minecraft.resources.ResourceLocation;
 import org.squiddev.cobalt.*;
 import org.squiddev.cobalt.function.LibFunction;
 
@@ -67,6 +69,181 @@ public final class RecipeEngine {
     public List<ReplaceOp> replacements() { return replacements; }
     public List<StagedRecipeRule> stagedRules() { return stagedRules; }
     public Map<String, JsonObject> generatedRecipes() { return Collections.unmodifiableMap(generatedRecipes); }
+
+    /**
+     * Applies LuaCore's recipe removals, input/output replacements, and generated recipes
+     * directly onto Minecraft's RecipeManager JSON map (cross-loader, runs on boot & reload!).
+     */
+    public void applyToRecipeMap(Map<ResourceLocation, JsonElement> recipeMap) {
+        if (recipeMap == null) return;
+
+        int removedCount = 0;
+        if (!removals.isEmpty()) {
+            Iterator<Map.Entry<ResourceLocation, JsonElement>> it = recipeMap.entrySet().iterator();
+            while (it.hasNext()) {
+                Map.Entry<ResourceLocation, JsonElement> entry = it.next();
+                if (!entry.getValue().isJsonObject()) continue;
+                JsonObject obj = entry.getValue().getAsJsonObject();
+                String idStr = entry.getKey().toString();
+                for (RecipeFilter filter : removals) {
+                    if (matchesFilter(idStr, obj, filter)) {
+                        it.remove();
+                        removedCount++;
+                        break;
+                    }
+                }
+            }
+        }
+
+        int replacedCount = 0;
+        if (!replacements.isEmpty()) {
+            for (Map.Entry<ResourceLocation, JsonElement> entry : recipeMap.entrySet()) {
+                if (!entry.getValue().isJsonObject()) continue;
+                JsonObject obj = entry.getValue().getAsJsonObject();
+                String idStr = entry.getKey().toString();
+                for (ReplaceOp op : replacements) {
+                    if (matchesFilter(idStr, obj, op.filter())) {
+                        if (replaceInRecipeJson(obj, op.isInput(), op.target(), op.replacement())) {
+                            replacedCount++;
+                        }
+                    }
+                }
+            }
+        }
+
+        int addedCount = 0;
+        for (Map.Entry<String, JsonObject> gen : generatedRecipes.entrySet()) {
+            ResourceLocation rl = LuaCoreConstants.parseId(gen.getKey());
+            recipeMap.put(rl, gen.getValue().deepCopy());
+            addedCount++;
+        }
+
+        if (addedCount > 0 || removedCount > 0 || replacedCount > 0) {
+            LuaCoreConstants.LOG.info("Applied LuaCore recipes: +{} added, -{} removed, ~{} modified.",
+                    addedCount, removedCount, replacedCount);
+        }
+    }
+
+    private static boolean matchesFilter(String recipeId, JsonObject json, RecipeFilter f) {
+        if (f.matchAll()) return true;
+        if (f.id() != null && !recipeId.equals(ItemSpec.normalizeId(f.id()))) return false;
+        if (f.mod() != null) {
+            String ns = recipeId.contains(":") ? recipeId.substring(0, recipeId.indexOf(':')) : "minecraft";
+            if (!ns.equalsIgnoreCase(f.mod())) return false;
+        }
+        if (f.type() != null) {
+            String t = json.has("type") ? ItemSpec.normalizeId(json.get("type").getAsString()) : "";
+            if (!t.equals(ItemSpec.normalizeId(f.type()))) return false;
+        }
+        if (f.output() != null) {
+            String targetOut = ItemSpec.normalizeId(f.output());
+            String outId = extractResultItemId(json);
+            if (!targetOut.equals(outId)) return false;
+        }
+        if (f.input() != null) {
+            if (!jsonContainsInput(json, f.input())) return false;
+        }
+        return true;
+    }
+
+    private static String extractResultItemId(JsonObject json) {
+        JsonElement res = json.get("result");
+        if (res == null) return "";
+        if (res.isJsonPrimitive()) return ItemSpec.normalizeId(res.getAsString());
+        if (res.isJsonObject()) {
+            JsonObject ro = res.getAsJsonObject();
+            if (ro.has("id")) return ItemSpec.normalizeId(ro.get("id").getAsString());
+            if (ro.has("item")) return ItemSpec.normalizeId(ro.get("item").getAsString());
+        }
+        return "";
+    }
+
+    private static boolean jsonContainsInput(JsonObject json, String token) {
+        String norm = token.trim().toLowerCase(Locale.ROOT);
+        boolean isTag = norm.startsWith("#");
+        String bare = ItemSpec.normalizeId(isTag ? norm.substring(1) : norm);
+        for (String key : List.of("ingredient", "ingredients", "key", "base", "addition", "template")) {
+            if (json.has(key) && elementMatchesItemOrTag(json.get(key), isTag, bare)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean elementMatchesItemOrTag(JsonElement el, boolean isTag, String bareId) {
+        if (el == null) return false;
+        if (el.isJsonObject()) {
+            JsonObject o = el.getAsJsonObject();
+            String matchKey = isTag ? "tag" : "item";
+            if (o.has(matchKey) && o.get(matchKey).isJsonPrimitive()
+                    && ItemSpec.normalizeId(o.get(matchKey).getAsString()).equals(bareId)) {
+                return true;
+            }
+            for (var e : o.entrySet()) {
+                if (elementMatchesItemOrTag(e.getValue(), isTag, bareId)) return true;
+            }
+        } else if (el.isJsonArray()) {
+            for (JsonElement child : el.getAsJsonArray()) {
+                if (elementMatchesItemOrTag(child, isTag, bareId)) return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean replaceInRecipeJson(JsonObject json, boolean isInput, String target, String replacement) {
+        String normT = target.trim().toLowerCase(Locale.ROOT);
+        boolean targetTag = normT.startsWith("#");
+        String targetBare = ItemSpec.normalizeId(targetTag ? normT.substring(1) : normT);
+
+        String normR = replacement.trim().toLowerCase(Locale.ROOT);
+        boolean replTag = normR.startsWith("#");
+        String replBare = ItemSpec.normalizeId(replTag ? normR.substring(1) : normR);
+
+        List<String> keys = isInput
+                ? List.of("ingredient", "ingredients", "key", "base", "addition", "template")
+                : List.of("result", "results");
+        boolean changed = false;
+        for (String k : keys) {
+            if (json.has(k) && replaceRecursive(json.get(k), targetTag, targetBare, replTag, replBare, !isInput)) {
+                changed = true;
+            }
+        }
+        return changed;
+    }
+
+    private static boolean replaceRecursive(JsonElement el, boolean targetTag, String targetBare,
+                                            boolean replTag, String replBare, boolean isResult) {
+        if (el == null) return false;
+        if (el.isJsonObject()) {
+            JsonObject o = el.getAsJsonObject();
+            boolean changed = false;
+            String oldKey = targetTag ? "tag" : (isResult && o.has("id") ? "id" : "item");
+            if (o.has(oldKey) && o.get(oldKey).isJsonPrimitive()
+                    && ItemSpec.normalizeId(o.get(oldKey).getAsString()).equals(targetBare)) {
+                o.remove(oldKey);
+                o.addProperty(replTag ? "tag" : (isResult ? "id" : "item"), replBare);
+                changed = true;
+            }
+            for (var e : o.entrySet()) {
+                if (e.getValue().isJsonObject() || e.getValue().isJsonArray()) {
+                    if (replaceRecursive(e.getValue(), targetTag, targetBare, replTag, replBare, isResult)) {
+                        changed = true;
+                    }
+                }
+            }
+            return changed;
+        }
+        if (el.isJsonArray()) {
+            boolean changed = false;
+            for (JsonElement child : el.getAsJsonArray()) {
+                if (replaceRecursive(child, targetTag, targetBare, replTag, replBare, isResult)) {
+                    changed = true;
+                }
+            }
+            return changed;
+        }
+        return false;
+    }
 
     public void installLuaBindings() {
         LuaTable tbl = new LuaTable();

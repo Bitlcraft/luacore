@@ -4,11 +4,13 @@
 
 local helpers = require("helpers")
 
--- 1. Custom Item (Sword) with inline 16x16 Pixel-Art texture (ZERO external PNG files needed!)
+-- 1. Custom Item (Sword) with real attack_damage, attack_speed, durability & inline 16x16 Pixel-Art!
 luacore.items.register("my_pack:ruby_blade", {
     type = "sword",
     mode = "auto",
     name = "<red><bold>Ruby Flameblade</bold></red>",
+    attack_damage = 9.0,
+    attack_speed = -2.2,
     durability = 2048,
     rarity = "epic",
     glow = true,

@@ -17,11 +17,16 @@ import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.entity.EquipmentSlotGroup;
+import net.minecraft.world.entity.ai.attributes.AttributeModifier;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.food.FoodProperties;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Rarity;
+import net.minecraft.world.item.component.ItemAttributeModifiers;
 import net.minecraft.world.item.component.ItemLore;
+import net.minecraft.world.item.component.Tool;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.level.block.state.BlockBehaviour;
@@ -259,6 +264,33 @@ public final class ContentManager {
         }
     }
 
+    public void generateBlockLootTables() {
+        for (ContentDefinition.BlockDef def : blocks.values()) {
+            if (def.noDrops() || def.noItem()) continue;
+            String[] parts = def.id().split(":", 2);
+            JsonObject loot = new JsonObject();
+            loot.addProperty("type", "minecraft:block");
+            JsonArray pools = new JsonArray();
+            JsonObject pool = new JsonObject();
+            pool.addProperty("rolls", 1.0);
+            pool.addProperty("bonus_rolls", 0.0);
+            JsonArray entries = new JsonArray();
+            JsonObject entry = new JsonObject();
+            entry.addProperty("type", "minecraft:item");
+            entry.addProperty("name", def.id());
+            entries.add(entry);
+            pool.add("entries", entries);
+            JsonArray conditions = new JsonArray();
+            JsonObject cond = new JsonObject();
+            cond.addProperty("condition", "minecraft:survives_explosion");
+            conditions.add(cond);
+            pool.add("conditions", conditions);
+            pools.add(pool);
+            loot.add("pools", pools);
+            virtualPacks.putDataJson("data/" + parts[0] + "/loot_table/blocks/" + parts[1] + ".json", loot);
+        }
+    }
+
     public void finishBootPhase() {
         this.bootPhase = false;
     }
@@ -379,6 +411,10 @@ public final class ContentManager {
             if (def.food().fastToEat()) fb.fast();
             stack.set(DataComponents.FOOD, fb.build());
         }
+        ItemAttributeModifiers attrMods = buildItemAttributes(def);
+        if (attrMods != null) {
+            stack.set(DataComponents.ATTRIBUTE_MODIFIERS, attrMods);
+        }
     }
 
     public Item.Properties buildNativeItemProperties(ContentDefinition.ItemDef def) {
@@ -400,7 +436,72 @@ public final class ContentManager {
             if (def.food().fastToEat()) fb.fast();
             props.food(fb.build());
         }
+        ItemAttributeModifiers attrMods = buildItemAttributes(def);
+        if (attrMods != null) {
+            props.attributes(attrMods);
+        }
+        if (isHandheldType(def.itemType()) || "shears".equals(def.itemType())) {
+            props.component(DataComponents.TOOL, new Tool(List.of(), 1.5f, 1));
+        }
         return props;
+    }
+
+    private static ItemAttributeModifiers buildItemAttributes(ContentDefinition.ItemDef def) {
+        String t = def.itemType();
+        if (isHandheldType(t)) {
+            double dmg = def.attackDamage() > 0 ? def.attackDamage() : defaultAttackDamage(t);
+            double spd = def.attackSpeed() != 0 ? def.attackSpeed() : defaultAttackSpeed(t);
+            // Minecraft base hand damage is 1.0, so modifier adds (dmg - 1.0) to show exact total Attack Damage
+            return ItemAttributeModifiers.builder()
+                    .add(Attributes.ATTACK_DAMAGE,
+                            new AttributeModifier(Item.BASE_ATTACK_DAMAGE_ID, Math.max(0.0, dmg - 1.0), AttributeModifier.Operation.ADD_VALUE),
+                            EquipmentSlotGroup.MAINHAND)
+                    .add(Attributes.ATTACK_SPEED,
+                            new AttributeModifier(Item.BASE_ATTACK_SPEED_ID, spd, AttributeModifier.Operation.ADD_VALUE),
+                            EquipmentSlotGroup.MAINHAND)
+                    .build();
+        }
+        EquipmentSlotGroup armorGroup = switch (t) {
+            case "helmet" -> EquipmentSlotGroup.HEAD;
+            case "chestplate" -> EquipmentSlotGroup.CHEST;
+            case "leggings" -> EquipmentSlotGroup.LEGS;
+            case "boots" -> EquipmentSlotGroup.FEET;
+            default -> null;
+        };
+        if (armorGroup != null) {
+            double armor = switch (t) {
+                case "helmet", "boots" -> 3.0;
+                case "leggings" -> 6.0;
+                case "chestplate" -> 8.0;
+                default -> 2.0;
+            };
+            return ItemAttributeModifiers.builder()
+                    .add(Attributes.ARMOR,
+                            new AttributeModifier(LuaCoreConstants.id("armor_" + t), armor, AttributeModifier.Operation.ADD_VALUE),
+                            armorGroup)
+                    .build();
+        }
+        return null;
+    }
+
+    private static double defaultAttackDamage(String type) {
+        return switch (type) {
+            case "sword" -> 7.0;
+            case "axe" -> 9.0;
+            case "pickaxe" -> 5.0;
+            case "shovel" -> 4.5;
+            default -> 2.0;
+        };
+    }
+
+    private static double defaultAttackSpeed(String type) {
+        return switch (type) {
+            case "sword" -> -2.4;
+            case "axe" -> -3.0;
+            case "pickaxe" -> -2.8;
+            case "shovel" -> -3.0;
+            default -> -2.0;
+        };
     }
 
     public BlockBehaviour.Properties buildNativeBlockProperties(ContentDefinition.BlockDef def) {
@@ -690,8 +791,8 @@ public final class ContentManager {
                 LuaValueCodec.optString(t, "rarity", "common"),
                 LuaValueCodec.optString(t, "container_item", null),
                 LuaValueCodec.optString(t, "tier", "iron"),
-                LuaValueCodec.optDouble(t, "attack_damage", 3.0),
-                LuaValueCodec.optDouble(t, "attack_speed", -2.4),
+                LuaValueCodec.optDouble(t, "attack_damage", 0.0),
+                LuaValueCodec.optDouble(t, "attack_speed", 0.0),
                 LuaValueCodec.optString(t, "texture", null),
                 Map.of(),
                 LuaValueCodec.optString(t, "parent_model", null),

@@ -22,6 +22,7 @@ import net.fabricmc.fabric.api.itemgroup.v1.FabricItemGroup;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
+import net.fabricmc.fabric.api.registry.FuelRegistry;
 import net.fabricmc.fabric.api.screenhandler.v1.ExtendedScreenHandlerType;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Registry;
@@ -88,7 +89,7 @@ public final class LuaCoreFabric implements ModInitializer {
             mod.contentManager().markNativeBootBlock(def.id());
             beBlocks.add(block);
             if (!def.noItem()) {
-                Registry.register(BuiltInRegistries.ITEM, rl, new BlockItem(block, new Item.Properties()));
+                Registry.register(BuiltInRegistries.ITEM, rl, new LuaCoreBlockItem(block, new Item.Properties(), def.id()));
             }
         }
 
@@ -177,7 +178,10 @@ public final class LuaCoreFabric implements ModInitializer {
 
     private void registerEvents(LuaCoreMod mod) {
         CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, env) -> LuaCoreCommands.register(dispatcher));
-        ServerLifecycleEvents.SERVER_STARTING.register(mod::onServerStarting);
+        ServerLifecycleEvents.SERVER_STARTING.register(server -> {
+            mod.onServerStarting(server);
+            applyFabricFuels(mod);
+        });
         ServerLifecycleEvents.SERVER_STOPPING.register(mod::onServerStopping);
         ServerTickEvents.END_SERVER_TICK.register(mod::onServerTick);
 
@@ -224,5 +228,22 @@ public final class LuaCoreFabric implements ModInitializer {
             EventResult res = mod.runtime().dispatchLuaEvent("item.right_clicked", itemId, true, payload);
             return res.isCancelled() ? InteractionResultHolder.fail(stack) : InteractionResultHolder.pass(stack);
         });
+    }
+
+    private static void applyFabricFuels(LuaCoreMod mod) {
+        for (var fuel : mod.vanillaGameplay().fuels()) {
+            var ing = ItemBridge.fromIngredientSpec(com.luacore.runtime.dsl.IngredientSpec.parse(fuel.itemOrTag()));
+            for (ItemStack st : ing.getItems()) {
+                FuelRegistry.INSTANCE.add(st.getItem(), fuel.burnTicks());
+            }
+        }
+        for (ContentDefinition.ItemDef def : mod.contentManager().allItems()) {
+            if (def.burnTime() > 0) {
+                ResourceLocation rl = LuaCoreConstants.parseId(def.id());
+                if (BuiltInRegistries.ITEM.containsKey(rl)) {
+                    FuelRegistry.INSTANCE.add(BuiltInRegistries.ITEM.get(rl), def.burnTime());
+                }
+            }
+        }
     }
 }

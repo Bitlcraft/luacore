@@ -93,6 +93,12 @@ public final class VirtualPackManager {
 
             @Override
             public PackResources openFull(PackLocationInfo location, Pack.Metadata metadata) {
+                if (type == PackType.SERVER_DATA) {
+                    com.luacore.mc.LuaCoreMod mod = com.luacore.mc.LuaCoreMod.getOrNull();
+                    if (mod != null) {
+                        mod.onDatapackPackOpen();
+                    }
+                }
                 return new VirtualLuaCorePackResources(location, type);
             }
         };
