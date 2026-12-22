@@ -9,6 +9,7 @@ import com.luacore.mc.bridge.TextBridge;
 import com.luacore.mc.pack.VirtualPackManager;
 import com.luacore.runtime.dsl.ContentDefinition;
 import com.luacore.runtime.dsl.ItemSpec;
+import com.luacore.runtime.dsl.TextureDecoder;
 import com.luacore.runtime.script.ScriptSide;
 import com.luacore.runtime.vm.LuaCoreRuntime;
 import com.luacore.runtime.vm.LuaValueCodec;
@@ -211,6 +212,30 @@ public final class ContentManager {
             return ValueFactory.valueOf(id);
         }));
         lc.rawset("portals", portalsTbl);
+
+        // luacore.textures (Standalone Base64 PNG & ASCII Pixel-Art Virtual Texture API!)
+        LuaTable texturesTbl = new LuaTable();
+        texturesTbl.rawset("from_base64", LibFunction.create((s, refVal, b64Val) -> {
+            String assetPath = TextureDecoder.normalizeTextureAssetPath(refVal.checkString());
+            try {
+                byte[] png = TextureDecoder.decodeBase64Png(b64Val.checkString());
+                virtualPacks.putAssetBytes(assetPath, png);
+                return ValueFactory.valueOf(assetPath);
+            } catch (IllegalArgumentException e) {
+                throw new LuaError("luacore.textures.from_base64 failed for '" + assetPath + "': " + e.getMessage());
+            }
+        }));
+        texturesTbl.rawset("from_pixels", LibFunction.create((s, refVal, specVal) -> {
+            String assetPath = TextureDecoder.normalizeTextureAssetPath(refVal.checkString());
+            try {
+                byte[] png = decodePixelArtTable(specVal.checkTable());
+                virtualPacks.putAssetBytes(assetPath, png);
+                return ValueFactory.valueOf(assetPath);
+            } catch (IllegalArgumentException e) {
+                throw new LuaError("luacore.textures.from_pixels failed for '" + assetPath + "': " + e.getMessage());
+            }
+        }));
+        lc.rawset("textures", texturesTbl);
     }
 
     public void finishBootPhase() {
@@ -370,26 +395,132 @@ public final class ContentManager {
         return GSON.toJson(root);
     }
 
-    private void registerItemDef(ContentDefinition.ItemDef def, LuaTable rawTable) {
+    private void registerItemDef(ContentDefinition.ItemDef def, LuaTable rawTable) throws LuaError {
         items.put(def.id(), def);
         registerCallbacks(def.id(), rawTable, List.of(
                 "on_use", "on_finish_using", "on_release_using", "on_hurt_enemy", "on_mine_block", "on_eat"
         ));
+        registerInlineItemTextures(def, rawTable);
         generateItemAssets(def);
         if (!bootPhase && !nativeBootItems.contains(def.id())) {
             LuaCoreConstants.LOG.info("[Dual-Engine] Hot-activated dynamic item '{}' without restart!", def.id());
         }
     }
 
-    private void registerBlockDef(ContentDefinition.BlockDef def, LuaTable rawTable) {
+    private void registerBlockDef(ContentDefinition.BlockDef def, LuaTable rawTable) throws LuaError {
         blocks.put(def.id(), def);
         registerCallbacks(def.id(), rawTable, List.of(
                 "on_right_click", "on_step_on", "on_random_tick", "on_server_tick", "on_client_tick"
         ));
-        generateBlockAssets(def);
+        Map<String, String> generatedFaceTextures = registerInlineBlockTextures(def, rawTable);
+        generateBlockAssets(def, generatedFaceTextures);
         if (!bootPhase && !nativeBootBlocks.contains(def.id())) {
             LuaCoreConstants.LOG.info("[Dual-Engine] Hot-activated dynamic block '{}' without restart!", def.id());
         }
+    }
+
+    private void registerInlineItemTextures(ContentDefinition.ItemDef def, LuaTable rawTable) throws LuaError {
+        String[] parts = def.id().split(":", 2);
+        String defaultRef = def.texture() != null && !def.texture().isBlank()
+                ? def.texture()
+                : parts[0] + ":item/" + parts[1];
+        String assetPath = TextureDecoder.normalizeTextureAssetPath(defaultRef);
+
+        LuaValue b64Val = rawTable.rawget("texture_base64");
+        if (b64Val.isString()) {
+            try {
+                virtualPacks.putAssetBytes(assetPath, TextureDecoder.decodeBase64Png(b64Val.toString()));
+            } catch (IllegalArgumentException e) {
+                throw new LuaError("Invalid texture_base64 for item '" + def.id() + "': " + e.getMessage());
+            }
+            return;
+        }
+
+        LuaValue pixVal = rawTable.rawget("texture_pixels");
+        if (pixVal instanceof LuaTable pixTbl) {
+            try {
+                virtualPacks.putAssetBytes(assetPath, decodePixelArtTable(pixTbl));
+            } catch (IllegalArgumentException e) {
+                throw new LuaError("Invalid texture_pixels for item '" + def.id() + "': " + e.getMessage());
+            }
+        }
+    }
+
+    private Map<String, String> registerInlineBlockTextures(ContentDefinition.BlockDef def, LuaTable rawTable) throws LuaError {
+        String[] parts = def.id().split(":", 2);
+        String ns = parts[0], path = parts[1];
+        String baseRef = def.textureAll() != null && !def.textureAll().isBlank()
+                ? def.textureAll()
+                : ns + ":block/" + path;
+        Map<String, String> faceRefs = new LinkedHashMap<>();
+
+        LuaValue b64Val = rawTable.rawget("texture_base64");
+        if (b64Val.isString()) {
+            try {
+                virtualPacks.putAssetBytes(TextureDecoder.normalizeTextureAssetPath(baseRef),
+                        TextureDecoder.decodeBase64Png(b64Val.toString()));
+            } catch (IllegalArgumentException e) {
+                throw new LuaError("Invalid texture_base64 for block '" + def.id() + "': " + e.getMessage());
+            }
+            return faceRefs;
+        } else if (b64Val instanceof LuaTable faceTbl) {
+            for (Map.Entry<String, Object> entry : LuaValueCodec.tableToMap(faceTbl).entrySet()) {
+                String face = entry.getKey().toLowerCase(Locale.ROOT);
+                String faceRef = ns + ":block/" + path + "_" + face;
+                try {
+                    virtualPacks.putAssetBytes(TextureDecoder.normalizeTextureAssetPath(faceRef),
+                            TextureDecoder.decodeBase64Png(String.valueOf(entry.getValue())));
+                    faceRefs.put(face, faceRef);
+                } catch (IllegalArgumentException e) {
+                    throw new LuaError("Invalid texture_base64." + face + " for block '" + def.id() + "': " + e.getMessage());
+                }
+            }
+            return faceRefs;
+        }
+
+        LuaValue pixVal = rawTable.rawget("texture_pixels");
+        if (pixVal instanceof LuaTable pixTbl) {
+            if (!pixTbl.rawget("rows").isNil()) {
+                try {
+                    virtualPacks.putAssetBytes(TextureDecoder.normalizeTextureAssetPath(baseRef),
+                            decodePixelArtTable(pixTbl));
+                } catch (IllegalArgumentException e) {
+                    throw new LuaError("Invalid texture_pixels for block '" + def.id() + "': " + e.getMessage());
+                }
+            } else {
+                // Per-face pixel art tables: { top = { palette=..., rows=... }, side = ..., bottom = ... }
+                LuaValue k = Constants.NIL;
+                while (true) {
+                    Varargs next = pixTbl.next(k);
+                    k = next.first();
+                    if (k.isNil()) break;
+                    if (next.arg(2) instanceof LuaTable subTbl) {
+                        String face = k.toString().toLowerCase(Locale.ROOT);
+                        String faceRef = ns + ":block/" + path + "_" + face;
+                        try {
+                            virtualPacks.putAssetBytes(TextureDecoder.normalizeTextureAssetPath(faceRef),
+                                    decodePixelArtTable(subTbl));
+                            faceRefs.put(face, faceRef);
+                        } catch (IllegalArgumentException e) {
+                            throw new LuaError("Invalid texture_pixels." + face + " for block '" + def.id() + "': " + e.getMessage());
+                        }
+                    }
+                }
+            }
+        }
+        return faceRefs;
+    }
+
+    private static byte[] decodePixelArtTable(LuaTable pixTbl) throws LuaError {
+        Map<String, String> palette = new LinkedHashMap<>();
+        LuaValue palVal = pixTbl.rawget("palette");
+        if (palVal instanceof LuaTable pt) {
+            for (Map.Entry<String, Object> e : LuaValueCodec.tableToMap(pt).entrySet()) {
+                palette.put(e.getKey(), String.valueOf(e.getValue()));
+            }
+        }
+        List<String> rows = LuaValueCodec.toStringList(pixTbl.rawget("rows"));
+        return TextureDecoder.renderPixelArtPng(palette, rows);
     }
 
     private void registerCallbacks(String contentId, LuaTable tbl, List<String> hooks) {
@@ -422,7 +553,7 @@ public final class ContentManager {
         virtualPacks.putAssetJson("assets/" + ns + "/models/item/" + path + ".json", model);
     }
 
-    private void generateBlockAssets(ContentDefinition.BlockDef def) {
+    private void generateBlockAssets(ContentDefinition.BlockDef def, Map<String, String> faceTextures) {
         String[] parts = def.id().split(":", 2);
         String ns = parts[0], path = parts[1];
         String modelRef = def.model() != null && !def.model().isBlank() ? def.model() : ns + ":block/" + path;
@@ -437,10 +568,37 @@ public final class ContentManager {
 
         if (def.model() == null || def.model().isBlank()) {
             JsonObject blockModel = new JsonObject();
-            blockModel.addProperty("parent", "minecraft:block/cube_all");
             JsonObject textures = new JsonObject();
-            textures.addProperty("all", def.textureAll() != null && !def.textureAll().isBlank()
-                    ? def.textureAll() : ns + ":block/" + path);
+            String fallbackTex = def.textureAll() != null && !def.textureAll().isBlank()
+                    ? def.textureAll() : ns + ":block/" + path;
+
+            if (faceTextures != null && !faceTextures.isEmpty()) {
+                if (faceTextures.containsKey("north") || faceTextures.containsKey("south")
+                        || faceTextures.containsKey("east") || faceTextures.containsKey("west")) {
+                    blockModel.addProperty("parent", "minecraft:block/cube");
+                    String side = faceTextures.getOrDefault("side", fallbackTex);
+                    String top = faceTextures.getOrDefault("top", faceTextures.getOrDefault("up", side));
+                    String bottom = faceTextures.getOrDefault("bottom", faceTextures.getOrDefault("down", top));
+                    textures.addProperty("particle", side);
+                    textures.addProperty("up", top);
+                    textures.addProperty("down", bottom);
+                    textures.addProperty("north", faceTextures.getOrDefault("north", side));
+                    textures.addProperty("south", faceTextures.getOrDefault("south", side));
+                    textures.addProperty("east", faceTextures.getOrDefault("east", side));
+                    textures.addProperty("west", faceTextures.getOrDefault("west", side));
+                } else {
+                    blockModel.addProperty("parent", "minecraft:block/cube_bottom_top");
+                    String side = faceTextures.getOrDefault("side", fallbackTex);
+                    String top = faceTextures.getOrDefault("top", faceTextures.getOrDefault("up", side));
+                    String bottom = faceTextures.getOrDefault("bottom", faceTextures.getOrDefault("down", top));
+                    textures.addProperty("top", top);
+                    textures.addProperty("bottom", bottom);
+                    textures.addProperty("side", side);
+                }
+            } else {
+                blockModel.addProperty("parent", "minecraft:block/cube_all");
+                textures.addProperty("all", fallbackTex);
+            }
             blockModel.add("textures", textures);
             virtualPacks.putAssetJson("assets/" + ns + "/models/block/" + path + ".json", blockModel);
         }

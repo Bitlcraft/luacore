@@ -77,3 +77,20 @@ luacore.blocks.register("my_pack:arcane_generator", {
 ### BlockEntity Handle (`ctx.be`)
 - `be.id`, `be.data` (persistent `CompoundTag` metatable!), `be.energy`, `be.energy_capacity`, `be.fluid_id`, `be.fluid_amount`, `be.fluid_capacity`
 - `be:receive_energy(amount)`, `be:extract_energy(amount)`, `be:set_fluid(fluid_id, amount_mb)`, `be:mark_dirty()`
+
+## Inline Base64 & Pixel-Art Block Textures (All Faces or Per-Face!)
+
+No separate PNG files required! Supply `texture_base64` or `texture_pixels` either as a single texture (all 6 faces) or per-face (`top`, `bottom`, `side`, or `up`, `down`, `north`, `south`, `east`, `west`) — LuaCore automatically generates the matching `cube_all`, `cube_bottom_top`, or `cube` block model JSON and injects the decoded 32-bit RGBA PNG into its virtual resource pack:
+
+```lua
+luacore.blocks.register("my_pack:neon_crate", {
+    name = "Neon Crate",
+    hardness = 2.0,
+    texture_base64 = {
+        top    = "iVBORw0KGgoAAAANSUhEUgAA...",
+        bottom = "iVBORw0KGgoAAAANSUhEUgAA...",
+        side   = "iVBORw0KGgoAAAANSUhEUgAA...",
+    },
+})
+```
+

@@ -77,3 +77,20 @@ luacore.blocks.register("my_pack:arcane_generator", {
 ### 方块实体句柄（`ctx.be`）
 - `be.id`、`be.data`（持久化 `CompoundTag` 元表！）、`be.energy`、`be.energy_capacity`、`be.fluid_id`、`be.fluid_amount`、`be.fluid_capacity`
 - `be:receive_energy(amount)`、`be:extract_energy(amount)`、`be:set_fluid(fluid_id, amount_mb)`、`be:mark_dirty()`
+
+## 内联 Base64 与像素画方块贴图（全六面或分面定制！）
+
+无需单独创建 PNG 文件！`texture_base64` 或 `texture_pixels` 既可传入单个贴图（应用到全部六面），也可传入分面表（`top`、`bottom`、`side` 或 `up`、`down`、`north`、`south`、`east`、`west`）——LuaCore 会自动生成对应的 `cube_all`、`cube_bottom_top` 或 `cube` 方块模型 JSON，并将解码后的 32 位 RGBA PNG 注入虚拟资源包：
+
+```lua
+luacore.blocks.register("my_pack:neon_crate", {
+    name = "霓虹箱子",
+    hardness = 2.0,
+    texture_base64 = {
+        top    = "iVBORw0KGgoAAAANSUhEUgAA...",
+        bottom = "iVBORw0KGgoAAAANSUhEUgAA...",
+        side   = "iVBORw0KGgoAAAANSUhEUgAA...",
+    },
+})
+```
+

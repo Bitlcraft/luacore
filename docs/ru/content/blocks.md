@@ -77,3 +77,20 @@ luacore.blocks.register("my_pack:arcane_generator", {
 ### Хэндл BlockEntity (`ctx.be`)
 - `be.id`, `be.data` (постоянная метатаблица `CompoundTag`!), `be.energy`, `be.energy_capacity`, `be.fluid_id`, `be.fluid_amount`, `be.fluid_capacity`
 - `be:receive_energy(amount)`, `be:extract_energy(amount)`, `be:set_fluid(fluid_id, amount_mb)`, `be:mark_dirty()`
+
+## Встроенные Base64 и Pixel-Art текстуры блоков (все стороны или по граням!)
+
+Можно не создавать отдельные PNG-файлы! Передайте `texture_base64` или `texture_pixels` либо одной строкой (на все 6 граней), либо таблицей по сторонам (`top`, `bottom`, `side` или `up`, `down`, `north`, `south`, `east`, `west`) — LuaCore сам сгенерирует нужную модель (`cube_all`, `cube_bottom_top` или `cube`) и положит декодированный 32-bit RGBA PNG в виртуальный ресурспак:
+
+```lua
+luacore.blocks.register("my_pack:neon_crate", {
+    name = "Неоновый ящик",
+    hardness = 2.0,
+    texture_base64 = {
+        top    = "iVBORw0KGgoAAAANSUhEUgAA...",
+        bottom = "iVBORw0KGgoAAAANSUhEUgAA...",
+        side   = "iVBORw0KGgoAAAANSUhEUgAA...",
+    },
+})
+```
+

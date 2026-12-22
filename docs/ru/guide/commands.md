@@ -6,6 +6,7 @@
 |---|---|---|
 | `/luacore reload [scope]` | OP (2) | Горячая перезагрузка скриптов без перезапуска Minecraft! Области (`scope`): `all` (по умолчанию), `content` (перечитывает `content/*.lua`, обновляет коллбэки и активирует новые динамические предметы/блоки/меню), `client`, `lang`, `config`. |
 | `/luacore give <player> <id> [count]` | OP (2) | Выдаёт **любой** нативный ИЛИ динамический предмет LuaCore без перезапуска (например, `/luacore give @s my_pack:ruby_blade 1`). |
+| `/luacore encode_texture <asset_path>` | OP (2) | Кодирует PNG из `luacore/assets/` в кликабельный Base64 для встроенного `texture_base64` (и сохраняет в `luacore/exported/encoded_texture.txt`). |
 | `/luacore hand` | Любой игрок | Инспектирует предмет в основной руке и выводит кликабельные валидные Lua-литералы для копирования (`"id"`, `"@mod"`, `"#tags"`). |
 | `/luacore offhand` | Любой игрок | Тот же инспектор для предмета во второй руке. |
 | `/luacore packmode [mode]` | OP (2) | Показывает или переключает активный `--@packmode` и мгновенно перезагружает скрипты. |

@@ -412,6 +412,7 @@ public final class LuaCoreMod {
                         new DocModel.FieldDoc("fluids", "LuaCoreFluids", "Fluid registration"),
                         new DocModel.FieldDoc("effects", "LuaCoreEffects", "MobEffect registration"),
                         new DocModel.FieldDoc("menus", "LuaCoreMenus", "Zero-restart Dynamic Container Menus"),
+                        new DocModel.FieldDoc("textures", "LuaCoreTextures", "Inline Base64 PNG & Pixel-Art virtual textures"),
                         new DocModel.FieldDoc("recipes", "LuaCoreRecipes", "Vanilla, custom & schema-driven recipes"),
                         new DocModel.FieldDoc("tags", "LuaCoreTags", "Registry tag manipulation"),
                         new DocModel.FieldDoc("loot", "LuaCoreLoot", "Built-in LootJS-grade loot engine"),

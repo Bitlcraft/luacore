@@ -5,6 +5,7 @@ import com.luacore.mc.bridge.ItemBridge;
 import com.luacore.mc.bridge.WorldBridge;
 import com.luacore.mc.platform.PlatformServices;
 import com.luacore.runtime.dsl.ItemSpec;
+import com.luacore.runtime.dsl.TextureDecoder;
 import com.luacore.runtime.profiler.LuaProfiler;
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
@@ -47,10 +48,14 @@ public final class LuaCoreCommands {
         var root = Commands.literal("luacore")
                 .then(Commands.literal("help").executes(ctx -> {
                     ctx.getSource().sendSuccess(() -> Component.literal(
-                            "LuaCore Commands: /luacore reload | hand | offhand | give | packmode | dump | docs | profile | stage\n"
+                            "LuaCore Commands: /luacore reload | hand | offhand | give | encode_texture | packmode | dump | docs | profile | stage\n"
                                     + "Docs: https://bitlcraft.github.io/luacore/").withStyle(ChatFormatting.AQUA), false);
                     return 1;
                 }))
+                .then(Commands.literal("encode_texture")
+                        .requires(src -> src.hasPermission(2))
+                        .then(Commands.argument("asset_path", StringArgumentType.greedyString())
+                                .executes(ctx -> encodeTexture(ctx.getSource(), StringArgumentType.getString(ctx, "asset_path")))))
                 .then(Commands.literal("hand").executes(ctx -> inspectHand(ctx.getSource(), InteractionHand.MAIN_HAND)))
                 .then(Commands.literal("offhand").executes(ctx -> inspectHand(ctx.getSource(), InteractionHand.OFF_HAND)))
                 .then(Commands.literal("reload")
@@ -225,6 +230,36 @@ public final class LuaCoreCommands {
                         .withColor(color)
                         .withClickEvent(new ClickEvent(ClickEvent.Action.COPY_TO_CLIPBOARD, value))
                         .withHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT, Component.literal("Click to copy Lua literal")))));
+    }
+
+    private static int encodeTexture(CommandSourceStack src, String relPath) {
+        try {
+            Path assetsRoot = LuaCoreMod.get().folders().assetsDir().toAbsolutePath().normalize();
+            Path target = assetsRoot.resolve(relPath.trim()).toAbsolutePath().normalize();
+            if (!target.startsWith(assetsRoot) || !java.nio.file.Files.isRegularFile(target)) {
+                src.sendFailure(Component.literal("PNG file not found under luacore/assets/: " + relPath));
+                return 0;
+            }
+            byte[] normalizedPng = TextureDecoder.decodeBase64Png(
+                    TextureDecoder.encodePngToBase64(java.nio.file.Files.readAllBytes(target)));
+            String b64 = TextureDecoder.encodePngToBase64(normalizedPng);
+            Path outFile = LuaCoreMod.get().folders().exportedDir().resolve("encoded_texture.txt");
+            java.nio.file.Files.createDirectories(outFile.getParent());
+            java.nio.file.Files.writeString(outFile, b64, java.nio.charset.StandardCharsets.UTF_8);
+
+            src.sendSuccess(() -> Component.literal("[LuaCore] Encoded PNG (" + b64.length() + " chars) -> ")
+                    .withStyle(ChatFormatting.GREEN)
+                    .append(Component.literal("[Click to Copy Base64]").withStyle(style -> style
+                            .withColor(ChatFormatting.AQUA)
+                            .withUnderlined(true)
+                            .withClickEvent(new ClickEvent(ClickEvent.Action.COPY_TO_CLIPBOARD, b64))
+                            .withHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT,
+                                    Component.literal("Also saved to " + outFile))))), false);
+            return 1;
+        } catch (Exception e) {
+            src.sendFailure(Component.literal("Failed encoding texture: " + e.getMessage()));
+            return 0;
+        }
     }
 
     private static int printProfiler(CommandSourceStack src, boolean stop) {

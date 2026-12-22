@@ -79,6 +79,39 @@ luacore.items.register("my_pack:mana_apple", {
 })
 ```
 
-## Автогенерация моделей и текстур
+## Автогенерация моделей и встроенные текстуры (Base64 PNG и Pixel Art!)
 
-LuaCore автоматически генерирует JSON модели предмета внутри своего виртуального ресурспака, указывая на `luacore/assets/<namespace>/textures/item/<path>.png`. Просто положите туда ваш PNG — и всё готово! При необходимости легко переопределить `parent_model` или `texture` прямо в таблице.
+В LuaCore есть **три** способа задать иконку предмета — вплоть до **полностью автономных однофайловых скриптов без папки PNG**:
+
+1. **Обычный PNG-файл:** положите PNG в `luacore/assets/<namespace>/textures/item/<path>.png` (JSON модели сгенерируется автоматически).
+2. **Встроенный Base64 PNG (`texture_base64`):** вставьте любой PNG прямо в скрипт (чистый Base64 или `data:image/png;base64,...`, поддерживаются многострочные `[[...]]` и безопасная автоконвертация в 32-bit RGBA!). Команда `/luacore encode_texture <путь>` в игре превращает любой PNG в кликабельный Base64 за 1 клик!
+   ```lua
+   luacore.items.register("my_pack:magic_coin", {
+       name = "<gold>Магическая монета</gold>",
+       texture_base64 = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAA...",
+   })
+   ```
+3. **Встроенный Pixel Art (`texture_pixels`):** рисуйте чёткие 16×16 (или любого размера) иконки прямо в Lua через палитру цветов (`#RRGGBB`, `#AARRGGBB` или `"transparent"`):
+   ```lua
+   luacore.items.register("my_pack:ruby_gem", {
+       name = "<red>Рубин</red>",
+       texture_pixels = {
+           palette = { ["."] = "transparent", ["R"] = "#E61C42", ["L"] = "#FF778E", ["D"] = "#8F0E26" },
+           rows = {
+               "......RR......",
+               ".....RLLR.....",
+               "....RLLLLR....",
+               "...RLLRRLLR...",
+               "...RLLRRRRD...",
+               "....RRRRRD....",
+               ".....RRRD.....",
+               "......DD......",
+           },
+       },
+   })
+   ```
+
+Также можно регистрировать любые виртуальные текстуры отдельно (для моделей, HUD и GUI):
+- `luacore.textures.from_base64("my_pack:item/custom_icon", base64_string)`
+- `luacore.textures.from_pixels("my_pack:gui/panel", { palette = {...}, rows = {...} })`
+

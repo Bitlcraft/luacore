@@ -4,7 +4,7 @@
 
 local helpers = require("helpers")
 
--- 1. Custom Item (Sword) with hot-reloadable combat & right-click callbacks
+-- 1. Custom Item (Sword) with inline 16x16 Pixel-Art texture (ZERO external PNG files needed!)
 luacore.items.register("my_pack:ruby_blade", {
     type = "sword",
     mode = "auto",
@@ -13,6 +13,34 @@ luacore.items.register("my_pack:ruby_blade", {
     rarity = "epic",
     glow = true,
     fire_resistant = true,
+    texture_pixels = {
+        palette = {
+            ["."] = "transparent",
+            ["R"] = "#E61C42",
+            ["L"] = "#FF6B81",
+            ["D"] = "#9B0F2B",
+            ["G"] = "#FFD700",
+            ["H"] = "#6E3B1E",
+        },
+        rows = {
+            "..............LR",
+            ".............LRR",
+            "............LRRD",
+            "...........LRRD.",
+            "..........LRRD..",
+            ".........LRRD...",
+            "........LRRD....",
+            ".......LRRD.....",
+            "......LRRD......",
+            "....G.RRD.......",
+            ".....GGD........",
+            "....HGG.........",
+            "...HH.G.........",
+            "..HH............",
+            ".GG.............",
+            "................",
+        },
+    },
     tooltips = {
         "<gray>Forged with LuaCore's Zero-Restart Dual-Engine.</gray>",
         "<gold>Ignites enemies on hit and heals on right-click.</gold>",

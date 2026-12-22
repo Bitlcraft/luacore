@@ -79,6 +79,39 @@ luacore.items.register("my_pack:mana_apple", {
 })
 ```
 
-## 自动生成模型与材质
+## 自动生成模型与内联贴图（Base64 PNG 与像素画！）
 
-LuaCore 会自动在虚拟资源包中生成物品模型 JSON，并指向 `luacore/assets/<namespace>/textures/item/<path>.png`。你只需将 PNG 贴图放入对应路径即可——或者在配置表中直接通过 `parent_model` / `texture` 覆写！
+LuaCore 提供**三种**物品图标定义方式，甚至支持**完全无外部 PNG 文件的单文件脚本**：
+
+1. **标准 PNG 文件：** 将 PNG 放入 `luacore/assets/<namespace>/textures/item/<path>.png`（LuaCore 自动生成物品模型 JSON）。
+2. **内联 Base64 PNG（`texture_base64`）：** 直接将 PNG 嵌入 Lua 脚本（支持纯 Base64 或 `data:image/png;base64,...`，支持多行 `[[...]]`，并自动安全转为 32 位 RGBA！）。可在游戏内运行 `/luacore encode_texture <路径>` 一键将任意 PNG 转为 Base64！
+   ```lua
+   luacore.items.register("my_pack:magic_coin", {
+       name = "<gold>魔法硬币</gold>",
+       texture_base64 = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAA...",
+   })
+   ```
+3. **内联像素画（`texture_pixels`）：** 直接在 Lua 中通过十六进制调色板（`#RRGGBB`、`#AARRGGBB` 或 `"transparent"`）绘制清晰的 16×16（或任意尺寸）像素贴图：
+   ```lua
+   luacore.items.register("my_pack:ruby_gem", {
+       name = "<red>红宝石</red>",
+       texture_pixels = {
+           palette = { ["."] = "transparent", ["R"] = "#E61C42", ["L"] = "#FF778E", ["D"] = "#8F0E26" },
+           rows = {
+               "......RR......",
+               ".....RLLR.....",
+               "....RLLLLR....",
+               "...RLLRRLLR...",
+               "...RLLRRRRD...",
+               "....RRRRRD....",
+               ".....RRRD.....",
+               "......DD......",
+           },
+       },
+   })
+   ```
+
+你也可以通过独立 API 在任意位置注册虚拟贴图（适用于模型、HUD 或 GUI）：
+- `luacore.textures.from_base64("my_pack:item/custom_icon", base64_string)`
+- `luacore.textures.from_pixels("my_pack:gui/panel", { palette = {...}, rows = {...} })`
+

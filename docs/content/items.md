@@ -79,6 +79,39 @@ luacore.items.register("my_pack:mana_apple", {
 })
 ```
 
-## Auto-Generated Models & Textures
+## Auto-Generated Models & Inline Textures (Base64 PNG & Pixel Art!)
 
-LuaCore automatically generates the item model JSON inside its virtual resource pack pointing to `luacore/assets/<namespace>/textures/item/<path>.png`. Drop your PNG there and you're done — or override `parent_model` / `texture` cleanly in the table!
+LuaCore gives you **three** ways to supply item icons — including **zero-file self-contained scripts**:
+
+1. **Standard PNG file:** Drop a PNG at `luacore/assets/<namespace>/textures/item/<path>.png` (LuaCore auto-generates the item model JSON).
+2. **Inline Base64 PNG (`texture_base64`):** Embed any PNG (raw Base64 or `data:image/png;base64,...`, multi-line `[[...]]` supported, safely auto-converted to 32-bit RGBA!). Use `/luacore encode_texture <path>` in-game to convert any PNG to Base64 in one click!
+   ```lua
+   luacore.items.register("my_pack:magic_coin", {
+       name = "<gold>Magic Coin</gold>",
+       texture_base64 = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAA...",
+   })
+   ```
+3. **Inline Crisp Pixel Art (`texture_pixels`):** Draw 16×16 (or any N×N) icons directly in Lua using a hex palette (`#RRGGBB`, `#AARRGGBB`, or `"transparent"`):
+   ```lua
+   luacore.items.register("my_pack:ruby_gem", {
+       name = "<red>Ruby Gem</red>",
+       texture_pixels = {
+           palette = { ["."] = "transparent", ["R"] = "#E61C42", ["L"] = "#FF778E", ["D"] = "#8F0E26" },
+           rows = {
+               "......RR......",
+               ".....RLLR.....",
+               "....RLLLLR....",
+               "...RLLRRLLR...",
+               "...RLLRRRRD...",
+               "....RRRRRD....",
+               ".....RRRD.....",
+               "......DD......",
+           },
+       },
+   })
+   ```
+
+You can also register standalone virtual textures anywhere (for custom models, HUDs, or GUIs) via:
+- `luacore.textures.from_base64("my_pack:item/custom_icon", base64_string)`
+- `luacore.textures.from_pixels("my_pack:gui/panel", { palette = {...}, rows = {...} })`
+

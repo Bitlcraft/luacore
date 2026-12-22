@@ -218,4 +218,40 @@ class LuaCoreRuntimeTest {
         assertEquals(200, EventPriority.parseWeight("HIGHEST", 0));
         assertEquals(42, EventPriority.parseWeight("42", 0));
     }
+
+    @Test
+    void base64AndPixelArtTextureDecoding() throws Exception {
+        // 1. Render a 4x4 pixel art PNG and verify exact pixels + transparency
+        byte[] pixelPng = TextureDecoder.renderPixelArtPng(
+                Map.of(".", "transparent", "R", "#FF2244", "G", "#80FFD700"),
+                List.of(
+                        "..RR",
+                        ".RGR",
+                        ".RG.",
+                        "...."
+                )
+        );
+        assertTrue(pixelPng.length > 8);
+        assertEquals((byte) 0x89, pixelPng[0]);
+        assertEquals((byte) 'P', pixelPng[1]);
+
+        var decodedImg = javax.imageio.ImageIO.read(new java.io.ByteArrayInputStream(pixelPng));
+        assertEquals(4, decodedImg.getWidth());
+        assertEquals(4, decodedImg.getHeight());
+        assertEquals(0x00000000, decodedImg.getRGB(0, 0));
+        assertEquals(0xFFFF2244, decodedImg.getRGB(2, 0));
+        assertEquals(0x80FFD700, decodedImg.getRGB(2, 1));
+
+        // 2. Round-trip through Base64 with data URI prefix + multiline whitespace
+        String b64 = "data:image/png;base64,\n  " + TextureDecoder.encodePngToBase64(pixelPng) + "\n";
+        byte[] fromB64 = TextureDecoder.decodeBase64Png(b64);
+        var fromB64Img = javax.imageio.ImageIO.read(new java.io.ByteArrayInputStream(fromB64));
+        assertEquals(4, fromB64Img.getWidth());
+        assertEquals(0xFFFF2244, fromB64Img.getRGB(2, 0));
+
+        // 3. Asset path normalization & error handling
+        assertEquals("assets/my_pack/textures/item/ruby_blade.png",
+                TextureDecoder.normalizeTextureAssetPath("my_pack:item/ruby_blade"));
+        assertThrows(IllegalArgumentException.class, () -> TextureDecoder.decodeBase64Png("not_valid_base64!!!"));
+    }
 }
