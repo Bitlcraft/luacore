@@ -5,9 +5,9 @@ Register custom items inside `luacore/content/*.lua` using `luacore.items.regist
 ## Supported Item Types (`type`)
 
 - `"basic"` (default)
-- Tools: `"sword"`, `"pickaxe"`, `"axe"`, `"shovel"`, `"hoe"`, `"shears"`
-- Armor: `"helmet"`, `"chestplate"`, `"leggings"`, `"boots"`
-- Special: `"bow"`, `"music_disc"`
+- Tools: `"sword"`, `"pickaxe"`, `"axe"`, `"shovel"`, `"hoe"`, `"shears"` (automatic `DataComponents.TOOL` mining speed & tier rules!)
+- Armor: `"helmet"`, `"chestplate"`, `"leggings"`, `"boots"` (real `Equipable` right-click equip + armor/toughness/KB-resistance attributes + optional 3D Blockbench `armor_model`)
+- Special: `"bow"` (real arrow/projectile charging & shooting!), `"music_disc"`, `"spawn_egg"` (auto-generated when `spawn_egg = { enabled = true }` on an entity, or manual via `spawn_entity = "..."`)
 
 ## Full Configuration Reference
 
@@ -26,6 +26,13 @@ luacore.items.register("my_pack:solar_blade", {
     attack_damage = 9.0,
     attack_speed = -2.2,
     texture = "my_pack:item/solar_blade", -- optional; defaults to <ns>:item/<path>
+    -- texture_layers = { layer0 = "...", layer1 = "..." }, -- multi-layer tinted icons
+    -- tint = { [0] = "#FF5522", [1] = "#FFD700" },         -- per-layer tint colors
+    -- model_3d = "my_pack:item/solar_blade.bbmodel",       -- native 3D Blockbench item model!
+    -- armor_model = "my_pack:item/ruby_crown.bbmodel",     -- native 3D Blockbench wearable armor!
+    -- projectile = "my_pack:ember_bolt",                   -- launch custom 3D projectile on right-click!
+    -- container_item = "minecraft:glass_bottle",           -- crafting remainder item
+    -- attributes = { { attribute = "minecraft:generic.max_health", amount = 4.0, operation = "add_value", slot = "mainhand" } },
     parent_model = "minecraft:item/handheld",
     tags = { "#minecraft:swords" },
     tooltips = {
@@ -54,6 +61,12 @@ luacore.items.register("my_pack:solar_blade", {
     on_mine_block = function(ctx)
         -- ctx: { item, level, block, entity }
     end,
+    on_eat = function(ctx)
+        -- ctx: { level, entity, item }
+    end,
+    on_release_using = function(ctx)
+        -- ctx: { level, entity, item, charge_ticks } (e.g. custom bows/staffs)
+    end,
 })
 ```
 
@@ -70,6 +83,10 @@ luacore.items.register("my_pack:mana_apple", {
         always_edible = true,
         fast = true,
         meat = false,
+        effects = {
+            { id = "minecraft:regeneration", duration = 120, amplifier = 1, chance = 1.0 },
+            { id = "minecraft:speed", duration = 200, amplifier = 0, chance = 0.5 },
+        },
     },
     on_finish_using = function(ctx)
         if not ctx.level.is_client then

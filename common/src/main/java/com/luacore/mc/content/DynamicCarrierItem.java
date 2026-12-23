@@ -1,30 +1,38 @@
 package com.luacore.mc.content;
 
+import com.luacore.mc.LuaCoreConstants;
 import com.luacore.mc.LuaCoreMod;
 import com.luacore.mc.bridge.ItemBridge;
 import com.luacore.mc.bridge.TextBridge;
 import com.luacore.mc.bridge.WorldBridge;
+import com.luacore.mc.entity.LuaCoreProjectileEntity;
+import com.luacore.mc.portal.PortalManager;
 import com.luacore.runtime.callback.LiveCallbackRegistry;
 import com.luacore.runtime.dsl.ContentDefinition;
+import com.luacore.runtime.dsl.ItemSpec;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.InteractionResultHolder;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.item.Item;
-import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.TooltipFlag;
-import net.minecraft.world.item.UseAnim;
+import net.minecraft.world.entity.projectile.Arrow;
+import net.minecraft.world.item.*;
 import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import org.jetbrains.annotations.Nullable;
 import org.squiddev.cobalt.LuaTable;
 import org.squiddev.cobalt.LuaValue;
 import org.squiddev.cobalt.ValueFactory;
@@ -34,19 +42,23 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * Dual-purpose Item class powering BOTH:
- *  - Pre-registered Dynamic Carrier items (`luacore:dynamic_item`, etc.) identified via `luacore:dynamic_id`
- *  - Natively registered LuaCore items (`my_pack:ruby_sword`) identified via fixed `nativeLogicalId`
- *
- * ALL behavior callbacks dispatch through `LiveCallbackRegistry`, meaning gameplay logic
- * ALWAYS hot-reloads without restarting Minecraft!
+ * Dual-purpose Item powering BOTH pre-registered Dynamic Carriers and natively registered LuaCore items:
+ *  - Tools, Weapons, Shields, Bows (firing custom 3D projectiles or arrows!), Food (`on_eat`),
+ *    Wearable Armor (`Equipable` + 3D Blockbench armor support), Spawn Eggs, Dynamic Block placement,
+ *    Crafting Remainders (`container_item`), and full live hot-reloadable Lua callbacks!
  */
-public class DynamicCarrierItem extends Item {
-    private final String nativeLogicalId; // null for polymorphic dynamic carriers
+public class DynamicCarrierItem extends Item implements Equipable {
+    private final @Nullable String nativeLogicalId;
+    private final @Nullable String carrierTypeHint;
 
-    public DynamicCarrierItem(Properties properties, String nativeLogicalId) {
+    public DynamicCarrierItem(Properties properties, @Nullable String nativeLogicalId) {
+        this(properties, nativeLogicalId, null);
+    }
+
+    public DynamicCarrierItem(Properties properties, @Nullable String nativeLogicalId, @Nullable String carrierTypeHint) {
         super(properties);
         this.nativeLogicalId = nativeLogicalId;
+        this.carrierTypeHint = carrierTypeHint;
     }
 
     public String resolveLogicalId(ItemStack stack) {
@@ -60,6 +72,30 @@ public class DynamicCarrierItem extends Item {
     private Optional<ContentDefinition.ItemDef> lookupDef(ItemStack stack) {
         LuaCoreMod mod = LuaCoreMod.getOrNull();
         return mod == null ? Optional.empty() : mod.contentManager().getItemDef(resolveLogicalId(stack));
+    }
+
+    @Override
+    public EquipmentSlot getEquipmentSlot() {
+        String t = carrierTypeHint;
+        if (t == null && nativeLogicalId != null) {
+            LuaCoreMod mod = LuaCoreMod.getOrNull();
+            if (mod != null) {
+                t = mod.contentManager().getItemDef(nativeLogicalId).map(ContentDefinition.ItemDef::itemType).orElse("basic");
+            }
+        }
+        if (t == null) return EquipmentSlot.MAINHAND;
+        return switch (t) {
+            case "helmet" -> EquipmentSlot.HEAD;
+            case "chestplate" -> EquipmentSlot.CHEST;
+            case "leggings" -> EquipmentSlot.LEGS;
+            case "boots" -> EquipmentSlot.FEET;
+            default -> EquipmentSlot.MAINHAND;
+        };
+    }
+
+    public boolean isArmorType(ItemStack stack) {
+        String t = lookupDef(stack).map(ContentDefinition.ItemDef::itemType).orElse(carrierTypeHint);
+        return "helmet".equals(t) || "chestplate".equals(t) || "leggings".equals(t) || "boots".equals(t);
     }
 
     @Override
@@ -80,15 +116,40 @@ public class DynamicCarrierItem extends Item {
 
     @Override
     public InteractionResult useOn(UseOnContext ctx) {
-        // If this dynamic carrier represents a hot-added / server-synced custom block, place it in-world!
+        Level level = ctx.getLevel();
+        ItemStack stack = ctx.getItemInHand();
+
+        // 1. Check custom portal ignition first!
+        if (PortalManager.tryIgnitePortal(level, ctx.getClickedPos(), ctx.getClickedFace(), ctx.getPlayer(), stack)) {
+            return InteractionResult.sidedSuccess(level.isClientSide());
+        }
+
+        // 2. Spawn Egg support (both native and Dynamic Carrier!)
+        Optional<ContentDefinition.ItemDef> iDefOpt = lookupDef(stack);
+        if (iDefOpt.isPresent() && "spawn_egg".equals(iDefOpt.get().itemType())
+                && iDefOpt.get().spawnEntityId() != null && !iDefOpt.get().spawnEntityId().isBlank()) {
+            if (!level.isClientSide() && level instanceof ServerLevel sl) {
+                BlockPos spawnPos = ctx.getClickedPos().relative(ctx.getClickedFace());
+                var spawned = WorldBridge.spawnAnyEntity(sl, iDefOpt.get().spawnEntityId(),
+                        spawnPos.getX() + 0.5, spawnPos.getY(), spawnPos.getZ() + 0.5);
+                if (spawned != null) {
+                    Player p = ctx.getPlayer();
+                    if (p == null || !p.getAbilities().instabuild) {
+                        stack.shrink(1);
+                    }
+                }
+            }
+            return InteractionResult.sidedSuccess(level.isClientSide());
+        }
+
+        // 3. Dynamic block placement (zero-restart / Server Plugin Mode)
         if (nativeLogicalId == null) {
             LuaCoreMod mod = LuaCoreMod.getOrNull();
-            String id = resolveLogicalId(ctx.getItemInHand());
+            String id = resolveLogicalId(stack);
             if (mod != null) {
                 Optional<ContentDefinition.BlockDef> bDefOpt = mod.contentManager().getBlockDef(id);
                 if (bDefOpt.isPresent()) {
                     ContentDefinition.BlockDef bDef = bDefOpt.get();
-                    Level level = ctx.getLevel();
                     BlockPos targetPos = ctx.getClickedPos().relative(ctx.getClickedFace());
                     if (!level.getBlockState(targetPos).canBeReplaced()) {
                         return InteractionResult.FAIL;
@@ -96,13 +157,20 @@ public class DynamicCarrierItem extends Item {
                     Block carrier = LuaCoreDataComponents.carrierBlockFor(bDef.renderType(), bDef.noCollision(), bDef.blockType());
                     if (carrier != null) {
                         if (!level.isClientSide()) {
-                            level.setBlock(targetPos, carrier.defaultBlockState(), 3);
+                            BlockState placeState = carrier.defaultBlockState();
+                            if (placeState.hasProperty(DynamicCarrierBlock.LIGHT_LEVEL)) {
+                                placeState = placeState.setValue(DynamicCarrierBlock.LIGHT_LEVEL, Math.max(0, Math.min(15, bDef.light())));
+                            }
+                            if (placeState.hasProperty(BlockStateProperties.HORIZONTAL_FACING) && ctx.getPlayer() != null) {
+                                placeState = placeState.setValue(BlockStateProperties.HORIZONTAL_FACING, ctx.getPlayer().getDirection().getOpposite());
+                            }
+                            level.setBlock(targetPos, placeState, 3);
                             if (level.getBlockEntity(targetPos) instanceof LuaCoreBlockEntity be) {
                                 be.setLogicalBlockId(bDef.id());
                             }
                             Player p = ctx.getPlayer();
                             if (p == null || !p.getAbilities().instabuild) {
-                                ctx.getItemInHand().shrink(1);
+                                stack.shrink(1);
                             }
                         }
                         SoundType snd = ContentManager.parseSoundType(bDef.soundType());
@@ -119,7 +187,6 @@ public class DynamicCarrierItem extends Item {
     @Override
     public void appendHoverText(ItemStack stack, TooltipContext context, List<Component> tooltipComponents, TooltipFlag tooltipFlag) {
         super.appendHoverText(stack, context, tooltipComponents, tooltipFlag);
-        // Only append definition tooltips for native items (dynamic stacks already receive DataComponents.LORE)
         if (nativeLogicalId != null) {
             lookupDef(stack).ifPresent(def -> {
                 for (String line : def.tooltips()) {
@@ -132,22 +199,27 @@ public class DynamicCarrierItem extends Item {
     @Override
     public boolean isFoil(ItemStack stack) {
         Optional<ContentDefinition.ItemDef> def = lookupDef(stack);
-        if (def.isPresent() && def.get().glow()) {
-            return true;
-        }
+        if (def.isPresent() && def.get().glow()) return true;
         return super.isFoil(stack);
     }
 
     @Override
     public UseAnim getUseAnimation(ItemStack stack) {
-        return lookupDef(stack).map(d -> parseUseAnim(d.useAnimation())).orElse(super.getUseAnimation(stack));
+        Optional<ContentDefinition.ItemDef> def = lookupDef(stack);
+        if (def.isPresent()) {
+            if ("bow".equals(def.get().itemType())) return UseAnim.BOW;
+            UseAnim custom = parseUseAnim(def.get().useAnimation());
+            if (custom != UseAnim.NONE) return custom;
+        }
+        return super.getUseAnimation(stack);
     }
 
     @Override
     public int getUseDuration(ItemStack stack, LivingEntity entity) {
         Optional<ContentDefinition.ItemDef> def = lookupDef(stack);
-        if (def.isPresent() && def.get().useDuration() > 0) {
-            return def.get().useDuration();
+        if (def.isPresent()) {
+            if ("bow".equals(def.get().itemType())) return 72000;
+            if (def.get().useDuration() > 0) return def.get().useDuration();
         }
         return super.getUseDuration(stack, entity);
     }
@@ -156,6 +228,19 @@ public class DynamicCarrierItem extends Item {
     public InteractionResultHolder<ItemStack> use(Level level, Player player, InteractionHand hand) {
         ItemStack stack = player.getItemInHand(hand);
         String id = resolveLogicalId(stack);
+        Optional<ContentDefinition.ItemDef> defOpt = lookupDef(stack);
+
+        // Armor right-click quick equip!
+        if (isArmorType(stack)) {
+            return this.swapWithEquipmentSlot(this, level, player, hand);
+        }
+
+        // Bow charge start!
+        if (defOpt.isPresent() && "bow".equals(defOpt.get().itemType())) {
+            player.startUsingItem(hand);
+            return InteractionResultHolder.consume(stack);
+        }
+
         LuaCoreMod mod = LuaCoreMod.getOrNull();
         if (mod != null) {
             Optional<LiveCallbackRegistry.CallbackEntry> cb = mod.runtime().callbackRegistry().get(id, "on_use");
@@ -180,15 +265,91 @@ public class DynamicCarrierItem extends Item {
                 }
             }
         }
+
+        // Instant projectile staff/wand if `projectile` is set on a non-bow item
+        if (defOpt.isPresent() && defOpt.get().projectileId() != null && !defOpt.get().projectileId().isBlank()
+                && !"bow".equals(defOpt.get().itemType())) {
+            if (!level.isClientSide()) {
+                LuaCoreProjectileEntity.launch(level, player, defOpt.get().projectileId(),
+                        player.getEyePosition(), player.getLookAngle(), 0f);
+                if (stack.isDamageableItem()) {
+                    stack.hurtAndBreak(1, player, hand == InteractionHand.MAIN_HAND ? EquipmentSlot.MAINHAND : EquipmentSlot.OFFHAND);
+                }
+            }
+            level.playSound(null, player.getX(), player.getY(), player.getZ(),
+                    SoundEvents.BLAZE_SHOOT, SoundSource.PLAYERS, 0.8f, 1.1f);
+            return InteractionResultHolder.sidedSuccess(stack, level.isClientSide());
+        }
+
         return super.use(level, player, hand);
+    }
+
+    @Override
+    public void releaseUsing(ItemStack stack, Level level, LivingEntity entity, int timeCharged) {
+        String id = resolveLogicalId(stack);
+        int usedTicks = Math.max(0, this.getUseDuration(stack, entity) - timeCharged);
+        float power = BowItem.getPowerForTime(usedTicks);
+
+        Optional<ContentDefinition.ItemDef> defOpt = lookupDef(stack);
+        if (defOpt.isPresent() && "bow".equals(defOpt.get().itemType()) && power >= 0.1f && !level.isClientSide()) {
+            String customProj = defOpt.get().projectileId();
+            if (customProj != null && !customProj.isBlank()) {
+                LuaCoreProjectileEntity.launch(level, entity, customProj,
+                        entity.getEyePosition(), entity.getLookAngle(), Math.max(0.6f, power * 2.4f));
+            } else {
+                Arrow arrow = new Arrow(level, entity, new ItemStack(Items.ARROW), stack);
+                arrow.shootFromRotation(entity, entity.getXRot(), entity.getYRot(), 0.0f, power * 3.0f, 1.0f);
+                if (power >= 1.0f) arrow.setCritArrow(true);
+                level.addFreshEntity(arrow);
+            }
+            if (stack.isDamageableItem()) {
+                stack.hurtAndBreak(1, entity, EquipmentSlot.MAINHAND);
+            }
+            level.playSound(null, entity.getX(), entity.getY(), entity.getZ(),
+                    SoundEvents.ARROW_SHOOT, SoundSource.PLAYERS, 1.0f, 1.0f / (level.getRandom().nextFloat() * 0.4f + 1.2f) + power * 0.5f);
+        }
+
+        LuaCoreMod mod = LuaCoreMod.getOrNull();
+        if (mod != null) {
+            Optional<LiveCallbackRegistry.CallbackEntry> cb = mod.runtime().callbackRegistry().get(id, "on_release_using");
+            if (cb.isPresent() && cb.get().callable() instanceof LuaFunction fn) {
+                LuaTable ctx = new LuaTable();
+                ctx.rawset("level", WorldBridge.wrapLevel(level));
+                ctx.rawset("entity", WorldBridge.wrapEntity(entity));
+                ctx.rawset("item", ItemBridge.wrapItemStack(stack));
+                ctx.rawset("charge_ticks", ValueFactory.valueOf(usedTicks));
+                ctx.rawset("power", ValueFactory.valueOf(power));
+                try {
+                    mod.runtime().invokeFunction(fn, ctx);
+                } catch (Exception e) {
+                    mod.reportScriptError("Item " + id + " on_release_using", e);
+                }
+            }
+        }
+        super.releaseUsing(stack, level, entity, timeCharged);
     }
 
     @Override
     public ItemStack finishUsingItem(ItemStack stack, Level level, LivingEntity entity) {
         String id = resolveLogicalId(stack);
+        boolean wasFood = stack.has(DataComponents.FOOD);
         LuaCoreMod mod = LuaCoreMod.getOrNull();
         ItemStack result = super.finishUsingItem(stack, level, entity);
         if (mod != null) {
+            if (wasFood) {
+                Optional<LiveCallbackRegistry.CallbackEntry> eatCb = mod.runtime().callbackRegistry().get(id, "on_eat");
+                if (eatCb.isPresent() && eatCb.get().callable() instanceof LuaFunction fn) {
+                    LuaTable ctx = new LuaTable();
+                    ctx.rawset("level", WorldBridge.wrapLevel(level));
+                    ctx.rawset("entity", WorldBridge.wrapEntity(entity));
+                    ctx.rawset("item", ItemBridge.wrapItemStack(result));
+                    try {
+                        mod.runtime().invokeFunction(fn, ctx);
+                    } catch (Exception e) {
+                        mod.reportScriptError("Item " + id + " on_eat", e);
+                    }
+                }
+            }
             Optional<LiveCallbackRegistry.CallbackEntry> cb = mod.runtime().callbackRegistry().get(id, "on_finish_using");
             if (cb.isPresent() && cb.get().callable() instanceof LuaFunction fn) {
                 LuaTable ctx = new LuaTable();

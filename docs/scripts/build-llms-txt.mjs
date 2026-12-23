@@ -14,6 +14,8 @@ const orderedPaths = [
   'content/dual-engine.md',
   'content/items.md',
   'content/blocks.md',
+  'content/entities.md',
+  'content/models-3d.md',
   'content/fluids-effects-tiers.md',
   'content/modification.md',
   'data/recipes.md',

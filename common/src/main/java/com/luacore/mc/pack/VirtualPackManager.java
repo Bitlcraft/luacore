@@ -73,6 +73,30 @@ public final class VirtualPackManager {
     }
 
     /**
+     * Reads a client asset by pack path (e.g. `assets/my_pack/models/entity/boss.bbmodel`),
+     * honoring LuaCore's priority: remote server-synced assets > on-disk `luacore/assets/` > generated in-memory assets.
+     */
+    public Optional<byte[]> readClientAsset(String path) {
+        if (path == null || path.isBlank()) return Optional.empty();
+        String norm = normalizePackPath(path, "assets/");
+        byte[] remote = remoteServerAssets.get(norm);
+        if (remote != null) {
+            return Optional.of(remote);
+        }
+        String rel = norm.substring("assets/".length());
+        Path diskFile = folders.assetsDir().resolve(rel);
+        if (Files.isRegularFile(diskFile)) {
+            try {
+                return Optional.of(Files.readAllBytes(diskFile));
+            } catch (IOException e) {
+                LuaCoreConstants.LOG.warn("Failed reading client asset {}: {}", diskFile, e.getMessage());
+            }
+        }
+        byte[] gen = generatedAssets.get(norm);
+        return Optional.ofNullable(gen);
+    }
+
+    /**
      * Collects ALL client-side assets (both programmatically generated models/Base64/pixel-art PNGs
      * and on-disk files in `luacore/assets/`) so a server can stream them seamlessly to joining clients.
      */

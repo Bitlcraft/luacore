@@ -1,8 +1,15 @@
 package com.luacore.mc.data;
 
+import com.luacore.mc.LuaCoreConstants;
+import com.luacore.mc.bridge.ItemBridge;
+import com.luacore.runtime.dsl.IngredientSpec;
 import com.luacore.runtime.dsl.ItemSpec;
 import com.luacore.runtime.vm.LuaCoreRuntime;
 import com.luacore.runtime.vm.LuaValueCodec;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.ComposterBlock;
 import org.squiddev.cobalt.Constants;
 import org.squiddev.cobalt.LuaTable;
 import org.squiddev.cobalt.function.LibFunction;
@@ -72,6 +79,25 @@ public final class VanillaGameplayEngine {
     public List<FuelSpec> fuels() { return fuels; }
     public Map<String, String> strippables() { return strippables; }
     public Map<String, String> tillables() { return tillables; }
+
+    /**
+     * Applies `add_compostable` and `remove_compostable` directly to vanilla `ComposterBlock.COMPOSTABLES`
+     * (works cleanly and hot-reloads on BOTH NeoForge and Fabric!).
+     */
+    public void applyCompostablesLive() {
+        for (String removed : removedCompostables) {
+            ResourceLocation rl = LuaCoreConstants.parseId(removed);
+            if (BuiltInRegistries.ITEM.containsKey(rl)) {
+                ComposterBlock.COMPOSTABLES.removeFloat(BuiltInRegistries.ITEM.get(rl));
+            }
+        }
+        for (CompostableSpec spec : compostables) {
+            var ing = ItemBridge.fromIngredientSpec(IngredientSpec.parse(spec.itemOrTag()));
+            for (ItemStack st : ing.getItems()) {
+                ComposterBlock.COMPOSTABLES.put(st.getItem(), spec.chance());
+            }
+        }
+    }
 
     public void installLuaBindings() {
         LuaTable tbl = new LuaTable();

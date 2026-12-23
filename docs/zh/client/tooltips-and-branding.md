@@ -18,11 +18,21 @@ luacore.tooltips.modify("#minecraft:swords", {
     },
 })
 
--- 清空原有提示行并替换为新内容
+-- 清空、按索引插入或按条件移除提示行
 luacore.tooltips.modify("minecraft:stick", {
     clear = true,
     add = { "<gold>传说木棍</gold>" },
+    -- insert_at = 1, insert = { "<gray>插入行</gray>" },
+    -- remove_line = 2, remove_contains = "关键字", remove_exact = "精确匹配",
 })
+
+-- 动态 Lua 提示框回调（悬停时实时计算！）
+luacore.tooltips.dynamic("my_pack:ruby_blade", function(ctx)
+    ctx.add("<gray>剩余耐久：<gold>" .. tostring(ctx.item.max_damage - ctx.item.damage) .. "</gold></gray>")
+    if ctx.shift then
+        ctx.add("<red>命中目标后点燃 4 秒！</red>")
+    end
+end)
 ```
 
 ## 2. 完整语言覆写（`luacore.lang`）

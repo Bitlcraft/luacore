@@ -34,19 +34,23 @@ luacore.blocks.register("my_pack:arcane_generator", {
     no_item = false,
     random_tick = false,
     texture = "my_pack:block/arcane_generator",
+    -- side_textures = { top = "my_pack:block/top", bottom = "...", side = "..." },
+    -- model_3d = "my_pack:block/arcane_pedestal.bbmodel", -- native animated 3D Blockbench block!
+    -- tint = "#00F5D4",                                   -- block color tint
     block_tags = { "#minecraft:mineable/pickaxe", "#minecraft:needs_iron_tool" },
 
     -- Optional custom multi-box VoxelShape (0..16 pixel coordinates)
     -- boxes = { { 2, 0, 2, 14, 12, 14 } },
 
-    -- Built-in BlockEntity (replaces BEJS + basic PowerfulJS!)
+    -- Built-in BlockEntity (real WorldlyContainer + NeoForge FE/Fluid/Item Capabilities!)
     block_entity = {
         tick_interval = 20,        -- run tick callback once per second
-        inventory_slots = 4,       -- persistent SimpleContainer slots
-        energy_capacity = 50000,   -- built-in FE energy buffer
+        inventory_slots = 4,       -- persistent WorldlyContainer slots (hoppers & mod pipes work!)
+        energy_capacity = 50000,   -- real FE IEnergyStorage capability (Mekanism/Powah/Create compatible!)
         energy_max_receive = 500,
         energy_max_extract = 500,
-        fluid_capacity = 8000,     -- built-in mB fluid tank
+        fluid_capacity = 8000,     -- real IFluidHandler mB fluid tank!
+        default_data = { charges = 0 }, -- initial persistent `be.data` keys
         menu = "my_pack:arcane_menu", -- auto-opens this zero-restart menu on right-click!
     },
 
@@ -76,7 +80,9 @@ luacore.blocks.register("my_pack:arcane_generator", {
 
 ### BlockEntity Handle (`ctx.be`)
 - `be.id`, `be.data` (persistent `CompoundTag` metatable!), `be.energy`, `be.energy_capacity`, `be.fluid_id`, `be.fluid_amount`, `be.fluid_capacity`
-- `be:receive_energy(amount)`, `be:extract_energy(amount)`, `be:set_fluid(fluid_id, amount_mb)`, `be:mark_dirty()`
+- `be:receive_energy(amount)`, `be:extract_energy(amount)`, `be:set_fluid(fluid_id, amount_mb)`, `be:fill_fluid(fluid_id, mb)`, `be:drain_fluid(mb)`
+- `be:get_item(slot)`, `be:set_item(slot, item_spec)`, `be:insert_item(item_spec)`, `be:extract_item(slot, count)`
+- `be:play_animation(clip_name, loop?, blend_sec?)` (for 3D `model_3d` blocks!), `be:mark_dirty()`
 
 ## Inline Base64 & Pixel-Art Block Textures (All Faces or Per-Face!)
 

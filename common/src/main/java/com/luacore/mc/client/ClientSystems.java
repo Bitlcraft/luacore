@@ -12,6 +12,7 @@ import org.squiddev.cobalt.LuaTable;
 import org.squiddev.cobalt.LuaValue;
 import org.squiddev.cobalt.ValueFactory;
 import org.squiddev.cobalt.function.LibFunction;
+import org.squiddev.cobalt.function.LuaFunction;
 
 import javax.imageio.ImageIO;
 import java.awt.*;
@@ -173,10 +174,42 @@ public final class ClientSystems {
                 actions.add(new TooltipRuleSpec.Action(TooltipRuleSpec.ActionType.ADD, -1, addLines, null, null));
             }
             String dynId = LuaValueCodec.optString(cfg, "dynamic", null);
+            LuaValue dynFn = cfg.rawget("dynamic");
+            if (!dynFn.isNil() && dynFn.type() == Constants.TFUNCTION) {
+                dynId = "tooltip_dyn_" + Math.abs((filterVal.checkString() + System.nanoTime()).hashCode());
+                runtime.callbackRegistry().register(dynId, "tooltip", runtime.activeLoadingSide(), dynFn, runtime.activeChunkName());
+            }
             if (dynId != null) {
                 actions.add(new TooltipRuleSpec.Action(TooltipRuleSpec.ActionType.DYNAMIC, -1, List.of(), null, dynId));
             }
+            if (!cfg.rawget("insert_at").isNil() && !cfg.rawget("insert").isNil()) {
+                actions.add(new TooltipRuleSpec.Action(TooltipRuleSpec.ActionType.INSERT,
+                        cfg.rawget("insert_at").checkInteger(), LuaValueCodec.toStringList(cfg.rawget("insert")), null, null));
+            }
+            if (!cfg.rawget("remove_line").isNil()) {
+                actions.add(new TooltipRuleSpec.Action(TooltipRuleSpec.ActionType.REMOVE_LINE,
+                        cfg.rawget("remove_line").checkInteger(), List.of(), null, null));
+            }
+            if (!cfg.rawget("remove_contains").isNil()) {
+                actions.add(new TooltipRuleSpec.Action(TooltipRuleSpec.ActionType.REMOVE_CONTAINS,
+                        -1, List.of(), cfg.rawget("remove_contains").checkString(), null));
+            }
+            if (!cfg.rawget("remove_exact").isNil()) {
+                actions.add(new TooltipRuleSpec.Action(TooltipRuleSpec.ActionType.REMOVE_EXACT,
+                        -1, List.of(), cfg.rawget("remove_exact").checkString(), null));
+            }
             activeTooltipSink().add(new TooltipRuleSpec.Rule(filterVal.checkString(), reqs, actions));
+            return Constants.TRUE;
+        }));
+        tt.rawset("dynamic", LibFunction.createV((s, args) -> {
+            String filter = args.arg(1).checkString();
+            LuaFunction fn = args.arg(2).checkFunction();
+            TooltipRuleSpec.Requirements reqs = args.count() >= 3 && args.arg(3) instanceof LuaTable rt
+                    ? parseRequirements(rt) : TooltipRuleSpec.Requirements.NONE;
+            String dynId = "tooltip_dyn_" + Math.abs((filter + "_" + activeTooltipSink().size()).hashCode());
+            runtime.callbackRegistry().register(dynId, "tooltip", runtime.activeLoadingSide(), fn, runtime.activeChunkName());
+            activeTooltipSink().add(new TooltipRuleSpec.Rule(filter, reqs,
+                    List.of(new TooltipRuleSpec.Action(TooltipRuleSpec.ActionType.DYNAMIC, -1, List.of(), null, dynId))));
             return Constants.TRUE;
         }));
         lc.rawset("tooltips", tt);

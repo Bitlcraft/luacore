@@ -11,31 +11,46 @@ import com.luacore.runtime.dsl.IngredientSpec;
 import com.luacore.runtime.dsl.ItemSpec;
 import mezz.jei.api.IModPlugin;
 import mezz.jei.api.JeiPlugin;
+import mezz.jei.api.constants.RecipeTypes;
 import mezz.jei.api.constants.VanillaTypes;
+import mezz.jei.api.ingredients.ITypedIngredient;
 import mezz.jei.api.ingredients.subtypes.ISubtypeInterpreter;
 import mezz.jei.api.ingredients.subtypes.UidContext;
+import mezz.jei.api.recipe.IRecipeManager;
+import mezz.jei.api.recipe.RecipeType;
+import mezz.jei.api.recipe.vanilla.IJeiIngredientInfoRecipe;
 import mezz.jei.api.registration.IRecipeRegistration;
 import mezz.jei.api.registration.ISubtypeRegistration;
 import mezz.jei.api.runtime.IIngredientManager;
 import mezz.jei.api.runtime.IJeiRuntime;
+import net.minecraft.core.component.DataComponentType;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.FormattedText;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.crafting.RecipeHolder;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.*;
 
 /**
- * Optional cross-loader JEI integration (`compileOnly` — ZERO hard dependency if JEI is absent!).
- * Wires LuaCore's unified `luacore.recipe_viewer.*` API directly into JEI on both NeoForge & Fabric,
- * AND registers Dynamic Carrier subtype interpreters so server-synced / zero-restart items appear cleanly in JEI!
+ * Bulletproof cross-loader JEI integration (`compileOnly` — ZERO hard dependency if JEI is absent!).
+ *
+ * Fixes & features:
+ *  - Uses sentinel `"__bare_carrier__"` subtype for unconfigured carriers so hiding bare templates NEVER
+ *    matches JEI's `groupingUid` (fixing dynamic items disappearing from JEI search!).
+ *  - Dynamically injects & hot-reloads `luacore.recipe_viewer.info(...)` pages via `RecipeTypes.INFORMATION`
+ *    so Server Plugin Mode info tabs work immediately on FIRST server join!
+ *  - Supports `add`, `hide`, `purge`, `remove_category`, `remove_recipe`, and custom `subtypes`.
  */
 @JeiPlugin
 public final class LuaCoreJeiPlugin implements IModPlugin {
     private static final ResourceLocation UID = LuaCoreConstants.id("jei_plugin");
+    private static final String BARE_CARRIER_SUBTYPE = "__bare_carrier__";
+
     private static volatile IJeiRuntime activeRuntime;
+    private static final List<IJeiIngredientInfoRecipe> LIVE_INFO_RECIPES = new ArrayList<>();
 
     @Override
     public ResourceLocation getPluginUid() {
@@ -44,51 +59,80 @@ public final class LuaCoreJeiPlugin implements IModPlugin {
 
     @Override
     public void registerItemSubtypes(ISubtypeRegistration registration) {
+        // 1. Dynamic Carrier subtype interpreter — ALWAYS returns a non-null sentinel for bare carriers
+        // so `removeIngredientsAtRuntime(bareCarrier)` NEVER blacklists the base Item's `groupingUid`!
         ISubtypeInterpreter<ItemStack> dynamicInterpreter = new ISubtypeInterpreter<>() {
             @Override
-            public @Nullable Object getSubtypeData(ItemStack ingredient, UidContext context) {
+            public Object getSubtypeData(ItemStack ingredient, UidContext context) {
                 ResourceLocation dyn = LuaCoreDataComponents.DYNAMIC_ID != null
                         ? ingredient.get(LuaCoreDataComponents.DYNAMIC_ID) : null;
-                return dyn != null ? dyn.toString() : null;
+                return dyn != null ? dyn.toString() : BARE_CARRIER_SUBTYPE;
             }
 
             @Override
             public String getLegacyStringSubtypeInfo(ItemStack ingredient, UidContext context) {
                 ResourceLocation dyn = LuaCoreDataComponents.DYNAMIC_ID != null
                         ? ingredient.get(LuaCoreDataComponents.DYNAMIC_ID) : null;
-                return dyn != null ? dyn.toString() : "";
+                return dyn != null ? dyn.toString() : BARE_CARRIER_SUBTYPE;
             }
         };
         for (Item carrier : LuaCoreDataComponents.DYNAMIC_ITEM_CARRIERS.values()) {
             registration.registerSubtypeInterpreter(carrier, dynamicInterpreter);
         }
+
+        // 2. User-declared `luacore.recipe_viewer.subtypes(item, { "component_id", ... })`
+        LuaCoreMod mod = LuaCoreMod.getOrNull();
+        if (mod != null) {
+            for (ClientSystems.ViewerSubtypeEntry entry : mod.clientSystems().viewerSubtypes()) {
+                ResourceLocation itemRl = LuaCoreConstants.parseId(entry.itemId());
+                if (!BuiltInRegistries.ITEM.containsKey(itemRl) || entry.componentIds().isEmpty()) continue;
+                Item item = BuiltInRegistries.ITEM.get(itemRl);
+                List<DataComponentType<?>> comps = new ArrayList<>();
+                for (String cId : entry.componentIds()) {
+                    ResourceLocation cRl = LuaCoreConstants.parseId(cId);
+                    if (BuiltInRegistries.DATA_COMPONENT_TYPE.containsKey(cRl)) {
+                        comps.add(BuiltInRegistries.DATA_COMPONENT_TYPE.get(cRl));
+                    }
+                }
+                if (comps.isEmpty()) continue;
+                registration.registerSubtypeInterpreter(item, new ISubtypeInterpreter<>() {
+                    @Override
+                    public @Nullable Object getSubtypeData(ItemStack stack, UidContext context) {
+                        StringBuilder sb = new StringBuilder();
+                        for (DataComponentType<?> c : comps) {
+                            Object val = stack.get(c);
+                            if (val != null) sb.append(val).append('|');
+                        }
+                        return sb.isEmpty() ? null : sb.toString();
+                    }
+
+                    @Override
+                    public String getLegacyStringSubtypeInfo(ItemStack stack, UidContext context) {
+                        Object d = getSubtypeData(stack, context);
+                        return d == null ? "" : d.toString();
+                    }
+                });
+            }
+        }
     }
 
     @Override
     public void registerRecipes(IRecipeRegistration registration) {
-        LuaCoreMod mod = LuaCoreMod.getOrNull();
-        if (mod == null) return;
-
-        for (ClientSystems.ViewerInfoEntry entry : mod.clientSystems().viewerInfos()) {
-            if (!"item".equalsIgnoreCase(entry.entryType()) || entry.lines().isEmpty()) continue;
-            List<ItemStack> stacks = resolveStacks(entry.target());
-            if (stacks.isEmpty()) continue;
-            Component[] components = entry.lines().stream()
-                    .map(line -> (Component) TextBridge.parseMiniString(line))
-                    .toArray(Component[]::new);
-            registration.addItemStackInfo(stacks, components);
-        }
+        // Info recipes are now dynamically managed inside `applyRuntimeRules(...)` so BOTH boot AND
+        // late-arriving Server Plugin Mode packs show Info tabs immediately without duplicates!
     }
 
     @Override
     public void onRuntimeAvailable(IJeiRuntime jeiRuntime) {
         activeRuntime = jeiRuntime;
+        LIVE_INFO_RECIPES.clear();
         applyRuntimeRules(jeiRuntime);
     }
 
     @Override
     public void onRuntimeUnavailable() {
         activeRuntime = null;
+        LIVE_INFO_RECIPES.clear();
     }
 
     static void refreshLive() {
@@ -102,14 +146,15 @@ public final class LuaCoreJeiPlugin implements IModPlugin {
         LuaCoreMod mod = LuaCoreMod.getOrNull();
         if (mod == null) return;
         IIngredientManager ingMgr = jeiRuntime.getIngredientManager();
+        IRecipeManager recMgr = jeiRuntime.getRecipeManager();
 
         // 1. Add all Dynamic Carrier items/blocks (zero-restart & server-synced!) + explicit viewerAddedItems
-        List<ItemStack> toAdd = new ArrayList<>();
+        Map<String, ItemStack> toAddById = new LinkedHashMap<>();
         for (ContentDefinition.ItemDef def : mod.contentManager().allItems()) {
             ResourceLocation rl = LuaCoreConstants.parseId(def.id());
             if (!BuiltInRegistries.ITEM.containsKey(rl)) {
                 ItemStack dyn = mod.contentManager().createDynamicItemStack(def.id(), 1);
-                if (!dyn.isEmpty()) toAdd.add(dyn);
+                if (!dyn.isEmpty()) toAddById.put(def.id(), dyn);
             }
         }
         for (ContentDefinition.BlockDef bDef : mod.contentManager().allBlocks()) {
@@ -117,26 +162,27 @@ public final class LuaCoreJeiPlugin implements IModPlugin {
             ResourceLocation rl = LuaCoreConstants.parseId(bDef.id());
             if (!BuiltInRegistries.ITEM.containsKey(rl)) {
                 ItemStack dyn = mod.contentManager().createDynamicItemStack(bDef.id(), 1);
-                if (!dyn.isEmpty()) toAdd.add(dyn);
+                if (!dyn.isEmpty()) toAddById.put(bDef.id(), dyn);
             }
         }
         for (String spec : mod.clientSystems().viewerAddedItems()) {
             ItemStack st = ItemBridge.fromItemSpec(ItemSpec.parse(spec));
-            if (!st.isEmpty()) toAdd.add(st);
+            if (!st.isEmpty()) toAddById.put("added:" + spec, st);
         }
-        if (!toAdd.isEmpty()) {
-            ingMgr.addIngredientsAtRuntime(VanillaTypes.ITEM_STACK, toAdd);
+        if (!toAddById.isEmpty()) {
+            ingMgr.addIngredientsAtRuntime(VanillaTypes.ITEM_STACK, new ArrayList<>(toAddById.values()));
         }
 
         // 2. Hide / purge items specified via `luacore.recipe_viewer.hide(...)` / `.purge(...)`
         List<ItemStack> toHide = new ArrayList<>();
+        Set<String> seenHide = new HashSet<>();
         for (String filter : mod.clientSystems().viewerHiddenItems()) {
-            toHide.addAll(resolveStacks(filter));
+            if (seenHide.add(filter)) toHide.addAll(resolveStacks(filter));
         }
         for (String filter : mod.clientSystems().viewerPurgedItems()) {
-            toHide.addAll(resolveStacks(filter));
+            if (seenHide.add(filter)) toHide.addAll(resolveStacks(filter));
         }
-        // Hide bare unconfigured dynamic carrier templates from JEI search clutter
+        // Only remove bare unconfigured carrier templates (safe because their subtype is "__bare_carrier__", NOT null!)
         for (Item carrier : LuaCoreDataComponents.DYNAMIC_ITEM_CARRIERS.values()) {
             toHide.add(new ItemStack(carrier));
         }
@@ -144,11 +190,63 @@ public final class LuaCoreJeiPlugin implements IModPlugin {
             ingMgr.removeIngredientsAtRuntime(VanillaTypes.ITEM_STACK, toHide);
         }
 
-        // 3. Hide recipe categories (`luacore.recipe_viewer.remove_category(...)`)
+        // 3. Live `luacore.recipe_viewer.info(...)` pages (works on FIRST server join AND live hot-reload!)
+        if (!LIVE_INFO_RECIPES.isEmpty()) {
+            try {
+                recMgr.hideRecipes(RecipeTypes.INFORMATION, new ArrayList<>(LIVE_INFO_RECIPES));
+            } catch (Exception ignored) {
+            }
+            LIVE_INFO_RECIPES.clear();
+        }
+        List<IJeiIngredientInfoRecipe> freshInfo = new ArrayList<>();
+        for (ClientSystems.ViewerInfoEntry entry : mod.clientSystems().viewerInfos()) {
+            if (!"item".equalsIgnoreCase(entry.entryType()) || entry.lines().isEmpty()) continue;
+            List<ItemStack> stacks = resolveStacks(entry.target());
+            if (stacks.isEmpty()) continue;
+
+            List<ITypedIngredient<?>> typed = new ArrayList<>();
+            for (ItemStack st : stacks) {
+                ingMgr.createTypedIngredient(VanillaTypes.ITEM_STACK, st).ifPresent(typed::add);
+            }
+            if (typed.isEmpty()) continue;
+
+            List<FormattedText> desc = entry.lines().stream()
+                    .map(line -> (FormattedText) TextBridge.parseMiniString(line))
+                    .toList();
+            freshInfo.add(new IJeiIngredientInfoRecipe() {
+                @Override public List<ITypedIngredient<?>> getIngredients() { return typed; }
+                @Override public List<FormattedText> getDescription() { return desc; }
+            });
+        }
+        if (!freshInfo.isEmpty()) {
+            recMgr.addRecipes(RecipeTypes.INFORMATION, freshInfo);
+            LIVE_INFO_RECIPES.addAll(freshInfo);
+        }
+
+        // 4. Hide recipe categories (`luacore.recipe_viewer.remove_category(...)`)
         for (String catId : mod.clientSystems().viewerRemovedCategories()) {
             ResourceLocation rl = LuaCoreConstants.parseId(catId);
-            jeiRuntime.getRecipeManager().getRecipeType(rl)
-                    .ifPresent(type -> jeiRuntime.getRecipeManager().hideRecipeCategory(type));
+            recMgr.getRecipeType(rl).ifPresent(recMgr::hideRecipeCategory);
+        }
+
+        // 5. Hide individual recipes by ID (`luacore.recipe_viewer.remove_recipe(...)`)
+        List<String> hiddenRecIds = mod.clientSystems().viewerRemovedRecipes();
+        if (!hiddenRecIds.isEmpty()) {
+            Set<String> targetIds = new HashSet<>();
+            for (String raw : hiddenRecIds) targetIds.add(ItemSpec.normalizeId(raw));
+            recMgr.createRecipeCategoryLookup().get().forEach(cat -> hideMatchingRecipes(recMgr, cat.getRecipeType(), targetIds));
+        }
+    }
+
+    private static <R> void hideMatchingRecipes(IRecipeManager recMgr, RecipeType<R> type, Set<String> targetIds) {
+        List<R> matches = new ArrayList<>();
+        recMgr.createRecipeLookup(type).get().forEach(rec -> {
+            if (rec instanceof RecipeHolder<?> holder && targetIds.contains(holder.id().toString())) {
+                matches.add(rec);
+            }
+        });
+        if (!matches.isEmpty()) {
+            recMgr.hideRecipes(type, matches);
         }
     }
 

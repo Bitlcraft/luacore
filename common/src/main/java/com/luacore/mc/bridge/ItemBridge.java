@@ -178,6 +178,46 @@ public final class ItemBridge {
     }
 
     /**
+     * Exact component-aware matcher for LuaCore Dynamic Carriers AND vanilla items/tags/mods/regexes!
+     */
+    public static boolean matchesIngredient(IngredientSpec spec, ItemStack stack) {
+        if (stack == null || stack.isEmpty() || spec == null || spec instanceof IngredientSpec.Empty) {
+            return false;
+        }
+        if (spec instanceof IngredientSpec.Wildcard) return true;
+        String logical = logicalItemId(stack);
+        if (spec instanceof IngredientSpec.ItemRef ref) {
+            return ref.item().id().equals(logical);
+        }
+        if (spec instanceof IngredientSpec.ModRef modRef) {
+            int colon = logical.indexOf(':');
+            String ns = colon > 0 ? logical.substring(0, colon) : "minecraft";
+            return ns.equalsIgnoreCase(modRef.modId());
+        }
+        if (spec instanceof IngredientSpec.RegexRef regexRef) {
+            return regexRef.pattern().matcher(logical).find();
+        }
+        if (spec instanceof IngredientSpec.Union union) {
+            for (IngredientSpec child : union.children()) {
+                if (matchesIngredient(child, stack)) return true;
+            }
+            return false;
+        }
+        if (spec instanceof IngredientSpec.TagRef tagRef) {
+            TagKey<Item> tagKey = TagKey.create(Registries.ITEM, LuaCoreConstants.parseId(tagRef.tagId()));
+            if (stack.is(tagKey)) return true;
+            if (contentManager != null) {
+                var iDef = contentManager.getItemDef(logical);
+                if (iDef.isPresent() && iDef.get().tags().contains(tagRef.tagId())) return true;
+                var bDef = contentManager.getBlockDef(logical);
+                if (bDef.isPresent() && bDef.get().itemTags().contains(tagRef.tagId())) return true;
+            }
+            return false;
+        }
+        return fromIngredientSpec(spec).test(stack);
+    }
+
+    /**
      * Returns the logical ID of an ItemStack (if it's a Dynamic Carrier, returns its `luacore:dynamic_id`!).
      */
     public static String logicalItemId(ItemStack stack) {

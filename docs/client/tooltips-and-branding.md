@@ -18,11 +18,21 @@ luacore.tooltips.modify("#minecraft:swords", {
     },
 })
 
--- Clear existing tooltip lines and replace
+-- Clear existing tooltip lines and replace, insert at index, or remove by index/text
 luacore.tooltips.modify("minecraft:stick", {
     clear = true,
     add = { "<gold>Legendary Stick</gold>" },
+    -- insert_at = 1, insert = { "<gray>Inserted line</gray>" },
+    -- remove_line = 2, remove_contains = "unwanted", remove_exact = "exact text",
 })
+
+-- Dynamic Lua tooltip callback (evaluated live on hover!)
+luacore.tooltips.dynamic("my_pack:ruby_blade", function(ctx)
+    ctx.add("<gray>Durability left: <gold>" .. tostring(ctx.item.max_damage - ctx.item.damage) .. "</gold></gray>")
+    if ctx.shift then
+        ctx.add("<red>Sets struck targets ablaze for 4s!</red>")
+    end
+end)
 ```
 
 ## 2. Full Lang Overrides (`luacore.lang`)

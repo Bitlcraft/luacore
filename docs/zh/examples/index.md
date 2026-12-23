@@ -7,10 +7,11 @@
 将 `examples/starter-pack/` 中的内容直接复制到你的 `./luacore/` 目录即可测试以下全部特性：
 - `lib/helpers.lua` — 通过 `require("helpers")` 加载的可复用模块（`register_metal_set`、聊天辅助函数）
 - `content/ruby_kit.lua` — 自动晋升宝剑、自定义食物、带 FE 能量与服务端 Tick 的方块实体机器，以及零重启 `DynamicContainerMenu` 容器 GUI
+- `content/entities_and_3d.lua` + `assets/my_pack/models/**/*.bbmodel` — 零依赖 **Blockbench 3D 展示套件**：3D 动画 Boss `Ember Golem`（Molang + Boss 血条 + 双阶段技能 + 刷怪蛋）、3D 追踪投射物 `Ember Bolt` 与权杖 `Ember Scepter`、3D 可穿戴皇冠 `Crown of Embers`、3D 动画方块实体 `Arcane Pedestal`、可驯服伙伴 `Crystal Wisp`、`Orichalcum Slab` 台阶、`Molten Orichalcum` 自定义流体、`Ruby Gate` 跨维度传送门与自定义创造标签页
 - `server_scripts/recipes_and_tags.lua` — 有序/无序合成、高炉、锻造台升级、配方移除、批量替换以及正则标签匹配
 - `server_scripts/loot_worldgen_gameplay.lua` — 内置战利品引擎、世界生成矿物 DSL、村民交易、堆肥、燃料与 `/heal` 命令
 - `server_scripts/events_and_hud.lua` — `player.data` 持久化数据、进度阶段、目标索引事件、发言后机器人以及服务端同步 HUD 叠加层
-- `client_scripts/tooltips_and_viewer.lua` — 条件提示框、统一配方查看器信息页以及语言覆写
+- `client_scripts/tooltips_and_viewer.lua` — 静态与动态 Lua 提示框、自定义按键绑定 (`V`)、统一配方查看器信息页以及语言覆写
 
 ## 精选模组配方 Schema（`examples/recipe-schemas/popular_mods.lua`）
 

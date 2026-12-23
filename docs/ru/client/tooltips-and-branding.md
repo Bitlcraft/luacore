@@ -18,11 +18,21 @@ luacore.tooltips.modify("#minecraft:swords", {
     },
 })
 
--- Очистить существующие строки подсказки и заменить своими
+-- Очистить, вставить по индексу или удалить строки подсказки
 luacore.tooltips.modify("minecraft:stick", {
     clear = true,
     add = { "<gold>Легендарная палка</gold>" },
+    -- insert_at = 1, insert = { "<gray>Вставленная строка</gray>" },
+    -- remove_line = 2, remove_contains = "текст", remove_exact = "точная строка",
 })
+
+-- Динамическая подсказка (вычисляется в Lua при каждом наведении!)
+luacore.tooltips.dynamic("my_pack:ruby_blade", function(ctx)
+    ctx.add("<gray>Осталось прочности: <gold>" .. tostring(ctx.item.max_damage - ctx.item.damage) .. "</gold></gray>")
+    if ctx.shift then
+        ctx.add("<red>Поджигает цель на 4 сек!</red>")
+    end
+end)
 ```
 
 ## 2. Полные переопределения локализации (`luacore.lang`)

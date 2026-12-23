@@ -1,0 +1,134 @@
+﻿{
+    "name":  "ember_bolt",
+    "animations":  [
+                       {
+                           "loop":  "loop",
+                           "name":  "fly",
+                           "animators":  {
+                                             "ring":  {
+                                                          "keyframes":  [
+                                                                            {
+                                                                                "time":  0,
+                                                                                "channel":  "rotation",
+                                                                                "interpolation":  "linear",
+                                                                                "data_points":  [
+                                                                                                    {
+                                                                                                        "y":  "q.anim_time * 720",
+                                                                                                        "z":  "0",
+                                                                                                        "x":  "q.anim_time * 360"
+                                                                                                    }
+                                                                                                ]
+                                                                            }
+                                                                        ],
+                                                          "name":  "ring",
+                                                          "type":  "bone"
+                                                      }
+                                         },
+                           "length":  1
+                       }
+                   ],
+    "elements":  [
+                     {
+                         "uuid":  "b-core",
+                         "uv_offset":  [
+                                           0,
+                                           0
+                                       ],
+                         "to":  [
+                                    3,
+                                    3,
+                                    3
+                                ],
+                         "from":  [
+                                      -3,
+                                      -3,
+                                      -3
+                                  ],
+                         "type":  "cube",
+                         "name":  "core",
+                         "origin":  [
+                                        0,
+                                        0,
+                                        0
+                                    ]
+                     },
+                     {
+                         "uuid":  "b-ring",
+                         "uv_offset":  [
+                                           0,
+                                           6
+                                       ],
+                         "to":  [
+                                    5,
+                                    1,
+                                    5
+                                ],
+                         "from":  [
+                                      -5,
+                                      -1,
+                                      -5
+                                  ],
+                         "type":  "cube",
+                         "name":  "ring",
+                         "origin":  [
+                                        0,
+                                        0,
+                                        0
+                                    ]
+                     }
+                 ],
+    "resolution":  {
+                       "height":  16,
+                       "width":  16
+                   },
+    "meta":  {
+                 "format_version":  "4.10",
+                 "model_format":  "bedrock",
+                 "box_uv":  true
+             },
+    "outliner":  [
+                     {
+                         "rotation":  [
+                                          0,
+                                          0,
+                                          0
+                                      ],
+                         "name":  "core",
+                         "origin":  [
+                                        0,
+                                        0,
+                                        0
+                                    ],
+                         "children":  [
+                                          "b-core"
+                                      ]
+                     },
+                     {
+                         "rotation":  [
+                                          0,
+                                          0,
+                                          0
+                                      ],
+                         "name":  "ring",
+                         "origin":  [
+                                        0,
+                                        0,
+                                        0
+                                    ],
+                         "children":  [
+                                          "b-ring"
+                                      ]
+                     }
+                 ],
+    "textures":  [
+                     {
+                         "id":  "0",
+                         "name":  "ember_bolt.png",
+                         "source":  "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAAXNSR0IArs4c6QAAAARnQU1BAACxjwv8YQUAAAAJcEhZcwAADsMAAA7DAcdvqGQAAAB0SURBVDhPrdC7DYAwDIThbEBDw34MwWAMlg2MFKTI/H4VobjGufskaPexSRQ59xHedRoPHFeIC3CcIQbgiGH/A7As/XqTIBNgaY4LZAB8NOMEaTyaEYP+OrD8Cb/8xBIJxgZwkWTsAhnCXgh4CN9LQCO86zxThlfP4QHBhgAAAABJRU5ErkJggg==",
+                         "width":  16,
+                         "uv_height":  16,
+                         "uv_width":  16,
+                         "height":  16
+                     }
+                 ]
+}

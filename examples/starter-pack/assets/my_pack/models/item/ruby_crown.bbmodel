@@ -1,0 +1,145 @@
+﻿{
+    "name":  "ruby_crown",
+    "animations":  [
+
+                   ],
+    "elements":  [
+                     {
+                         "uuid":  "cr-band",
+                         "uv_offset":  [
+                                           0,
+                                           12
+                                       ],
+                         "to":  [
+                                    4.6,
+                                    8.8,
+                                    4.6
+                                ],
+                         "from":  [
+                                      -4.6,
+                                      6.5,
+                                      -4.6
+                                  ],
+                         "type":  "cube",
+                         "name":  "band",
+                         "origin":  [
+                                        0,
+                                        7.5,
+                                        0
+                                    ]
+                     },
+                     {
+                         "uuid":  "cr-sp1",
+                         "uv_offset":  [
+                                           0,
+                                           0
+                                       ],
+                         "to":  [
+                                    1.2,
+                                    12.2,
+                                    -3.5
+                                ],
+                         "from":  [
+                                      -1.2,
+                                      8.8,
+                                      -4.8
+                                  ],
+                         "type":  "cube",
+                         "name":  "center_spire",
+                         "origin":  [
+                                        0,
+                                        9,
+                                        -4
+                                    ]
+                     },
+                     {
+                         "uuid":  "cr-sp2",
+                         "uv_offset":  [
+                                           0,
+                                           0
+                                       ],
+                         "to":  [
+                                    4.3,
+                                    11.2,
+                                    -3.6
+                                ],
+                         "from":  [
+                                      2.5,
+                                      8.8,
+                                      -4.7
+                                  ],
+                         "type":  "cube",
+                         "name":  "left_spire",
+                         "origin":  [
+                                        3.4,
+                                        9,
+                                        -4
+                                    ]
+                     },
+                     {
+                         "uuid":  "cr-sp3",
+                         "uv_offset":  [
+                                           0,
+                                           0
+                                       ],
+                         "to":  [
+                                    -2.5,
+                                    11.2,
+                                    -3.6
+                                ],
+                         "from":  [
+                                      -4.3,
+                                      8.8,
+                                      -4.7
+                                  ],
+                         "type":  "cube",
+                         "name":  "right_spire",
+                         "origin":  [
+                                        -3.4,
+                                        9,
+                                        -4
+                                    ]
+                     }
+                 ],
+    "resolution":  {
+                       "height":  32,
+                       "width":  32
+                   },
+    "meta":  {
+                 "format_version":  "4.10",
+                 "model_format":  "bedrock",
+                 "box_uv":  true
+             },
+    "outliner":  [
+                     {
+                         "rotation":  [
+                                          0,
+                                          0,
+                                          0
+                                      ],
+                         "name":  "head",
+                         "origin":  [
+                                        0,
+                                        0,
+                                        0
+                                    ],
+                         "children":  [
+                                          "cr-band",
+                                          "cr-sp1",
+                                          "cr-sp2",
+                                          "cr-sp3"
+                                      ]
+                     }
+                 ],
+    "textures":  [
+                     {
+                         "id":  "0",
+                         "name":  "ruby_crown.png",
+                         "source":  "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAAXNSR0IArs4c6QAAAARnQU1BAACxjwv8YQUAAAAJcEhZcwAADsMAAA7DAcdvqGQAAAE/SURBVFhHvde5bcRQEINhFuIW2IQLt9e31/ddgjuYeIwxJGKW0QbCBAr0Q8CHx0DAQ5wxY8/8PTn9f+KdGVfMeGHGrvV7Znwy44YZb62fM+OBGd/MuGv9lRkXzHhilqF+ywMD64s+eGTGDwWqXzLjmQLVP5hxTYHqe2Z8UaD6jgcG1hd9sJxwBdWXE66g+nLCFVRvK5ah3lYsA1tPqt5WLEO9rVgGtp5Uva1YhnpbsQxsPal6W7EM9bZiGdh6UvW2YhnqbcUysPWk6m3FMtTbimVg60nVj/yfYOtJ1Y/8n8BBn9RP6KBP6id00A1Mg25gGnQD06AbmAbdwDToBqZBNzANuoFp0A1Mg25gGnQD06AbmAbdwDToBqZBNzANuqGLyRTohi4mU6AbuphMgW7oYjIFuqGLyRTohi4mU6Abf5KSauq5VAVsAAAAAElFTkSuQmCC",
+                         "width":  32,
+                         "uv_height":  32,
+                         "uv_width":  32,
+                         "height":  32
+                     }
+                 ]
+}

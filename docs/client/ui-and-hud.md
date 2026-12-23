@@ -9,7 +9,8 @@ Render retained-mode HUD widgets from the **server** (auto-synced over LuaCore's
 ```lua
 -- Server-synced HUD widgets (e.g., inside player.logged_in or boss fight)
 player:hud_set("mana_bg", {
-    type = "rect",           -- rect, gradient, bar, text, item
+    type = "rect",           -- rect, gradient, bar, text, item, texture (or image)
+    layer = "ingame",        -- "ingame" (default) or "screen" (renders on top of open GUIs!)
     x = 10,
     y = -32,
     w = 120,
@@ -56,9 +57,10 @@ luacore.menus.register("my_pack:alloy_menu", {
     title = "Arcane Alloy Smelter",
     width = 176,
     height = 166,
+    -- background = "my_pack:textures/gui/alloy_smelter.png", -- optional custom texture!
     player_inventory = true,
     slots = {
-        { index = 0, x = 38, y = 35, kind = "input" },
+        { index = 0, x = 38, y = 35, kind = "input", filter = "#c:ingots" },
         { index = 1, x = 58, y = 35, kind = "input" },
         { index = 2, x = 120, y = 35, kind = "output" },
     },
@@ -69,6 +71,9 @@ luacore.menus.register("my_pack:alloy_menu", {
     buttons = {
         { id = "smelt", x = 76, y = 56, w = 44, h = 16, label = "Craft" },
     },
+    on_open = function(ctx) end,
+    on_close = function(ctx) end,
+    on_slot_changed = function(ctx) end,
     on_button = function(ctx)
         if ctx.button_id == "smelt" then
             ctx.player:actionbar("<gold>Smelting triggered!</gold>")

@@ -3,23 +3,34 @@ package com.luacore.mc.client;
 import com.luacore.mc.LuaCoreMod;
 import com.luacore.mc.bridge.ItemBridge;
 import com.luacore.mc.bridge.TextBridge;
+import com.luacore.mc.client.model.BlockbenchModelManager;
 import com.luacore.runtime.dsl.HudWidgetSpec;
 import com.luacore.runtime.dsl.ItemSpec;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
 
 import java.util.Collection;
 
 /**
  * Retained-mode HUD / Painter v2 renderer (bringing back and modernizing what KubeJS removed post-1.21!).
+ * Supports `rect`, `gradient`, `bar`, `text`, `item`, and `texture`/`image` widgets across `ingame`, `screen`, and `always` layers.
  */
 public final class HudOverlayRenderer {
     private HudOverlayRenderer() {}
 
     public static void renderIngame(GuiGraphics graphics) {
+        renderLayer(graphics, "ingame");
+    }
+
+    public static void renderScreen(GuiGraphics graphics) {
+        renderLayer(graphics, "screen");
+    }
+
+    private static void renderLayer(GuiGraphics graphics, String layer) {
         LuaCoreMod mod = LuaCoreMod.getOrNull();
         if (mod == null) return;
         Collection<HudWidgetSpec> widgets = mod.clientSystems().clientHudWidgets().values();
@@ -32,7 +43,7 @@ public final class HudOverlayRenderer {
 
         for (HudWidgetSpec w : widgets) {
             if (!w.visible()) continue;
-            if (!"ingame".equals(w.drawLayer()) && !"always".equals(w.drawLayer())) continue;
+            if (!layer.equals(w.drawLayer()) && !"always".equals(w.drawLayer())) continue;
 
             int x = resolveX(w, sw);
             int y = resolveY(w, sh);
@@ -61,6 +72,12 @@ public final class HudOverlayRenderer {
                         if (!stack.isEmpty()) {
                             graphics.renderItem(stack, x, y);
                         }
+                    }
+                }
+                case "texture", "image" -> {
+                    if (w.texture() != null && !w.texture().isBlank() && wi > 0 && hi > 0) {
+                        ResourceLocation tex = BlockbenchModelManager.normalizeTextureLoc(w.texture());
+                        graphics.blit(tex, x, y, 0, 0, wi, hi, wi, hi);
                     }
                 }
                 default -> {}

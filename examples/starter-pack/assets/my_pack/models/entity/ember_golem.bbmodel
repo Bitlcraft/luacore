@@ -1,0 +1,547 @@
+﻿{
+    "name":  "ember_golem",
+    "animations":  [
+                       {
+                           "loop":  "loop",
+                           "name":  "idle",
+                           "animators":  {
+                                             "core":  {
+                                                          "keyframes":  [
+                                                                            {
+                                                                                "time":  0,
+                                                                                "channel":  "scale",
+                                                                                "interpolation":  "linear",
+                                                                                "data_points":  [
+                                                                                                    {
+                                                                                                        "y":  "1 + math.sin(q.anim_time * 360) * 0.12",
+                                                                                                        "z":  "1",
+                                                                                                        "x":  "1 + math.sin(q.anim_time * 360) * 0.12"
+                                                                                                    }
+                                                                                                ]
+                                                                            }
+                                                                        ],
+                                                          "name":  "core",
+                                                          "type":  "bone"
+                                                      },
+                                             "body":  {
+                                                          "keyframes":  [
+                                                                            {
+                                                                                "time":  0,
+                                                                                "channel":  "position",
+                                                                                "interpolation":  "linear",
+                                                                                "data_points":  [
+                                                                                                    {
+                                                                                                        "y":  "math.sin(q.anim_time * 180) * 0.6",
+                                                                                                        "z":  "0",
+                                                                                                        "x":  "0"
+                                                                                                    }
+                                                                                                ]
+                                                                            }
+                                                                        ],
+                                                          "name":  "body",
+                                                          "type":  "bone"
+                                                      }
+                                         },
+                           "length":  2
+                       },
+                       {
+                           "loop":  "loop",
+                           "name":  "walk",
+                           "animators":  {
+                                             "left_arm":  {
+                                                              "keyframes":  [
+                                                                                {
+                                                                                    "time":  0,
+                                                                                    "channel":  "rotation",
+                                                                                    "interpolation":  "linear",
+                                                                                    "data_points":  [
+                                                                                                        {
+                                                                                                            "y":  "0",
+                                                                                                            "z":  "0",
+                                                                                                            "x":  "-math.sin(q.anim_time * 360) * 28"
+                                                                                                        }
+                                                                                                    ]
+                                                                                }
+                                                                            ],
+                                                              "name":  "left_arm",
+                                                              "type":  "bone"
+                                                          },
+                                             "left_leg":  {
+                                                              "keyframes":  [
+                                                                                {
+                                                                                    "time":  0,
+                                                                                    "channel":  "rotation",
+                                                                                    "interpolation":  "linear",
+                                                                                    "data_points":  [
+                                                                                                        {
+                                                                                                            "y":  "0",
+                                                                                                            "z":  "0",
+                                                                                                            "x":  "math.sin(q.anim_time * 360) * 35"
+                                                                                                        }
+                                                                                                    ]
+                                                                                }
+                                                                            ],
+                                                              "name":  "left_leg",
+                                                              "type":  "bone"
+                                                          },
+                                             "right_leg":  {
+                                                               "keyframes":  [
+                                                                                 {
+                                                                                     "time":  0,
+                                                                                     "channel":  "rotation",
+                                                                                     "interpolation":  "linear",
+                                                                                     "data_points":  [
+                                                                                                         {
+                                                                                                             "y":  "0",
+                                                                                                             "z":  "0",
+                                                                                                             "x":  "-math.sin(q.anim_time * 360) * 35"
+                                                                                                         }
+                                                                                                     ]
+                                                                                 }
+                                                                             ],
+                                                               "name":  "right_leg",
+                                                               "type":  "bone"
+                                                           },
+                                             "right_arm":  {
+                                                               "keyframes":  [
+                                                                                 {
+                                                                                     "time":  0,
+                                                                                     "channel":  "rotation",
+                                                                                     "interpolation":  "linear",
+                                                                                     "data_points":  [
+                                                                                                         {
+                                                                                                             "y":  "0",
+                                                                                                             "z":  "0",
+                                                                                                             "x":  "math.sin(q.anim_time * 360) * 28"
+                                                                                                         }
+                                                                                                     ]
+                                                                                 }
+                                                                             ],
+                                                               "name":  "right_arm",
+                                                               "type":  "bone"
+                                                           }
+                                         },
+                           "length":  1
+                       },
+                       {
+                           "loop":  "once",
+                           "name":  "roar",
+                           "animators":  {
+                                             "left_arm":  {
+                                                              "keyframes":  [
+                                                                                {
+                                                                                    "time":  0,
+                                                                                    "channel":  "rotation",
+                                                                                    "interpolation":  "smooth",
+                                                                                    "data_points":  [
+                                                                                                        {
+                                                                                                            "y":  0,
+                                                                                                            "z":  0,
+                                                                                                            "x":  0
+                                                                                                        }
+                                                                                                    ]
+                                                                                },
+                                                                                {
+                                                                                    "time":  0.4,
+                                                                                    "channel":  "rotation",
+                                                                                    "interpolation":  "smooth",
+                                                                                    "data_points":  [
+                                                                                                        {
+                                                                                                            "y":  0,
+                                                                                                            "z":  -20,
+                                                                                                            "x":  -135
+                                                                                                        }
+                                                                                                    ]
+                                                                                },
+                                                                                {
+                                                                                    "time":  1.2,
+                                                                                    "channel":  "rotation",
+                                                                                    "interpolation":  "smooth",
+                                                                                    "data_points":  [
+                                                                                                        {
+                                                                                                            "y":  0,
+                                                                                                            "z":  0,
+                                                                                                            "x":  0
+                                                                                                        }
+                                                                                                    ]
+                                                                                }
+                                                                            ],
+                                                              "name":  "left_arm",
+                                                              "type":  "bone"
+                                                          },
+                                             "right_arm":  {
+                                                               "keyframes":  [
+                                                                                 {
+                                                                                     "time":  0,
+                                                                                     "channel":  "rotation",
+                                                                                     "interpolation":  "smooth",
+                                                                                     "data_points":  [
+                                                                                                         {
+                                                                                                             "y":  0,
+                                                                                                             "z":  0,
+                                                                                                             "x":  0
+                                                                                                         }
+                                                                                                     ]
+                                                                                 },
+                                                                                 {
+                                                                                     "time":  0.4,
+                                                                                     "channel":  "rotation",
+                                                                                     "interpolation":  "smooth",
+                                                                                     "data_points":  [
+                                                                                                         {
+                                                                                                             "y":  0,
+                                                                                                             "z":  20,
+                                                                                                             "x":  -135
+                                                                                                         }
+                                                                                                     ]
+                                                                                 },
+                                                                                 {
+                                                                                     "time":  1.2,
+                                                                                     "channel":  "rotation",
+                                                                                     "interpolation":  "smooth",
+                                                                                     "data_points":  [
+                                                                                                         {
+                                                                                                             "y":  0,
+                                                                                                             "z":  0,
+                                                                                                             "x":  0
+                                                                                                         }
+                                                                                                     ]
+                                                                                 }
+                                                                             ],
+                                                               "name":  "right_arm",
+                                                               "type":  "bone"
+                                                           },
+                                             "effects":  {
+                                                             "keyframes":  [
+                                                                               {
+                                                                                   "time":  0.25,
+                                                                                   "channel":  "sound",
+                                                                                   "data_points":  [
+                                                                                                       {
+                                                                                                           "effect":  "minecraft:entity.blaze.shoot"
+                                                                                                       }
+                                                                                                   ]
+                                                                               },
+                                                                               {
+                                                                                   "time":  0.35,
+                                                                                   "channel":  "particle",
+                                                                                   "data_points":  [
+                                                                                                       {
+                                                                                                           "effect":  "minecraft:flame",
+                                                                                                           "locator":  "core"
+                                                                                                       }
+                                                                                                   ]
+                                                                               }
+                                                                           ],
+                                                             "name":  "effects",
+                                                             "type":  "effect"
+                                                         }
+                                         },
+                           "length":  1.2
+                       }
+                   ],
+    "elements":  [
+                     {
+                         "uuid":  "c-torso",
+                         "uv_offset":  [
+                                           0,
+                                           16
+                                       ],
+                         "to":  [
+                                    7,
+                                    30,
+                                    5
+                                ],
+                         "from":  [
+                                      -7,
+                                      14,
+                                      -5
+                                  ],
+                         "type":  "cube",
+                         "name":  "torso",
+                         "origin":  [
+                                        0,
+                                        22,
+                                        0
+                                    ]
+                     },
+                     {
+                         "uuid":  "c-core",
+                         "uv_offset":  [
+                                           24,
+                                           24
+                                       ],
+                         "to":  [
+                                    3,
+                                    25,
+                                    -4
+                                ],
+                         "from":  [
+                                      -3,
+                                      19,
+                                      -6
+                                  ],
+                         "type":  "cube",
+                         "name":  "magma_core",
+                         "origin":  [
+                                        0,
+                                        22,
+                                        -5
+                                    ]
+                     },
+                     {
+                         "uuid":  "c-head",
+                         "uv_offset":  [
+                                           0,
+                                           0
+                                       ],
+                         "to":  [
+                                    5,
+                                    40,
+                                    5
+                                ],
+                         "from":  [
+                                      -5,
+                                      30,
+                                      -5
+                                  ],
+                         "type":  "cube",
+                         "name":  "head",
+                         "origin":  [
+                                        0,
+                                        30,
+                                        0
+                                    ]
+                     },
+                     {
+                         "uuid":  "c-larm",
+                         "uv_offset":  [
+                                           40,
+                                           16
+                                       ],
+                         "to":  [
+                                    13,
+                                    29,
+                                    3
+                                ],
+                         "from":  [
+                                      7,
+                                      10,
+                                      -3
+                                  ],
+                         "type":  "cube",
+                         "name":  "left_arm",
+                         "origin":  [
+                                        10,
+                                        28,
+                                        0
+                                    ]
+                     },
+                     {
+                         "uuid":  "c-rarm",
+                         "uv_offset":  [
+                                           40,
+                                           16
+                                       ],
+                         "to":  [
+                                    -7,
+                                    29,
+                                    3
+                                ],
+                         "from":  [
+                                      -13,
+                                      10,
+                                      -3
+                                  ],
+                         "type":  "cube",
+                         "name":  "right_arm",
+                         "origin":  [
+                                        -10,
+                                        28,
+                                        0
+                                    ]
+                     },
+                     {
+                         "uuid":  "c-lleg",
+                         "uv_offset":  [
+                                           0,
+                                           40
+                                       ],
+                         "to":  [
+                                    6,
+                                    14,
+                                    3
+                                ],
+                         "from":  [
+                                      1,
+                                      0,
+                                      -3
+                                  ],
+                         "type":  "cube",
+                         "name":  "left_leg",
+                         "origin":  [
+                                        3.5,
+                                        14,
+                                        0
+                                    ]
+                     },
+                     {
+                         "uuid":  "c-rleg",
+                         "uv_offset":  [
+                                           0,
+                                           40
+                                       ],
+                         "to":  [
+                                    -1,
+                                    14,
+                                    3
+                                ],
+                         "from":  [
+                                      -6,
+                                      0,
+                                      -3
+                                  ],
+                         "type":  "cube",
+                         "name":  "right_leg",
+                         "origin":  [
+                                        -3.5,
+                                        14,
+                                        0
+                                    ]
+                     }
+                 ],
+    "resolution":  {
+                       "height":  64,
+                       "width":  64
+                   },
+    "meta":  {
+                 "format_version":  "4.10",
+                 "model_format":  "bedrock",
+                 "box_uv":  true
+             },
+    "outliner":  [
+                     {
+                         "rotation":  [
+                                          0,
+                                          0,
+                                          0
+                                      ],
+                         "name":  "body",
+                         "origin":  [
+                                        0,
+                                        14,
+                                        0
+                                    ],
+                         "children":  [
+                                          "c-torso",
+                                          {
+                                              "rotation":  [
+                                                               0,
+                                                               0,
+                                                               0
+                                                           ],
+                                              "name":  "core",
+                                              "origin":  [
+                                                             0,
+                                                             22,
+                                                             -5
+                                                         ],
+                                              "children":  [
+                                                               "c-core"
+                                                           ]
+                                          },
+                                          {
+                                              "rotation":  [
+                                                               0,
+                                                               0,
+                                                               0
+                                                           ],
+                                              "name":  "head",
+                                              "origin":  [
+                                                             0,
+                                                             30,
+                                                             0
+                                                         ],
+                                              "children":  [
+                                                               "c-head"
+                                                           ]
+                                          },
+                                          {
+                                              "rotation":  [
+                                                               0,
+                                                               0,
+                                                               0
+                                                           ],
+                                              "name":  "left_arm",
+                                              "origin":  [
+                                                             10,
+                                                             28,
+                                                             0
+                                                         ],
+                                              "children":  [
+                                                               "c-larm"
+                                                           ]
+                                          },
+                                          {
+                                              "rotation":  [
+                                                               0,
+                                                               0,
+                                                               0
+                                                           ],
+                                              "name":  "right_arm",
+                                              "origin":  [
+                                                             -10,
+                                                             28,
+                                                             0
+                                                         ],
+                                              "children":  [
+                                                               "c-rarm"
+                                                           ]
+                                          }
+                                      ]
+                     },
+                     {
+                         "rotation":  [
+                                          0,
+                                          0,
+                                          0
+                                      ],
+                         "name":  "left_leg",
+                         "origin":  [
+                                        3.5,
+                                        14,
+                                        0
+                                    ],
+                         "children":  [
+                                          "c-lleg"
+                                      ]
+                     },
+                     {
+                         "rotation":  [
+                                          0,
+                                          0,
+                                          0
+                                      ],
+                         "name":  "right_leg",
+                         "origin":  [
+                                        -3.5,
+                                        14,
+                                        0
+                                    ],
+                         "children":  [
+                                          "c-rleg"
+                                      ]
+                     }
+                 ],
+    "textures":  [
+                     {
+                         "id":  "0",
+                         "name":  "ember_golem.png",
+                         "source":  "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAAAAXNSR0IArs4c6QAAAARnQU1BAACxjwv8YQUAAAAJcEhZcwAADsMAAA7DAcdvqGQAAAJeSURBVHhe7ZhJTh1BEETzJNzAgMHMH/7EjM3sa/jEvkui2CWprlb/+hVStNTLjMV7FZtahM1/HPnr1a0/ni78+uDc/66f/OXyxh9O5r7+eeafq0d/nl37/fGVr/ZP/WP54H8u1n53dOnLvRN/X9z77/OV3/6a+WL32N/md/50tvSbwwsfA9tywJQpsi0HTJki23LAlCmyLQdMmSLbcsCUKbItB0yZIttywJQpsi0HTJki23LAlCmyLQclmf+ffZPh3lRWYrcoUsu2HJRkKBxluDeVldgtitSyLQdMmSLbcsCUKbItB0yZIttywJQpsi0HTJki23LAlCmyLQdMmSLbcsCUKbItB9vK/N/ONxnuyMYd2bgjG3eJ3Vek9t2Wg5YylIls3JGNO7JxD2W3erfloJUMZSIbd2TjjmzcQ9ldRWrfbTloIUOZKMMd2bgjG/dQdqlI7bubz+IoE2W4Ixt3ZOOObNwldl+R2ndTZ3GUUf4AwabN4iij/gGCTZnFUWYMHyDYzWdxlNnmA8RdYvcVqX03dRZHGeUPEGzaLI4y6h8g2JRZHGXG8AGC3XwWR5ltPkDcJXZfkdp3D57Fa2Qoo/wBgj14Ft9UhjLqHyDY0yyeA6ZMkT3N4jlgyhTZ0yyeA6ZMkT3N4jlgyhTZzWfxPpkimzqLj4FNm8W7ZIpsyixekimym8/ifTJFNnUWHwObNot3yRTZlFm8JFNkN5/F+2SKbOosPgY2bRbvkimyKbN4SabIbj6L98kU2dRZfAxs2izeJVNkT7N4DpgyRfY0i+eAKVNkT7N4DpgyRfYXUxZJLTuZMCUAAAAASUVORK5CYII=",
+                         "width":  64,
+                         "uv_height":  64,
+                         "uv_width":  64,
+                         "height":  64
+                     }
+                 ]
+}

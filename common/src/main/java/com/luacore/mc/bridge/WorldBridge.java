@@ -2,8 +2,13 @@ package com.luacore.mc.bridge;
 
 import com.luacore.mc.LuaCoreConstants;
 import com.luacore.mc.LuaCoreMod;
+import com.luacore.mc.content.LuaCoreDataComponents;
+import com.luacore.mc.entity.LuaCoreEntityBase;
+import com.luacore.mc.entity.LuaCoreProjectileEntity;
 import com.luacore.mc.platform.PlatformServices;
+import com.luacore.runtime.dsl.ContentDefinition;
 import com.luacore.runtime.dsl.HudWidgetSpec;
+import com.luacore.runtime.dsl.ItemSpec;
 import com.luacore.runtime.vm.LuaValueCodec;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -14,14 +19,19 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.TamableAnimal;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.Vec3;
+import org.jetbrains.annotations.Nullable;
 import org.squiddev.cobalt.*;
 import org.squiddev.cobalt.function.LibFunction;
 import org.squiddev.cobalt.function.LuaFunction;
@@ -144,18 +154,26 @@ public final class WorldBridge {
                 });
                 case "spawn_entity" -> LibFunction.createV((st, args) -> {
                     if (!(lvl instanceof ServerLevel sl)) return Constants.NIL;
-                    ResourceLocation rl = LuaCoreConstants.parseId(args.arg(2).checkString());
+                    String id = args.arg(2).checkString();
                     double x = args.arg(3).checkDouble();
                     double y = args.arg(4).checkDouble();
                     double z = args.arg(5).checkDouble();
-                    EntityType<?> type = BuiltInRegistries.ENTITY_TYPE.get(rl);
-                    Entity entity = type.create(sl);
-                    if (entity != null) {
-                        entity.moveTo(x, y, z, 0, 0);
-                        sl.addFreshEntity(entity);
-                        return wrapEntity(entity);
-                    }
-                    return Constants.NIL;
+                    Entity entity = spawnAnyEntity(sl, id, x, y, z);
+                    return entity != null ? wrapEntity(entity) : Constants.NIL;
+                });
+                case "spawn_projectile" -> LibFunction.createV((st, args) -> {
+                    if (!(lvl instanceof ServerLevel sl)) return Constants.NIL;
+                    String projId = args.arg(2).checkString();
+                    double x = args.arg(3).checkDouble();
+                    double y = args.arg(4).checkDouble();
+                    double z = args.arg(5).checkDouble();
+                    double vx = args.arg(6).optDouble(0.0);
+                    double vy = args.arg(7).optDouble(0.0);
+                    double vz = args.arg(8).optDouble(1.0);
+                    float speed = (float) args.arg(9).optDouble(0.0);
+                    LuaCoreProjectileEntity proj = LuaCoreProjectileEntity.launch(sl, null, projId,
+                            new Vec3(x, y, z), new Vec3(vx, vy, vz), speed);
+                    return proj != null ? wrapEntity(proj) : Constants.NIL;
                 });
                 case "play_sound" -> LibFunction.createV((st, args) -> {
                     ResourceLocation rl = LuaCoreConstants.parseId(args.arg(2).checkString());
@@ -184,7 +202,9 @@ public final class WorldBridge {
         mt.rawset("__index", LibFunction.create((s, self, keyVal) -> {
             Entity e = (Entity) ((LuaUserdata) self).toUserdata();
             return switch (keyVal.checkString()) {
-                case "type" -> ValueFactory.valueOf(BuiltInRegistries.ENTITY_TYPE.getKey(e.getType()).toString());
+                case "type" -> ValueFactory.valueOf(e instanceof LuaCoreEntityBase lcb
+                        ? lcb.logicalEntityId()
+                        : BuiltInRegistries.ENTITY_TYPE.getKey(e.getType()).toString());
                 case "uuid" -> ValueFactory.valueOf(e.getStringUUID());
                 case "name" -> ValueFactory.valueOf(e.getName().getString());
                 case "x" -> ValueFactory.valueOf(e.getX());
@@ -196,6 +216,78 @@ public final class WorldBridge {
                 case "max_health" -> ValueFactory.valueOf(e instanceof LivingEntity le ? le.getMaxHealth() : 0.0);
                 case "is_alive" -> ValueFactory.valueOf(e.isAlive());
                 case "is_player" -> Constants.FALSE;
+                case "is_tamed" -> ValueFactory.valueOf(e instanceof TamableAnimal ta && ta.isTame());
+                case "owner" -> (e instanceof TamableAnimal ta && ta.getOwner() != null) ? wrapEntity(ta.getOwner()) : Constants.NIL;
+                case "data" -> e instanceof LuaCoreEntityBase lcb ? NbtBridge.wrapCompound(lcb.customData()) : Constants.NIL;
+                case "set_health" -> LibFunction.create((st, s2, hp) -> {
+                    if (e instanceof LivingEntity le) le.setHealth((float) hp.checkDouble());
+                    return Constants.NIL;
+                });
+                case "set_custom_name" -> LibFunction.create((st, s2, txt) -> {
+                    e.setCustomName(TextBridge.fromLua(txt));
+                    e.setCustomNameVisible(true);
+                    return Constants.NIL;
+                });
+                case "set_velocity" -> LibFunction.createV((st, args) -> {
+                    e.setDeltaMovement(args.arg(2).checkDouble(), args.arg(3).checkDouble(), args.arg(4).checkDouble());
+                    e.hurtMarked = true;
+                    return Constants.NIL;
+                });
+                case "add_effect" -> LibFunction.createV((st, args) -> {
+                    if (e instanceof LivingEntity le) {
+                        ResourceLocation rl = LuaCoreConstants.parseId(args.arg(2).checkString());
+                        int dur = args.arg(3).optInteger(100);
+                        int amp = args.arg(4).optInteger(0);
+                        BuiltInRegistries.MOB_EFFECT.getHolder(rl).ifPresent(h ->
+                                le.addEffect(new MobEffectInstance(h, dur, amp)));
+                    }
+                    return Constants.NIL;
+                });
+                case "clear_effects" -> LibFunction.create((st, s2) -> {
+                    if (e instanceof LivingEntity le) le.removeAllEffects();
+                    return Constants.NIL;
+                });
+                case "get_target" -> (e instanceof Mob m && m.getTarget() != null) ? wrapEntity(m.getTarget()) : Constants.NIL;
+                case "set_target" -> LibFunction.create((st, s2, targetVal) -> {
+                    if (e instanceof Mob m) {
+                        if (targetVal.isNil()) m.setTarget(null);
+                        else if (targetVal instanceof LuaUserdata ud && ud.toUserdata() instanceof LivingEntity le) m.setTarget(le);
+                    }
+                    return Constants.NIL;
+                });
+                case "play_animation" -> LibFunction.createV((st, args) -> {
+                    if (e instanceof LuaCoreEntityBase lcb) {
+                        String anim = args.arg(2).checkString();
+                        float speed = 1.0f;
+                        boolean loop = false;
+                        if (args.count() >= 3 && args.arg(3) instanceof LuaTable opts) {
+                            speed = LuaValueCodec.optFloat(opts, "speed", 1.0f);
+                            loop = LuaValueCodec.optBool(opts, "loop", false);
+                        } else if (args.count() >= 3 && args.arg(3).isNumber()) {
+                            speed = (float) args.arg(3).toDouble();
+                        }
+                        lcb.playSyncedAnimation(anim, speed, loop, true);
+                        return Constants.TRUE;
+                    }
+                    return Constants.FALSE;
+                });
+                case "stop_animation" -> LibFunction.create((st, s2) -> {
+                    if (e instanceof LuaCoreEntityBase lcb) lcb.stopSyncedAnimation();
+                    return Constants.NIL;
+                });
+                case "shoot_projectile" -> LibFunction.createV((st, args) -> {
+                    String projId = args.arg(2).checkString();
+                    float speed = (float) args.arg(3).optDouble(0.0);
+                    LuaCoreProjectileEntity proj = LuaCoreProjectileEntity.launch(
+                            e.level(), e, projId, e.getEyePosition(), e.getLookAngle(), speed);
+                    return proj != null ? wrapEntity(proj) : Constants.NIL;
+                });
+                case "distance_to" -> LibFunction.create((st, s2, otherVal) -> {
+                    if (otherVal instanceof LuaUserdata ud && ud.toUserdata() instanceof Entity other) {
+                        return ValueFactory.valueOf(e.distanceTo(other));
+                    }
+                    return ValueFactory.valueOf(-1.0);
+                });
                 case "set_on_fire" -> LibFunction.create((st, s2, sec) -> {
                     e.igniteForSeconds((float) sec.checkDouble());
                     return Constants.NIL;
@@ -358,6 +450,26 @@ public final class WorldBridge {
                     }
                     return Constants.FALSE;
                 });
+                case "shoot_projectile" -> LibFunction.createV((st, args) -> {
+                    String projId = args.arg(2).checkString();
+                    float speed = (float) args.arg(3).optDouble(0.0);
+                    LuaCoreProjectileEntity proj = LuaCoreProjectileEntity.launch(
+                            p.level(), p, projId, p.getEyePosition(), p.getLookAngle(), speed);
+                    return proj != null ? wrapEntity(proj) : Constants.NIL;
+                });
+                case "add_effect" -> LibFunction.createV((st, args) -> {
+                    ResourceLocation rl = LuaCoreConstants.parseId(args.arg(2).checkString());
+                    int dur = args.arg(3).optInteger(100);
+                    int amp = args.arg(4).optInteger(0);
+                    BuiltInRegistries.MOB_EFFECT.getHolder(rl).ifPresent(h ->
+                            p.addEffect(new MobEffectInstance(h, dur, amp)));
+                    return Constants.NIL;
+                });
+                case "set_velocity" -> LibFunction.createV((st, args) -> {
+                    p.setDeltaMovement(args.arg(2).checkDouble(), args.arg(3).checkDouble(), args.arg(4).checkDouble());
+                    p.hurtMarked = true;
+                    return Constants.NIL;
+                });
                 default -> Constants.NIL;
             };
         }));
@@ -430,6 +542,41 @@ public final class WorldBridge {
                 LuaValueCodec.optString(tbl, "texture", ""),
                 LuaValueCodec.optFloat(tbl, "progress", 1.0f)
         );
+    }
+
+    @Nullable
+    public static Entity spawnAnyEntity(ServerLevel sl, String rawId, double x, double y, double z) {
+        String norm = ItemSpec.normalizeId(rawId);
+        ResourceLocation rl = LuaCoreConstants.parseId(norm);
+        Entity entity = null;
+
+        if (BuiltInRegistries.ENTITY_TYPE.containsKey(rl)) {
+            EntityType<?> type = BuiltInRegistries.ENTITY_TYPE.get(rl);
+            entity = type.create(sl);
+            if (entity instanceof LuaCoreEntityBase lcb) {
+                lcb.setLogicalEntityId(norm);
+            }
+        } else {
+            LuaCoreMod mod = LuaCoreMod.getOrNull();
+            if (mod != null) {
+                Optional<ContentDefinition.EntityDef> defOpt = mod.contentManager().getEntityDef(norm);
+                if (defOpt.isPresent()) {
+                    ContentDefinition.EntityDef def = defOpt.get();
+                    EntityType<?> carrier = LuaCoreDataComponents.carrierEntityFor(def.carrierKey());
+                    if (carrier != null) {
+                        entity = carrier.create(sl);
+                        if (entity instanceof LuaCoreEntityBase lcb) {
+                            lcb.setLogicalEntityId(def.id());
+                        }
+                    }
+                }
+            }
+        }
+        if (entity != null) {
+            entity.moveTo(x, y, z, 0, 0);
+            sl.addFreshEntity(entity);
+        }
+        return entity;
     }
 
     private static BlockPos extractPos(Varargs args, int startIdx) throws LuaError {

@@ -5,8 +5,10 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.luacore.mc.LuaCoreConstants;
 import com.luacore.mc.LuaCoreMod;
+import com.luacore.mc.content.ContentManager;
 import com.luacore.mc.content.LuaCoreDataComponents;
 import com.luacore.mc.pack.VirtualPackManager;
+import com.luacore.mc.platform.PlatformServices;
 import com.luacore.runtime.dsl.IngredientSpec;
 import com.luacore.runtime.dsl.ItemSpec;
 import com.luacore.runtime.dsl.RecipeSchema;
@@ -56,6 +58,8 @@ public final class RecipeEngine {
     private final List<RecipeFilter> removals = new CopyOnWriteArrayList<>();
     private final List<ReplaceOp> replacements = new CopyOnWriteArrayList<>();
     private final List<StagedRecipeRule> stagedRules = new CopyOnWriteArrayList<>();
+    private final Map<String, List<String>> keepRules = new LinkedHashMap<>();
+    private final Map<String, List<String>> damageRules = new LinkedHashMap<>();
     private final Map<String, JsonObject> generatedRecipes = new LinkedHashMap<>();
 
     public RecipeEngine(LuaCoreRuntime runtime, VirtualPackManager virtualPacks) {
@@ -68,7 +72,17 @@ public final class RecipeEngine {
         removals.clear();
         replacements.clear();
         stagedRules.clear();
+        keepRules.clear();
+        damageRules.clear();
         generatedRecipes.clear();
+    }
+
+    public List<String> keepIngredientsFor(String recipeId) {
+        return keepRules.getOrDefault(ItemSpec.normalizeId(recipeId), List.of());
+    }
+
+    public List<String> damageIngredientsFor(String recipeId) {
+        return damageRules.getOrDefault(ItemSpec.normalizeId(recipeId), List.of());
     }
 
     public String requiredStageForRecipe(String recipeId) {
@@ -481,7 +495,7 @@ public final class RecipeEngine {
         });
     }
 
-    private String registerGeneratedRecipe(String prefix, JsonObject json, LuaTable opts) {
+    private String registerGeneratedRecipe(String prefix, JsonObject json, LuaTable opts) throws LuaError {
         String customId = opts != null ? LuaValueCodec.optString(opts, "id", null) : null;
         String fullId = customId != null && !customId.isBlank()
                 ? ItemSpec.normalizeId(customId)
@@ -491,10 +505,18 @@ public final class RecipeEngine {
         if (stage != null && !stage.isBlank()) {
             stagedRules.add(new StagedRecipeRule(fullId, stage));
         }
+        if (opts != null) {
+            List<String> keep = LuaValueCodec.toStringList(opts.rawget("keep"));
+            if (!keep.isEmpty()) keepRules.put(fullId, keep);
+            List<String> dmg = LuaValueCodec.toStringList(opts.rawget("damage"));
+            if (!dmg.isEmpty()) damageRules.put(fullId, dmg);
+        }
 
         // Remove LuaCore-only helper keys from custom JSON if present
         json.remove("id");
         json.remove("stage");
+        json.remove("keep");
+        json.remove("damage");
 
         generatedRecipes.put(fullId, json);
         String[] parts = fullId.split(":", 2);
@@ -525,14 +547,49 @@ public final class RecipeEngine {
 
     public static JsonObject encodeIngredientJson(String raw) {
         IngredientSpec spec = IngredientSpec.parse(raw);
-        JsonObject obj = new JsonObject();
         if (spec instanceof IngredientSpec.TagRef tag) {
+            JsonObject obj = new JsonObject();
             obj.addProperty("tag", tag.tagId());
-        } else if (spec instanceof IngredientSpec.ItemRef item) {
-            obj.addProperty("item", resolveIngredientItemId(item.item().id()));
-        } else {
-            obj.addProperty("item", resolveIngredientItemId(ItemSpec.normalizeId(raw)));
+            return obj;
         }
+        String logicalId = (spec instanceof IngredientSpec.ItemRef item)
+                ? item.item().id()
+                : ItemSpec.normalizeId(raw);
+        ResourceLocation rl = LuaCoreConstants.parseId(logicalId);
+        if (BuiltInRegistries.ITEM.containsKey(rl)) {
+            JsonObject obj = new JsonObject();
+            obj.addProperty("item", logicalId);
+            return obj;
+        }
+
+        // Dynamic Carrier item (Server Plugin Mode / Zero-Restart) -> emit loader-native Component Ingredient
+        // so BOTH crafting matches exact `luacore:dynamic_id` AND JEI displays the real custom icon & name!
+        String carrierId = resolveIngredientItemId(logicalId);
+        if (!carrierId.equals(logicalId)) {
+            JsonObject comps = new JsonObject();
+            comps.addProperty("luacore:dynamic_id", logicalId);
+            comps.addProperty("minecraft:custom_model_data", ContentManager.computeCustomModelData(logicalId));
+
+            String loader = PlatformServices.INSTANCE.loaderName();
+            if ("neoforge".equalsIgnoreCase(loader)) {
+                JsonObject obj = new JsonObject();
+                obj.addProperty("type", "neoforge:components");
+                obj.addProperty("items", carrierId);
+                obj.add("components", comps);
+                obj.addProperty("strict", false);
+                return obj;
+            } else if ("fabric".equalsIgnoreCase(loader)) {
+                JsonObject obj = new JsonObject();
+                obj.addProperty("fabric:type", "fabric:components");
+                JsonObject base = new JsonObject();
+                base.addProperty("item", carrierId);
+                obj.add("base", base);
+                obj.add("components", comps);
+                return obj;
+            }
+        }
+        JsonObject obj = new JsonObject();
+        obj.addProperty("item", carrierId);
         return obj;
     }
 

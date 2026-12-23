@@ -3,6 +3,7 @@ package com.luacore.mc.content;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.reflect.TypeToken;
 import com.luacore.mc.LuaCoreConstants;
@@ -17,8 +18,12 @@ import com.luacore.runtime.vm.LuaCoreRuntime;
 import com.luacore.runtime.vm.LuaValueCodec;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.tags.BlockTags;
+import net.minecraft.tags.TagKey;
+import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.entity.EquipmentSlotGroup;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
@@ -44,24 +49,25 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.zip.CRC32;
 
 /**
- * Brain of LuaCore's Auto-Promotion Dual-Engine:
- *  - Boot Phase (`bootRegistrationPhase = true`): registers `AUTO` and `NATIVE` items, blocks, effects, tabs NATIVELY.
- *  - Hot-Reload Phase (`bootRegistrationPhase = false`): ANY newly added item/block/menu/effect activates IMMEDIATELY
- *    via polymorphic Dynamic Carriers + 1.21 Data Components — ZERO Minecraft restart required!
- *  - Next Boot: previously-dynamic `AUTO` definitions automatically promote to native registry entries,
- *    and `migrateStackIfPromoted` seamlessly upgrades old dev dynamic stacks!
+ * Brain of LuaCore's Auto-Promotion Dual-Engine (Items, Blocks, Entities, Fluids, Portals, Menus, Effects, Tabs, 3D Models):
+ *  - Boot Phase: registers `AUTO` and `NATIVE` content natively.
+ *  - Hot-Reload / Server Plugin Mode: ANY content activates IMMEDIATELY via Dynamic Carriers + Data Components!
+ *  - Full support for Blockbench `.bbmodel`, Bedrock `.geo.json`/`.animation.json`, Java `.json`, Base64 PNG & Pixel-Art.
  */
 public final class ContentManager {
     private static final Gson GSON = new GsonBuilder().create();
     private static final Type ITEM_LIST_TYPE = new TypeToken<List<ContentDefinition.ItemDef>>() {}.getType();
     private static final Type BLOCK_LIST_TYPE = new TypeToken<List<ContentDefinition.BlockDef>>() {}.getType();
     private static final Type MENU_LIST_TYPE = new TypeToken<List<ContentDefinition.MenuDef>>() {}.getType();
+    private static final Type ENTITY_LIST_TYPE = new TypeToken<List<ContentDefinition.EntityDef>>() {}.getType();
+    private static final Type PORTAL_LIST_TYPE = new TypeToken<List<ContentDefinition.PortalDef>>() {}.getType();
 
     private final LuaCoreRuntime runtime;
     private final VirtualPackManager virtualPacks;
 
     private final Map<String, ContentDefinition.ItemDef> items = new ConcurrentHashMap<>();
     private final Map<String, ContentDefinition.BlockDef> blocks = new ConcurrentHashMap<>();
+    private final Map<String, ContentDefinition.EntityDef> entities = new ConcurrentHashMap<>();
     private final Map<String, ContentDefinition.FluidDef> fluids = new ConcurrentHashMap<>();
     private final Map<String, ContentDefinition.MobEffectDef> mobEffects = new ConcurrentHashMap<>();
     private final Map<String, ContentDefinition.ToolTierDef> toolTiers = new ConcurrentHashMap<>();
@@ -73,10 +79,13 @@ public final class ContentManager {
     // Remote server-pushed definitions (take precedence while connected to a LuaCore server!)
     private final Map<String, ContentDefinition.ItemDef> remoteItems = new ConcurrentHashMap<>();
     private final Map<String, ContentDefinition.BlockDef> remoteBlocks = new ConcurrentHashMap<>();
+    private final Map<String, ContentDefinition.EntityDef> remoteEntities = new ConcurrentHashMap<>();
     private final Map<String, ContentDefinition.MenuDef> remoteMenus = new ConcurrentHashMap<>();
+    private final Map<String, ContentDefinition.PortalDef> remotePortals = new ConcurrentHashMap<>();
 
     private final Set<String> nativeBootItems = ConcurrentHashMap.newKeySet();
     private final Set<String> nativeBootBlocks = ConcurrentHashMap.newKeySet();
+    private final Set<String> nativeBootEntities = ConcurrentHashMap.newKeySet();
     private final Map<String, Map<String, Object>> itemModifications = new ConcurrentHashMap<>();
     private final Map<String, Map<String, Object>> blockModifications = new ConcurrentHashMap<>();
 
@@ -125,6 +134,40 @@ public final class ContentManager {
             return Constants.TRUE;
         }));
         lc.rawset("blocks", blocksTbl);
+
+        // luacore.entities (Dual-Engine custom mobs, NPCs, bosses, animals, projectiles, vehicles, displays!)
+        LuaTable entitiesTbl = new LuaTable();
+        entitiesTbl.rawset("register", LibFunction.create((s, idVal, specVal) -> {
+            LuaTable raw = specVal.checkTable();
+            ContentDefinition.EntityDef def = parseEntityDef(idVal.checkString(), raw);
+            registerEntityDef(def, raw);
+            return ValueFactory.valueOf(def.id());
+        }));
+        entitiesTbl.rawset("list", LibFunction.create(s -> {
+            LuaTable out = new LuaTable();
+            int i = 1;
+            for (var d : allEntities()) out.rawset(i++, ValueFactory.valueOf(d.id()));
+            return out;
+        }));
+        lc.rawset("entities", entitiesTbl);
+
+        // luacore.models (Inline 3D Blockbench `.bbmodel` / `.geo.json` / `.animation.json` / `.json` registration!)
+        LuaTable modelsTbl = new LuaTable();
+        modelsTbl.rawset("register_bbmodel", LibFunction.create((s, refVal, dataVal) -> {
+            String assetPath = normalizeModelAssetPath(refVal.checkString(), ".bbmodel");
+            String raw = dataVal.checkString().trim();
+            byte[] bytes = raw.startsWith("{")
+                    ? raw.getBytes(StandardCharsets.UTF_8)
+                    : Base64.getDecoder().decode(raw.replaceAll("\\s+", ""));
+            virtualPacks.putAssetBytes(assetPath, bytes);
+            return ValueFactory.valueOf(assetPath);
+        }));
+        modelsTbl.rawset("register_json", LibFunction.create((s, refVal, tblVal) -> {
+            String assetPath = normalizeModelAssetPath(refVal.checkString(), ".json");
+            virtualPacks.putAssetJson(assetPath, LuaValueCodec.toJson(tblVal));
+            return ValueFactory.valueOf(assetPath);
+        }));
+        lc.rawset("models", modelsTbl);
 
         // luacore.fluids
         LuaTable fluidsTbl = new LuaTable();
@@ -257,33 +300,43 @@ public final class ContentManager {
         lc.rawset("textures", texturesTbl);
     }
 
-    /**
-     * Deterministic positive CustomModelData ID per logical LuaCore item/block ID so Dynamic Carrier
-     * items render their exact custom Base64/pixel-art/PNG model even without native registration!
-     */
+    private static String normalizeModelAssetPath(String rawRef, String defaultExt) {
+        String s = rawRef.trim().replace('\\', '/');
+        if (s.startsWith("assets/")) return s;
+        String ns = LuaCoreConstants.MOD_ID;
+        String path = s;
+        int colon = s.indexOf(':');
+        if (colon > 0) {
+            ns = s.substring(0, colon);
+            path = s.substring(colon + 1);
+        }
+        if (!path.startsWith("models/") && !path.startsWith("animations/")) {
+            path = "models/" + path;
+        }
+        if (!path.endsWith(".bbmodel") && !path.endsWith(".json")) {
+            path = path + defaultExt;
+        }
+        return "assets/" + ns + "/" + path;
+    }
+
     public static int computeCustomModelData(String id) {
         CRC32 crc = new CRC32();
         crc.update(ItemSpec.normalizeId(id).getBytes(StandardCharsets.UTF_8));
         return 10_000 + (int) (crc.getValue() % 90_000_000L);
     }
 
-    /**
-     * Determines whether an item/block should register natively in BuiltInRegistries at boot
-     * or stay on pre-registered Dynamic Carriers (Server Plugin Mode!).
-     */
     public boolean shouldRegisterNativelyAtBoot(ContentDefinition.RegistrationMode mode, String serverPluginMode) {
         if (mode == ContentDefinition.RegistrationMode.DYNAMIC) return false;
         if (mode == ContentDefinition.RegistrationMode.NATIVE) return true;
         String cfg = serverPluginMode == null ? "auto" : serverPluginMode.trim().toLowerCase(Locale.ROOT);
         if ("always".equals(cfg)) return false;
         if ("never".equals(cfg)) return true;
-        // "auto": Dedicated Server stays 100% Dynamic Carrier mode so clients with empty luacore/ join cleanly!
         return PlatformServices.INSTANCE.isClientSide();
     }
 
     public void generateCarrierFallbackModels() {
         List<String> itemTypes = List.of("basic", "sword", "pickaxe", "axe", "shovel", "hoe", "shears",
-                "helmet", "chestplate", "leggings", "boots", "bow", "music_disc");
+                "helmet", "chestplate", "leggings", "boots", "bow", "music_disc", "spawn_egg");
         Map<String, List<Map.Entry<Integer, String>>> overridesByType = new LinkedHashMap<>();
         for (String t : itemTypes) overridesByType.put(t, new ArrayList<>());
 
@@ -292,7 +345,6 @@ public final class ContentManager {
             String[] parts = def.id().split(":", 2);
             overridesByType.get(t).add(Map.entry(computeCustomModelData(def.id()), parts[0] + ":item/" + parts[1]));
         }
-        // Dynamic block items use the `basic` carrier and point to the block's item model!
         for (ContentDefinition.BlockDef bDef : allBlocks()) {
             if (bDef.noItem()) continue;
             String[] parts = bDef.id().split(":", 2);
@@ -303,7 +355,9 @@ public final class ContentManager {
             JsonObject model = new JsonObject();
             model.addProperty("parent", isHandheldType(type) ? "minecraft:item/handheld" : "minecraft:item/generated");
             JsonObject textures = new JsonObject();
-            textures.addProperty("layer0", "minecraft:item/nether_star");
+            textures.addProperty("layer0", "spawn_egg".equals(type)
+                    ? "minecraft:item/template_spawn_egg"
+                    : "minecraft:item/nether_star");
             model.add("textures", textures);
 
             List<Map.Entry<Integer, String>> ovs = overridesByType.get(type);
@@ -324,12 +378,51 @@ public final class ContentManager {
         }
         for (String bType : List.of("solid", "cutout", "translucent", "no_collision", "cardinal")) {
             JsonObject bs = new JsonObject();
-            JsonObject vars = new JsonObject();
-            JsonObject v = new JsonObject();
-            v.addProperty("model", "minecraft:block/iron_block");
-            vars.add("", v);
-            bs.add("variants", vars);
+            JsonArray mp = new JsonArray();
+            JsonObject part = new JsonObject();
+            JsonObject apply = new JsonObject();
+            apply.addProperty("model", "minecraft:block/iron_block");
+            part.add("apply", apply);
+            mp.add(part);
+            bs.add("multipart", mp);
             virtualPacks.putAssetJson("assets/luacore/blockstates/dynamic_block_" + bType + ".json", bs);
+        }
+        // Portal carrier blockstate & model
+        JsonObject portalBs = new JsonObject();
+        JsonObject portalVars = new JsonObject();
+        JsonObject pv = new JsonObject();
+        pv.addProperty("model", "minecraft:block/nether_portal_ns");
+        portalVars.add("", pv);
+        portalBs.add("variants", portalVars);
+        virtualPacks.putAssetJson("assets/luacore/blockstates/dynamic_portal.json", portalBs);
+    }
+
+    public void generateEntityBiomeSpawns() {
+        for (ContentDefinition.EntityDef def : entities.values()) {
+            if (def.biomeSpawns().isEmpty()) continue;
+            if (!BuiltInRegistries.ENTITY_TYPE.containsKey(LuaCoreConstants.parseId(def.id()))) {
+                continue;
+            }
+            String[] parts = def.id().split(":", 2);
+            int idx = 0;
+            for (ContentDefinition.BiomeSpawnDef sp : def.biomeSpawns()) {
+                JsonObject mod = new JsonObject();
+                mod.addProperty("type", "neoforge:add_spawns");
+                if (sp.biomes().size() == 1) {
+                    mod.addProperty("biomes", sp.biomes().get(0));
+                } else {
+                    JsonArray ba = new JsonArray();
+                    sp.biomes().forEach(ba::add);
+                    mod.add("biomes", ba);
+                }
+                JsonObject spawner = new JsonObject();
+                spawner.addProperty("type", def.id());
+                spawner.addProperty("weight", sp.weight());
+                spawner.addProperty("minCount", sp.minCount());
+                spawner.addProperty("maxCount", sp.maxCount());
+                mod.add("spawners", spawner);
+                virtualPacks.putDataJson("data/" + parts[0] + "/neoforge/biome_modifier/spawn_" + parts[1] + "_" + idx++ + ".json", mod);
+            }
         }
     }
 
@@ -361,29 +454,15 @@ public final class ContentManager {
         }
     }
 
-    public void finishBootPhase() {
-        this.bootPhase = false;
-    }
+    public void finishBootPhase() { this.bootPhase = false; }
+    public boolean isBootPhase() { return bootPhase; }
 
-    public boolean isBootPhase() {
-        return bootPhase;
-    }
-
-    public void markNativeBootItem(String id) {
-        nativeBootItems.add(ItemSpec.normalizeId(id));
-    }
-
-    public void markNativeBootBlock(String id) {
-        nativeBootBlocks.add(ItemSpec.normalizeId(id));
-    }
-
-    public boolean isNativeBootItem(String id) {
-        return nativeBootItems.contains(ItemSpec.normalizeId(id));
-    }
-
-    public boolean isNativeBootBlock(String id) {
-        return nativeBootBlocks.contains(ItemSpec.normalizeId(id));
-    }
+    public void markNativeBootItem(String id) { nativeBootItems.add(ItemSpec.normalizeId(id)); }
+    public void markNativeBootBlock(String id) { nativeBootBlocks.add(ItemSpec.normalizeId(id)); }
+    public void markNativeBootEntity(String id) { nativeBootEntities.add(ItemSpec.normalizeId(id)); }
+    public boolean isNativeBootItem(String id) { return nativeBootItems.contains(ItemSpec.normalizeId(id)); }
+    public boolean isNativeBootBlock(String id) { return nativeBootBlocks.contains(ItemSpec.normalizeId(id)); }
+    public boolean isNativeBootEntity(String id) { return nativeBootEntities.contains(ItemSpec.normalizeId(id)); }
 
     public Collection<ContentDefinition.ItemDef> allItems() {
         if (remoteItems.isEmpty()) return Collections.unmodifiableCollection(items.values());
@@ -399,9 +478,28 @@ public final class ContentManager {
         return Collections.unmodifiableCollection(merged.values());
     }
 
+    public Collection<ContentDefinition.EntityDef> allEntities() {
+        if (remoteEntities.isEmpty()) return Collections.unmodifiableCollection(entities.values());
+        Map<String, ContentDefinition.EntityDef> merged = new LinkedHashMap<>(entities);
+        merged.putAll(remoteEntities);
+        return Collections.unmodifiableCollection(merged.values());
+    }
+
     public Collection<ContentDefinition.FluidDef> allFluids() { return Collections.unmodifiableCollection(fluids.values()); }
     public Collection<ContentDefinition.MobEffectDef> allMobEffects() { return Collections.unmodifiableCollection(mobEffects.values()); }
     public Collection<ContentDefinition.CreativeTabDef> allCreativeTabs() { return Collections.unmodifiableCollection(creativeTabs.values()); }
+    public Optional<ContentDefinition.ToolTierDef> getToolTier(String id) {
+        if (id == null) return Optional.empty();
+        ContentDefinition.ToolTierDef exact = toolTiers.get(ItemSpec.normalizeId(id));
+        if (exact != null) return Optional.of(exact);
+        return Optional.ofNullable(toolTiers.get(id));
+    }
+    public Optional<ContentDefinition.ArmorTierDef> getArmorTier(String id) {
+        if (id == null) return Optional.empty();
+        ContentDefinition.ArmorTierDef exact = armorTiers.get(ItemSpec.normalizeId(id));
+        if (exact != null) return Optional.of(exact);
+        return Optional.ofNullable(armorTiers.get(id));
+    }
 
     public Collection<ContentDefinition.MenuDef> allMenus() {
         if (remoteMenus.isEmpty()) return Collections.unmodifiableCollection(menus.values());
@@ -410,7 +508,12 @@ public final class ContentManager {
         return Collections.unmodifiableCollection(merged.values());
     }
 
-    public Collection<ContentDefinition.PortalDef> allPortals() { return Collections.unmodifiableCollection(portals.values()); }
+    public Collection<ContentDefinition.PortalDef> allPortals() {
+        if (remotePortals.isEmpty()) return Collections.unmodifiableCollection(portals.values());
+        Map<String, ContentDefinition.PortalDef> merged = new LinkedHashMap<>(portals);
+        merged.putAll(remotePortals);
+        return Collections.unmodifiableCollection(merged.values());
+    }
 
     public Optional<ContentDefinition.ItemDef> getItemDef(String id) {
         String norm = ItemSpec.normalizeId(id);
@@ -424,20 +527,35 @@ public final class ContentManager {
         return Optional.ofNullable(r != null ? r : blocks.get(norm));
     }
 
+    public Optional<ContentDefinition.EntityDef> getEntityDef(String id) {
+        String norm = ItemSpec.normalizeId(id);
+        ContentDefinition.EntityDef r = remoteEntities.get(norm);
+        return Optional.ofNullable(r != null ? r : entities.get(norm));
+    }
+
     public Optional<ContentDefinition.MenuDef> getMenuDef(String id) {
         String norm = ItemSpec.normalizeId(id);
         ContentDefinition.MenuDef r = remoteMenus.get(norm);
         return Optional.ofNullable(r != null ? r : menus.get(norm));
     }
 
+    public Optional<ContentDefinition.PortalDef> getPortalDef(String id) {
+        String norm = ItemSpec.normalizeId(id);
+        ContentDefinition.PortalDef r = remotePortals.get(norm);
+        return Optional.ofNullable(r != null ? r : portals.get(norm));
+    }
+
     public boolean hasRemoteDefinitions() {
-        return !remoteItems.isEmpty() || !remoteBlocks.isEmpty() || !remoteMenus.isEmpty();
+        return !remoteItems.isEmpty() || !remoteBlocks.isEmpty() || !remoteEntities.isEmpty()
+                || !remoteMenus.isEmpty() || !remotePortals.isEmpty();
     }
 
     public void applyRemoteSnapshotJson(String json) {
         remoteItems.clear();
         remoteBlocks.clear();
+        remoteEntities.clear();
         remoteMenus.clear();
+        remotePortals.clear();
         if (json == null || json.isBlank()) return;
         try {
             JsonObject root = GSON.fromJson(json, JsonObject.class);
@@ -450,13 +568,21 @@ public final class ContentManager {
                 List<ContentDefinition.BlockDef> list = GSON.fromJson(root.get("blocks"), BLOCK_LIST_TYPE);
                 if (list != null) list.forEach(d -> remoteBlocks.put(ItemSpec.normalizeId(d.id()), d));
             }
+            if (root.has("entities")) {
+                List<ContentDefinition.EntityDef> list = GSON.fromJson(root.get("entities"), ENTITY_LIST_TYPE);
+                if (list != null) list.forEach(d -> remoteEntities.put(ItemSpec.normalizeId(d.id()), d));
+            }
             if (root.has("menus")) {
                 List<ContentDefinition.MenuDef> list = GSON.fromJson(root.get("menus"), MENU_LIST_TYPE);
                 if (list != null) list.forEach(d -> remoteMenus.put(ItemSpec.normalizeId(d.id()), d));
             }
+            if (root.has("portals")) {
+                List<ContentDefinition.PortalDef> list = GSON.fromJson(root.get("portals"), PORTAL_LIST_TYPE);
+                if (list != null) list.forEach(d -> remotePortals.put(ItemSpec.normalizeId(d.id()), d));
+            }
             generateCarrierFallbackModels();
-            LuaCoreConstants.LOG.info("[ServerSync] Loaded remote definitions: {} items, {} blocks, {} menus.",
-                    remoteItems.size(), remoteBlocks.size(), remoteMenus.size());
+            LuaCoreConstants.LOG.info("[ServerSync] Loaded remote definitions: {} items, {} blocks, {} entities, {} menus, {} portals.",
+                    remoteItems.size(), remoteBlocks.size(), remoteEntities.size(), remoteMenus.size(), remotePortals.size());
         } catch (Exception e) {
             LuaCoreConstants.LOG.warn("[ServerSync] Failed parsing remote content snapshot: {}", e.getMessage());
         }
@@ -465,17 +591,15 @@ public final class ContentManager {
     public void clearRemoteDefinitions() {
         remoteItems.clear();
         remoteBlocks.clear();
+        remoteEntities.clear();
         remoteMenus.clear();
+        remotePortals.clear();
         generateCarrierFallbackModels();
     }
 
     public Map<String, Map<String, Object>> itemModifications() { return itemModifications; }
     public Map<String, Map<String, Object>> blockModifications() { return blockModifications; }
 
-    /**
-     * Instantiates a live ItemStack backed by a pre-registered Dynamic Carrier + MC 1.21.1 Data Components!
-     * Allows brand-new Lua items added after boot to work immediately with ZERO restart!
-     */
     public ItemStack createDynamicItemStack(String id, int count) {
         String norm = ItemSpec.normalizeId(id);
         ContentDefinition.ItemDef def = getItemDef(norm).orElse(null);
@@ -491,7 +615,6 @@ public final class ContentManager {
             applyItemDefComponents(stack, def);
             return stack;
         }
-        // Also allow creating dynamic ItemStacks for hot-added / server-synced blocks!
         ContentDefinition.BlockDef bDef = getBlockDef(norm).orElse(null);
         if (bDef != null) {
             Item carrier = LuaCoreDataComponents.carrierItemFor("basic");
@@ -509,10 +632,6 @@ public final class ContentManager {
         return ItemStack.EMPTY;
     }
 
-    /**
-     * Auto-Migration: if a stack was created as a dev Dynamic Carrier before restart,
-     * and its logical ID is now natively registered in BuiltInRegistries.ITEM, promote it cleanly!
-     */
     public ItemStack migrateStackIfPromoted(ItemStack stack) {
         if (stack.isEmpty() || LuaCoreDataComponents.DYNAMIC_ID == null) {
             return stack;
@@ -528,19 +647,23 @@ public final class ContentManager {
         return promoted;
     }
 
-    public static void applyItemDefComponents(ItemStack stack, ContentDefinition.ItemDef def) {
+    public void applyItemDefComponents(ItemStack stack, ContentDefinition.ItemDef def) {
         if (def.displayName() != null && !def.displayName().isBlank()) {
             stack.set(DataComponents.ITEM_NAME, TextBridge.parseMiniString(def.displayName()));
         }
-        if (def.maxStackSize() != 64 && def.durability() <= 0) {
+        int dur = resolveItemDurability(def);
+        if (def.maxStackSize() != 64 && dur <= 0) {
             stack.set(DataComponents.MAX_STACK_SIZE, def.maxStackSize());
         }
-        if (def.durability() > 0) {
+        if (dur > 0) {
             stack.set(DataComponents.MAX_STACK_SIZE, 1);
-            stack.set(DataComponents.MAX_DAMAGE, def.durability());
+            stack.set(DataComponents.MAX_DAMAGE, dur);
         }
         if (def.glow()) {
             stack.set(DataComponents.ENCHANTMENT_GLINT_OVERRIDE, true);
+        }
+        if (def.fireResistant()) {
+            stack.set(DataComponents.FIRE_RESISTANT, net.minecraft.util.Unit.INSTANCE);
         }
         stack.set(DataComponents.RARITY, parseRarity(def.rarity()));
         if (!def.tooltips().isEmpty()) {
@@ -548,63 +671,135 @@ public final class ContentManager {
             stack.set(DataComponents.LORE, new ItemLore(lines));
         }
         if (def.food() != null) {
-            FoodProperties.Builder fb = new FoodProperties.Builder()
-                    .nutrition(def.food().nutrition())
-                    .saturationModifier(def.food().saturation());
-            if (def.food().alwaysEdible()) fb.alwaysEdible();
-            if (def.food().fastToEat()) fb.fast();
-            stack.set(DataComponents.FOOD, fb.build());
+            stack.set(DataComponents.FOOD, buildFoodProperties(def.food()));
         }
         ItemAttributeModifiers attrMods = buildItemAttributes(def);
         if (attrMods != null) {
             stack.set(DataComponents.ATTRIBUTE_MODIFIERS, attrMods);
         }
+        Tool toolComp = buildToolComponent(def);
+        if (toolComp != null) {
+            stack.set(DataComponents.TOOL, toolComp);
+        }
     }
 
     public Item.Properties buildNativeItemProperties(ContentDefinition.ItemDef def) {
-        Item.Properties props = new Item.Properties()
-                .rarity(parseRarity(def.rarity()));
-        if (def.durability() > 0) {
-            props.durability(def.durability());
+        Item.Properties props = new Item.Properties().rarity(parseRarity(def.rarity()));
+        int dur = resolveItemDurability(def);
+        if (dur > 0) {
+            props.durability(dur);
         } else {
             props.stacksTo(def.maxStackSize());
         }
         if (def.fireResistant()) {
             props.fireResistant();
         }
+        if (def.containerItem() != null && !def.containerItem().isBlank()) {
+            ResourceLocation crRl = LuaCoreConstants.parseId(ItemSpec.normalizeId(def.containerItem()));
+            if (BuiltInRegistries.ITEM.containsKey(crRl)) {
+                props.craftRemainder(BuiltInRegistries.ITEM.get(crRl));
+            }
+        }
         if (def.food() != null) {
-            FoodProperties.Builder fb = new FoodProperties.Builder()
-                    .nutrition(def.food().nutrition())
-                    .saturationModifier(def.food().saturation());
-            if (def.food().alwaysEdible()) fb.alwaysEdible();
-            if (def.food().fastToEat()) fb.fast();
-            props.food(fb.build());
+            props.food(buildFoodProperties(def.food()));
         }
         ItemAttributeModifiers attrMods = buildItemAttributes(def);
         if (attrMods != null) {
             props.attributes(attrMods);
         }
-        if (isHandheldType(def.itemType()) || "shears".equals(def.itemType())) {
-            props.component(DataComponents.TOOL, new Tool(List.of(), 1.5f, 1));
+        Tool toolComp = buildToolComponent(def);
+        if (toolComp != null) {
+            props.component(DataComponents.TOOL, toolComp);
         }
         return props;
     }
 
-    private static ItemAttributeModifiers buildItemAttributes(ContentDefinition.ItemDef def) {
+    private FoodProperties buildFoodProperties(ContentDefinition.FoodDef fd) {
+        FoodProperties.Builder fb = new FoodProperties.Builder()
+                .nutrition(fd.nutrition())
+                .saturationModifier(fd.saturation());
+        if (fd.alwaysEdible()) fb.alwaysEdible();
+        if (fd.fastToEat()) fb.fast();
+        for (ContentDefinition.MobEffectChance eff : fd.effects()) {
+            ResourceLocation rl = LuaCoreConstants.parseId(eff.effectId());
+            BuiltInRegistries.MOB_EFFECT.getHolder(rl).ifPresent(holder ->
+                    fb.effect(new MobEffectInstance(holder, Math.max(1, eff.durationTicks()), Math.max(0, eff.amplifier())),
+                            Math.max(0f, Math.min(1f, eff.probability()))));
+        }
+        return fb.build();
+    }
+
+    private int resolveItemDurability(ContentDefinition.ItemDef def) {
+        if (def.durability() > 0) return def.durability();
         String t = def.itemType();
         if (isHandheldType(t)) {
-            double dmg = def.attackDamage() > 0 ? def.attackDamage() : defaultAttackDamage(t);
-            double spd = def.attackSpeed() != 0 ? def.attackSpeed() : defaultAttackSpeed(t);
-            // Minecraft base hand damage is 1.0, so modifier adds (dmg - 1.0) to show exact total Attack Damage
-            return ItemAttributeModifiers.builder()
-                    .add(Attributes.ATTACK_DAMAGE,
-                            new AttributeModifier(Item.BASE_ATTACK_DAMAGE_ID, Math.max(0.0, dmg - 1.0), AttributeModifier.Operation.ADD_VALUE),
-                            EquipmentSlotGroup.MAINHAND)
-                    .add(Attributes.ATTACK_SPEED,
-                            new AttributeModifier(Item.BASE_ATTACK_SPEED_ID, spd, AttributeModifier.Operation.ADD_VALUE),
-                            EquipmentSlotGroup.MAINHAND)
-                    .build();
+            Optional<ContentDefinition.ToolTierDef> custom = getToolTier(def.tier());
+            if (custom.isPresent()) return custom.get().uses();
+            return switch (def.tier() == null ? "iron" : def.tier().toLowerCase(Locale.ROOT)) {
+                case "wood" -> 59;
+                case "stone" -> 131;
+                case "gold" -> 32;
+                case "diamond" -> 1561;
+                case "netherite" -> 2031;
+                default -> 250;
+            };
         }
+        int baseArmor = switch (t) {
+            case "helmet" -> 11;
+            case "chestplate" -> 16;
+            case "leggings" -> 15;
+            case "boots" -> 13;
+            default -> 0;
+        };
+        if (baseArmor > 0) {
+            int mult = getArmorTier(def.tier()).map(ContentDefinition.ArmorTierDef::durabilityMultiplier).orElse(15);
+            return baseArmor * mult;
+        }
+        return 0;
+    }
+
+    private Tool buildToolComponent(ContentDefinition.ItemDef def) {
+        String t = def.itemType();
+        float speed = getToolTier(def.tier()).map(ContentDefinition.ToolTierDef::speed).orElseGet(() ->
+                switch (def.tier() == null ? "iron" : def.tier().toLowerCase(Locale.ROOT)) {
+                    case "wood" -> 2.0f;
+                    case "stone" -> 4.0f;
+                    case "gold" -> 12.0f;
+                    case "diamond" -> 8.0f;
+                    case "netherite" -> 9.0f;
+                    default -> 6.0f;
+                });
+        return switch (t) {
+            case "pickaxe" -> new Tool(List.of(Tool.Rule.minesAndDrops(BlockTags.MINEABLE_WITH_PICKAXE, speed)), 1.0f, 1);
+            case "axe" -> new Tool(List.of(Tool.Rule.minesAndDrops(BlockTags.MINEABLE_WITH_AXE, speed)), 1.0f, 1);
+            case "shovel" -> new Tool(List.of(Tool.Rule.minesAndDrops(BlockTags.MINEABLE_WITH_SHOVEL, speed)), 1.0f, 1);
+            case "hoe" -> new Tool(List.of(Tool.Rule.minesAndDrops(BlockTags.MINEABLE_WITH_HOE, speed)), 1.0f, 1);
+            case "sword" -> new Tool(List.of(Tool.Rule.overrideSpeed(BlockTags.SWORD_EFFICIENT, 1.5f)), 1.0f, 2);
+            case "shears" -> new Tool(List.of(
+                    Tool.Rule.minesAndDrops(BlockTags.LEAVES, 15.0f),
+                    Tool.Rule.overrideSpeed(BlockTags.WOOL, 5.0f)), 1.0f, 1);
+            default -> null;
+        };
+    }
+
+    private ItemAttributeModifiers buildItemAttributes(ContentDefinition.ItemDef def) {
+        ItemAttributeModifiers.Builder builder = ItemAttributeModifiers.builder();
+        boolean addedAny = false;
+        String t = def.itemType();
+
+        if (isHandheldType(t)) {
+            double tierBonus = getToolTier(def.tier()).map(tt -> (double) tt.attackDamageBonus()).orElse(0.0);
+            double dmg = def.attackDamage() > 0 ? def.attackDamage() : (defaultAttackDamage(t) + tierBonus);
+            double spd = def.attackSpeed() != 0 ? def.attackSpeed() : defaultAttackSpeed(t);
+            builder.add(Attributes.ATTACK_DAMAGE,
+                    new AttributeModifier(Item.BASE_ATTACK_DAMAGE_ID, Math.max(0.0, dmg - 1.0), AttributeModifier.Operation.ADD_VALUE),
+                    EquipmentSlotGroup.MAINHAND);
+            builder.add(Attributes.ATTACK_SPEED,
+                    new AttributeModifier(Item.BASE_ATTACK_SPEED_ID, spd, AttributeModifier.Operation.ADD_VALUE),
+                    EquipmentSlotGroup.MAINHAND);
+            addedAny = true;
+        }
+
         EquipmentSlotGroup armorGroup = switch (t) {
             case "helmet" -> EquipmentSlotGroup.HEAD;
             case "chestplate" -> EquipmentSlotGroup.CHEST;
@@ -613,19 +808,64 @@ public final class ContentManager {
             default -> null;
         };
         if (armorGroup != null) {
-            double armor = switch (t) {
+            int slotIdx = switch (t) {
+                case "boots" -> 0;
+                case "leggings" -> 1;
+                case "chestplate" -> 2;
+                default -> 3;
+            };
+            Optional<ContentDefinition.ArmorTierDef> at = getArmorTier(def.tier());
+            double armor = at.map(a -> (double) a.slotProtections()[slotIdx]).orElseGet(() -> switch (t) {
                 case "helmet", "boots" -> 3.0;
                 case "leggings" -> 6.0;
                 case "chestplate" -> 8.0;
                 default -> 2.0;
-            };
-            return ItemAttributeModifiers.builder()
-                    .add(Attributes.ARMOR,
-                            new AttributeModifier(LuaCoreConstants.id("armor_" + t), armor, AttributeModifier.Operation.ADD_VALUE),
-                            armorGroup)
-                    .build();
+            });
+            builder.add(Attributes.ARMOR,
+                    new AttributeModifier(LuaCoreConstants.id("armor_" + t), armor, AttributeModifier.Operation.ADD_VALUE),
+                    armorGroup);
+            if (at.isPresent() && at.get().toughness() > 0f) {
+                builder.add(Attributes.ARMOR_TOUGHNESS,
+                        new AttributeModifier(LuaCoreConstants.id("toughness_" + t), at.get().toughness(), AttributeModifier.Operation.ADD_VALUE),
+                        armorGroup);
+            }
+            if (at.isPresent() && at.get().knockbackResistance() > 0f) {
+                builder.add(Attributes.KNOCKBACK_RESISTANCE,
+                        new AttributeModifier(LuaCoreConstants.id("kb_res_" + t), at.get().knockbackResistance(), AttributeModifier.Operation.ADD_VALUE),
+                        armorGroup);
+            }
+            addedAny = true;
         }
-        return null;
+
+        // Custom attribute modifiers declared in `attributes = { ... }`!
+        for (int i = 0; i < def.attributes().size(); i++) {
+            ContentDefinition.AttributeModDef am = def.attributes().get(i);
+            ResourceLocation attrRl = LuaCoreConstants.parseId(am.attributeId());
+            var holderOpt = BuiltInRegistries.ATTRIBUTE.getHolder(attrRl);
+            if (holderOpt.isPresent()) {
+                ResourceLocation modId = am.modifierId() != null && !am.modifierId().isBlank()
+                        ? LuaCoreConstants.parseId(am.modifierId())
+                        : LuaCoreConstants.id("custom_attr_" + i);
+                AttributeModifier.Operation op = switch (am.operation()) {
+                    case "add_multiplied_base", "multiply_base" -> AttributeModifier.Operation.ADD_MULTIPLIED_BASE;
+                    case "add_multiplied_total", "multiply_total" -> AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL;
+                    default -> AttributeModifier.Operation.ADD_VALUE;
+                };
+                EquipmentSlotGroup grp = switch (am.slot()) {
+                    case "offhand" -> EquipmentSlotGroup.OFFHAND;
+                    case "head", "helmet" -> EquipmentSlotGroup.HEAD;
+                    case "chest", "chestplate" -> EquipmentSlotGroup.CHEST;
+                    case "legs", "leggings" -> EquipmentSlotGroup.LEGS;
+                    case "feet", "boots" -> EquipmentSlotGroup.FEET;
+                    case "armor" -> EquipmentSlotGroup.ARMOR;
+                    case "any" -> EquipmentSlotGroup.ANY;
+                    default -> EquipmentSlotGroup.MAINHAND;
+                };
+                builder.add(holderOpt.get(), new AttributeModifier(modId, am.amount(), op), grp);
+                addedAny = true;
+            }
+        }
+        return addedAny ? builder.build() : null;
     }
 
     private static double defaultAttackDamage(String type) {
@@ -659,9 +899,10 @@ public final class ContentManager {
                 .lightLevel(state -> def.light());
         if (def.requiresTool()) props.requiresCorrectToolForDrops();
         if (def.noCollision()) props.noCollission();
-        if (!def.opaque()) props.noOcclusion();
-        if (def.randomlyTicking()) props.randomTicks();
+        if (!def.opaque() || (def.model3d() != null && !def.model3d().isBlank())) props.noOcclusion();
+        if (def.randomlyTicking() || "crop".equals(def.blockType())) props.randomTicks();
         if (def.noDrops()) props.noLootTable();
+        if (!def.redstoneConductor()) props.isRedstoneConductor((st, level, pos) -> false);
         return props;
     }
 
@@ -669,7 +910,9 @@ public final class ContentManager {
         JsonObject root = new JsonObject();
         root.add("items", GSON.toJsonTree(items.values()));
         root.add("blocks", GSON.toJsonTree(blocks.values()));
+        root.add("entities", GSON.toJsonTree(entities.values()));
         root.add("menus", GSON.toJsonTree(menus.values()));
+        root.add("portals", GSON.toJsonTree(portals.values()));
         return GSON.toJson(root);
     }
 
@@ -688,13 +931,85 @@ public final class ContentManager {
     private void registerBlockDef(ContentDefinition.BlockDef def, LuaTable rawTable) throws LuaError {
         blocks.put(def.id(), def);
         registerCallbacks(def.id(), rawTable, List.of(
-                "on_right_click", "on_step_on", "on_random_tick", "on_server_tick", "on_client_tick"
+                "on_right_click", "on_step_on", "on_random_tick", "on_server_tick", "on_client_tick", "on_neighbor_change"
         ));
-        Map<String, String> generatedFaceTextures = registerInlineBlockTextures(def, rawTable);
+        Map<String, String> generatedFaceTextures = new LinkedHashMap<>(def.sideTextures());
+        generatedFaceTextures.putAll(registerInlineBlockTextures(def, rawTable));
         generateBlockAssets(def, generatedFaceTextures);
         if (!bootPhase && !nativeBootBlocks.contains(def.id())) {
             LuaCoreConstants.LOG.info("[Dual-Engine] Hot-activated dynamic block '{}' without restart!", def.id());
         }
+    }
+
+    private void registerEntityDef(ContentDefinition.EntityDef def, LuaTable rawTable) throws LuaError {
+        entities.put(def.id(), def);
+        registerCallbacks(def.id(), rawTable, List.of(
+                "on_spawn", "on_tick", "on_client_tick", "on_hurt", "on_death", "on_attack",
+                "on_interact", "on_hit_entity", "on_hit_block", "on_ride_tick", "on_tamed",
+                "on_drop_loot", "on_animation_event"
+        ));
+        // Register custom goal callbacks
+        LuaValue aiVal = rawTable.rawget("ai");
+        if (aiVal instanceof LuaTable aiTbl && aiTbl.rawget("goals") instanceof LuaTable gTbl) {
+            for (int i = 1; i <= gTbl.length(); i++) {
+                if (gTbl.rawget(i) instanceof LuaTable gt) {
+                    String gId = LuaValueCodec.optString(gt, "id", "custom_goal_" + i);
+                    registerPrefixedCallbacks(def.id(), "goal:" + gId + ":", gt,
+                            List.of("can_use", "can_continue", "start", "tick", "stop"));
+                }
+            }
+        }
+        // Register Boss / Mob ability callbacks
+        LuaValue abVal = rawTable.rawget("abilities");
+        if (abVal instanceof LuaTable abTbl) {
+            for (int i = 1; i <= abTbl.length(); i++) {
+                if (abTbl.rawget(i) instanceof LuaTable at) {
+                    String abId = LuaValueCodec.optString(at, "id", "ability_" + i);
+                    registerPrefixedCallbacks(def.id(), "ability:" + abId + ":", at,
+                            List.of("on_windup", "on_cast"));
+                }
+            }
+        }
+        // Inline entity texture (Base64 / pixel art)
+        String[] parts = def.id().split(":", 2);
+        String texRef = def.texture() != null && !def.texture().isBlank()
+                ? def.texture() : parts[0] + ":entity/" + parts[1];
+        LuaValue b64 = rawTable.rawget("texture_base64");
+        if (b64.isString()) {
+            virtualPacks.putAssetBytes(TextureDecoder.normalizeTextureAssetPath(texRef),
+                    TextureDecoder.decodeBase64Png(b64.toString()));
+        } else if (rawTable.rawget("texture_pixels") instanceof LuaTable pt) {
+            virtualPacks.putAssetBytes(TextureDecoder.normalizeTextureAssetPath(texRef), decodePixelArtTable(pt));
+        }
+
+        // Auto-generate Spawn Egg item (`<id>_spawn_egg`) if enabled!
+        if (def.spawnEgg() != null && def.spawnEgg().enabled()) {
+            String eggId = def.id() + "_spawn_egg";
+            String eggName = (def.displayName() != null && !def.displayName().isBlank()
+                    ? def.displayName() : parts[1]) + " Spawn Egg";
+            ContentDefinition.ItemDef eggItem = new ContentDefinition.ItemDef(
+                    eggId, def.mode(), "spawn_egg", eggName, null,
+                    64, 0, 0, false, false, "common", null, null, 0, 0,
+                    "minecraft:item/template_spawn_egg", Map.of(), "minecraft:item/template_spawn_egg",
+                    Map.of(), List.of(), List.of("<gray>Spawns " + def.id() + "</gray>"),
+                    Map.of(0, def.spawnEgg().primaryColor(), 1, def.spawnEgg().secondaryColor()),
+                    "luacore:main", null, "none", 0, null, List.of(),
+                    null, null, null, null, null, null, def.id()
+            );
+            items.put(eggItem.id(), eggItem);
+            generateSpawnEggAsset(eggItem);
+        }
+
+        if (!bootPhase && !nativeBootEntities.contains(def.id())) {
+            LuaCoreConstants.LOG.info("[Dual-Engine] Hot-activated dynamic entity '{}' ({}) without restart!", def.id(), def.archetype());
+        }
+    }
+
+    private void generateSpawnEggAsset(ContentDefinition.ItemDef egg) {
+        String[] parts = egg.id().split(":", 2);
+        JsonObject model = new JsonObject();
+        model.addProperty("parent", "minecraft:item/template_spawn_egg");
+        virtualPacks.putAssetJson("assets/" + parts[0] + "/models/item/" + parts[1] + ".json", model);
     }
 
     private void registerInlineItemTextures(ContentDefinition.ItemDef def, LuaTable rawTable) throws LuaError {
@@ -766,7 +1081,6 @@ public final class ContentManager {
                     throw new LuaError("Invalid texture_pixels for block '" + def.id() + "': " + e.getMessage());
                 }
             } else {
-                // Per-face pixel art tables: { top = { palette=..., rows=... }, side = ..., bottom = ... }
                 LuaValue k = Constants.NIL;
                 while (true) {
                     Varargs next = pixTbl.next(k);
@@ -802,12 +1116,16 @@ public final class ContentManager {
     }
 
     private void registerCallbacks(String contentId, LuaTable tbl, List<String> hooks) {
+        registerPrefixedCallbacks(contentId, "", tbl, hooks);
+    }
+
+    private void registerPrefixedCallbacks(String contentId, String prefix, LuaTable tbl, List<String> hooks) {
         ScriptSide side = runtime.activeLoadingSide();
         String loc = runtime.activeChunkName();
         for (String hook : hooks) {
             LuaValue v = tbl.rawget(hook);
             if (!v.isNil() && v.type() == Constants.TFUNCTION) {
-                runtime.callbackRegistry().register(contentId, hook, side, v, loc);
+                runtime.callbackRegistry().register(contentId, prefix + hook, side, v, loc);
             }
         }
     }
@@ -815,6 +1133,24 @@ public final class ContentManager {
     private void generateItemAssets(ContentDefinition.ItemDef def) {
         String[] parts = def.id().split(":", 2);
         String ns = parts[0], path = parts[1];
+
+        // Custom inline Java model JSON (`custom_model = { parent=..., elements=..., textures=... }`)
+        if (!def.customModelJson().isEmpty()) {
+            JsonElement el = GSON.toJsonTree(def.customModelJson());
+            virtualPacks.putAssetJson("assets/" + ns + "/models/item/" + path + ".json", el);
+            return;
+        }
+
+        // Items using a custom 3D `.bbmodel`/`.geo.json` rendered via BlockbenchItemRenderer use `builtin/entity`!
+        if ((def.model3d() != null && !def.model3d().isBlank())
+                || (def.modelBbmodelBase64() != null && !def.modelBbmodelBase64().isBlank())) {
+            JsonObject builtin = new JsonObject();
+            builtin.addProperty("parent", "minecraft:builtin/entity");
+            builtin.addProperty("gui_light", "front");
+            virtualPacks.putAssetJson("assets/" + ns + "/models/item/" + path + ".json", builtin);
+            return;
+        }
+
         JsonObject model = new JsonObject();
         model.addProperty("parent", def.parentModel() != null && !def.parentModel().isBlank()
                 ? def.parentModel()
@@ -837,20 +1173,60 @@ public final class ContentManager {
         String modelRef = def.model() != null && !def.model().isBlank() ? def.model() : ns + ":block/" + path;
 
         JsonObject blockstate = new JsonObject();
-        JsonObject variants = new JsonObject();
-        JsonObject defaultVar = new JsonObject();
-        defaultVar.addProperty("model", modelRef);
-        variants.add("", defaultVar);
-        blockstate.add("variants", variants);
+        if ("cardinal".equals(def.blockType())) {
+            JsonArray mp = new JsonArray();
+            int[][] dirs = {{0, 0}, {1, 90}, {2, 180}, {3, 270}};
+            String[] names = {"north", "east", "south", "west"};
+            for (int[] d : dirs) {
+                JsonObject part = new JsonObject();
+                JsonObject when = new JsonObject();
+                when.addProperty("facing", names[d[0]]);
+                part.add("when", when);
+                JsonObject apply = new JsonObject();
+                apply.addProperty("model", modelRef);
+                if (d[1] != 0) apply.addProperty("y", d[1]);
+                part.add("apply", apply);
+                mp.add(part);
+            }
+            blockstate.add("multipart", mp);
+        } else if ("slab".equals(def.blockType())) {
+            JsonObject variants = new JsonObject();
+            String bottomRef = ns + ":block/" + path;
+            String topRef = ns + ":block/" + path + "_top";
+            String fullRef = ns + ":block/" + path + "_full";
+            variants.add("type=bottom", variantObj(bottomRef));
+            variants.add("type=top", variantObj(topRef));
+            variants.add("type=double", variantObj(fullRef));
+            blockstate.add("variants", variants);
+            String tex = def.textureAll() != null && !def.textureAll().isBlank() ? def.textureAll() : ns + ":block/" + path;
+            virtualPacks.putAssetJson("assets/" + ns + "/models/block/" + path + ".json", slabModel("minecraft:block/slab", tex));
+            virtualPacks.putAssetJson("assets/" + ns + "/models/block/" + path + "_top.json", slabModel("minecraft:block/slab_top", tex));
+            virtualPacks.putAssetJson("assets/" + ns + "/models/block/" + path + "_full.json", cubeAllModel(tex));
+        } else if ("crop".equals(def.blockType())) {
+            JsonObject variants = new JsonObject();
+            for (int age = 0; age <= 7; age++) {
+                variants.add("age=" + age, variantObj(modelRef));
+            }
+            blockstate.add("variants", variants);
+        } else {
+            JsonArray mp = new JsonArray();
+            JsonObject part = new JsonObject();
+            part.add("apply", variantObj(modelRef));
+            mp.add(part);
+            blockstate.add("multipart", mp);
+        }
         virtualPacks.putAssetJson("assets/" + ns + "/blockstates/" + path + ".json", blockstate);
 
-        if (def.model() == null || def.model().isBlank()) {
+        if ((def.model() == null || def.model().isBlank()) && !"slab".equals(def.blockType())) {
             JsonObject blockModel = new JsonObject();
             JsonObject textures = new JsonObject();
             String fallbackTex = def.textureAll() != null && !def.textureAll().isBlank()
                     ? def.textureAll() : ns + ":block/" + path;
 
-            if (faceTextures != null && !faceTextures.isEmpty()) {
+            if ("crop".equals(def.blockType())) {
+                blockModel.addProperty("parent", "minecraft:block/crop");
+                textures.addProperty("crop", fallbackTex);
+            } else if (faceTextures != null && !faceTextures.isEmpty()) {
                 if (faceTextures.containsKey("north") || faceTextures.containsKey("south")
                         || faceTextures.containsKey("east") || faceTextures.containsKey("west")) {
                     blockModel.addProperty("parent", "minecraft:block/cube");
@@ -883,9 +1259,41 @@ public final class ContentManager {
 
         if (!def.noItem()) {
             JsonObject itemModel = new JsonObject();
-            itemModel.addProperty("parent", modelRef);
+            if ((def.model3d() != null && !def.model3d().isBlank())
+                    || (def.modelBbmodelBase64() != null && !def.modelBbmodelBase64().isBlank())) {
+                itemModel.addProperty("parent", "minecraft:builtin/entity");
+                itemModel.addProperty("gui_light", "front");
+            } else {
+                itemModel.addProperty("parent", modelRef);
+            }
             virtualPacks.putAssetJson("assets/" + ns + "/models/item/" + path + ".json", itemModel);
         }
+    }
+
+    private static JsonObject variantObj(String modelRef) {
+        JsonObject v = new JsonObject();
+        v.addProperty("model", modelRef);
+        return v;
+    }
+
+    private static JsonObject slabModel(String parent, String tex) {
+        JsonObject m = new JsonObject();
+        m.addProperty("parent", parent);
+        JsonObject t = new JsonObject();
+        t.addProperty("bottom", tex);
+        t.addProperty("top", tex);
+        t.addProperty("side", tex);
+        m.add("textures", t);
+        return m;
+    }
+
+    private static JsonObject cubeAllModel(String tex) {
+        JsonObject m = new JsonObject();
+        m.addProperty("parent", "minecraft:block/cube_all");
+        JsonObject t = new JsonObject();
+        t.addProperty("all", tex);
+        m.add("textures", t);
+        return m;
     }
 
     private void generateFluidAssets(ContentDefinition.FluidDef def) {
@@ -895,9 +1303,24 @@ public final class ContentManager {
             JsonObject bucketModel = new JsonObject();
             bucketModel.addProperty("parent", "minecraft:item/generated");
             JsonObject textures = new JsonObject();
-            textures.addProperty("layer0", "minecraft:item/bucket");
+            textures.addProperty("layer0", "minecraft:item/water_bucket");
             bucketModel.add("textures", textures);
             virtualPacks.putAssetJson("assets/" + ns + "/models/item/" + path + "_bucket.json", bucketModel);
+        }
+        if (!def.noBlock()) {
+            JsonObject bs = new JsonObject();
+            JsonArray mp = new JsonArray();
+            JsonObject part = new JsonObject();
+            part.add("apply", variantObj(ns + ":block/" + path));
+            mp.add(part);
+            bs.add("multipart", mp);
+            virtualPacks.putAssetJson("assets/" + ns + "/blockstates/" + path + ".json", bs);
+
+            JsonObject bm = new JsonObject();
+            JsonObject tex = new JsonObject();
+            tex.addProperty("particle", def.stillTexture());
+            bm.add("textures", tex);
+            virtualPacks.putAssetJson("assets/" + ns + "/models/block/" + path + ".json", bm);
         }
     }
 
@@ -908,19 +1331,80 @@ public final class ContentManager {
         };
     }
 
+    // =========================================================================
+    // Parsers (100% Complete — Zero Dropped Fields!)
+    // =========================================================================
+
     private static ContentDefinition.ItemDef parseItemDef(String id, LuaTable t) throws LuaError {
         ContentDefinition.FoodDef food = null;
         LuaValue foodVal = t.rawget("food");
         if (foodVal instanceof LuaTable ft) {
+            List<ContentDefinition.MobEffectChance> effs = new ArrayList<>();
+            LuaValue effVal = ft.rawget("effects");
+            if (effVal instanceof LuaTable et) {
+                for (int i = 1; i <= et.length(); i++) {
+                    if (et.rawget(i) instanceof LuaTable row) {
+                        effs.add(new ContentDefinition.MobEffectChance(
+                                LuaValueCodec.optString(row, "id", LuaValueCodec.optString(row, "effect", "minecraft:regeneration")),
+                                LuaValueCodec.optInt(row, "duration", 100),
+                                LuaValueCodec.optInt(row, "amplifier", 0),
+                                LuaValueCodec.optFloat(row, "chance", LuaValueCodec.optFloat(row, "probability", 1.0f))
+                        ));
+                    }
+                }
+            }
             food = new ContentDefinition.FoodDef(
                     LuaValueCodec.optInt(ft, "nutrition", LuaValueCodec.optInt(ft, "hunger", 4)),
                     LuaValueCodec.optFloat(ft, "saturation", 0.6f),
                     LuaValueCodec.optBool(ft, "always_edible", false),
                     LuaValueCodec.optBool(ft, "fast", false),
                     LuaValueCodec.optBool(ft, "meat", false),
-                    List.of()
+                    effs
             );
         }
+
+        Map<String, String> texLayers = new LinkedHashMap<>();
+        if (t.rawget("texture_layers") instanceof LuaTable lt) {
+            for (var e : LuaValueCodec.tableToMap(lt).entrySet()) {
+                texLayers.put(e.getKey(), String.valueOf(e.getValue()));
+            }
+        }
+
+        Map<String, Object> customModelJson = t.rawget("custom_model") instanceof LuaTable cmt
+                ? LuaValueCodec.tableToMap(cmt)
+                : (t.rawget("model_json") instanceof LuaTable mjt ? LuaValueCodec.tableToMap(mjt) : Map.of());
+
+        Map<Integer, Integer> tints = new LinkedHashMap<>();
+        LuaValue tintVal = t.rawget("tint");
+        if (!tintVal.isNil()) {
+            if (tintVal instanceof LuaTable tt) {
+                for (var e : LuaValueCodec.tableToMap(tt).entrySet()) {
+                    try {
+                        int layer = Integer.parseInt(e.getKey());
+                        tints.put(layer, TextBridge.parseColorInt(String.valueOf(e.getValue()), 0xFFFFFF));
+                    } catch (NumberFormatException ignored) {
+                    }
+                }
+            } else {
+                tints.put(0, TextBridge.parseColorInt(tintVal.toString(), 0xFFFFFF));
+            }
+        }
+
+        List<ContentDefinition.AttributeModDef> attrs = new ArrayList<>();
+        if (t.rawget("attributes") instanceof LuaTable at) {
+            for (int i = 1; i <= at.length(); i++) {
+                if (at.rawget(i) instanceof LuaTable row) {
+                    attrs.add(new ContentDefinition.AttributeModDef(
+                            LuaValueCodec.optString(row, "attribute", "minecraft:generic.attack_damage"),
+                            LuaValueCodec.optString(row, "id", ""),
+                            LuaValueCodec.optDouble(row, "amount", 1.0),
+                            LuaValueCodec.optString(row, "operation", "add_value"),
+                            LuaValueCodec.optString(row, "slot", "mainhand")
+                    ));
+                }
+            }
+        }
+
         return new ContentDefinition.ItemDef(
                 id,
                 parseMode(LuaValueCodec.optString(t, "mode", "auto")),
@@ -938,18 +1422,25 @@ public final class ContentManager {
                 LuaValueCodec.optDouble(t, "attack_damage", 0.0),
                 LuaValueCodec.optDouble(t, "attack_speed", 0.0),
                 LuaValueCodec.optString(t, "texture", null),
-                Map.of(),
+                texLayers,
                 LuaValueCodec.optString(t, "parent_model", null),
-                Map.of(),
+                customModelJson,
                 LuaValueCodec.toStringList(t.rawget("tags")),
                 LuaValueCodec.toStringList(t.rawget("tooltips")),
-                Map.of(),
+                tints,
                 LuaValueCodec.optString(t, "tab", "luacore:main"),
                 food,
                 LuaValueCodec.optString(t, "use_animation", "none"),
                 LuaValueCodec.optInt(t, "use_duration", 0),
                 LuaValueCodec.optString(t, "jukebox_song", null),
-                List.of()
+                attrs,
+                LuaValueCodec.optString(t, "model_3d", LuaValueCodec.optString(t, "bbmodel", null)),
+                LuaValueCodec.optString(t, "animations", null),
+                LuaValueCodec.optString(t, "emissive_texture", null),
+                LuaValueCodec.optString(t, "model_bbmodel_base64", null),
+                LuaValueCodec.optString(t, "armor_model", null),
+                LuaValueCodec.optString(t, "projectile", null),
+                LuaValueCodec.optString(t, "spawn_entity", null)
         );
     }
 
@@ -972,6 +1463,8 @@ public final class ContentManager {
         ContentDefinition.BlockEntityDef beDef = null;
         LuaValue beVal = t.rawget("block_entity");
         if (beVal instanceof LuaTable bet) {
+            Map<String, Object> defData = bet.rawget("default_data") instanceof LuaTable ddt
+                    ? LuaValueCodec.tableToMap(ddt) : Map.of();
             beDef = new ContentDefinition.BlockEntityDef(
                     true,
                     LuaValueCodec.optInt(bet, "tick_interval", 1),
@@ -981,9 +1474,24 @@ public final class ContentManager {
                     LuaValueCodec.optInt(bet, "energy_max_extract", 1000),
                     LuaValueCodec.optInt(bet, "fluid_capacity", 0),
                     LuaValueCodec.optString(bet, "menu", null),
-                    Map.of()
+                    defData
             );
         }
+
+        Map<String, String> sideTextures = new LinkedHashMap<>();
+        if (t.rawget("side_textures") instanceof LuaTable st) {
+            for (var e : LuaValueCodec.tableToMap(st).entrySet()) {
+                sideTextures.put(e.getKey().toLowerCase(Locale.ROOT), String.valueOf(e.getValue()));
+            }
+        }
+        String model3d = LuaValueCodec.optString(t, "model_3d", LuaValueCodec.optString(t, "bbmodel", null));
+        String modelJsonRef = LuaValueCodec.optString(t, "model", null);
+        if (model3d == null && modelJsonRef != null && (modelJsonRef.endsWith(".bbmodel") || modelJsonRef.endsWith(".geo.json"))) {
+            model3d = modelJsonRef;
+            modelJsonRef = null;
+        }
+        int tintColor = !t.rawget("tint").isNil()
+                ? TextBridge.parseColorInt(t.rawget("tint").toString(), 0) : 0;
 
         return new ContentDefinition.BlockDef(
                 id,
@@ -1014,10 +1522,272 @@ public final class ContentManager {
                 LuaValueCodec.toStringList(t.rawget("block_tags")),
                 LuaValueCodec.toStringList(t.rawget("item_tags")),
                 LuaValueCodec.optString(t, "texture", null),
-                Map.of(),
-                LuaValueCodec.optString(t, "model", null),
+                sideTextures,
+                modelJsonRef,
                 LuaValueCodec.optString(t, "tab", "luacore:main"),
-                beDef
+                beDef,
+                model3d,
+                LuaValueCodec.optString(t, "animations", null),
+                LuaValueCodec.optString(t, "emissive_texture", null),
+                LuaValueCodec.optString(t, "model_bbmodel_base64", null),
+                tintColor
+        );
+    }
+
+    private static ContentDefinition.EntityDef parseEntityDef(String id, LuaTable t) throws LuaError {
+        String arch = LuaValueCodec.optString(t, "archetype", LuaValueCodec.optString(t, "type", "monster"));
+
+        // Attributes
+        ContentDefinition.EntityAttributesDef attrs = ContentDefinition.EntityAttributesDef.DEFAULT;
+        LuaTable at = t.rawget("attributes") instanceof LuaTable a ? a : t;
+        attrs = new ContentDefinition.EntityAttributesDef(
+                LuaValueCodec.optDouble(at, "max_health", LuaValueCodec.optDouble(at, "health", 20.0)),
+                LuaValueCodec.optDouble(at, "movement_speed", LuaValueCodec.optDouble(at, "speed", 0.25)),
+                LuaValueCodec.optDouble(at, "flying_speed", 0.4),
+                LuaValueCodec.optDouble(at, "attack_damage", LuaValueCodec.optDouble(at, "damage", 4.0)),
+                LuaValueCodec.optDouble(at, "attack_knockback", 0.5),
+                LuaValueCodec.optDouble(at, "armor", 0.0),
+                LuaValueCodec.optDouble(at, "armor_toughness", 0.0),
+                LuaValueCodec.optDouble(at, "knockback_resistance", 0.0),
+                LuaValueCodec.optDouble(at, "follow_range", 24.0),
+                LuaValueCodec.optDouble(at, "step_height", 0.6),
+                LuaValueCodec.optDouble(at, "gravity", 0.08)
+        );
+
+        // Spawn egg
+        ContentDefinition.SpawnEggDef egg = null;
+        LuaValue eggVal = t.rawget("spawn_egg");
+        if (eggVal instanceof LuaTable et) {
+            egg = new ContentDefinition.SpawnEggDef(
+                    LuaValueCodec.optBool(et, "enabled", true),
+                    TextBridge.parseColorInt(LuaValueCodec.optString(et, "primary", "#AA3333"), 0xAA3333),
+                    TextBridge.parseColorInt(LuaValueCodec.optString(et, "secondary", "#FFAA33"), 0xFFAA33)
+            );
+        } else if (eggVal.toBoolean()) {
+            egg = new ContentDefinition.SpawnEggDef(true, 0xAA3333, 0xFFAA33);
+        }
+
+        // Boss bar
+        ContentDefinition.BossBarDef bossBar = null;
+        LuaValue bbVal = t.rawget("boss_bar");
+        if (bbVal instanceof LuaTable bbt) {
+            bossBar = new ContentDefinition.BossBarDef(
+                    LuaValueCodec.optBool(bbt, "enabled", true),
+                    LuaValueCodec.optString(bbt, "title", LuaValueCodec.optString(t, "name", id)),
+                    LuaValueCodec.optString(bbt, "color", "red"),
+                    LuaValueCodec.optString(bbt, "overlay", "progress"),
+                    LuaValueCodec.optBool(bbt, "darken_screen", false),
+                    LuaValueCodec.optBool(bbt, "create_fog", false)
+            );
+        } else if ("boss".equalsIgnoreCase(arch)) {
+            bossBar = new ContentDefinition.BossBarDef(true, LuaValueCodec.optString(t, "name", id),
+                    "red", "notched_10", false, false);
+        }
+
+        // Biome spawns
+        List<ContentDefinition.BiomeSpawnDef> spawns = new ArrayList<>();
+        if (t.rawget("biome_spawns") instanceof LuaTable bst) {
+            for (int i = 1; i <= bst.length(); i++) {
+                if (bst.rawget(i) instanceof LuaTable row) {
+                    spawns.add(new ContentDefinition.BiomeSpawnDef(
+                            LuaValueCodec.toStringList(row.rawget("biomes")),
+                            LuaValueCodec.optInt(row, "weight", 10),
+                            LuaValueCodec.optInt(row, "min", 1),
+                            LuaValueCodec.optInt(row, "max", 3),
+                            LuaValueCodec.optString(row, "category", "monster")
+                    ));
+                }
+            }
+        }
+
+        // AI Goals & Targets
+        boolean usePreset = true;
+        List<ContentDefinition.AiGoalDef> goals = new ArrayList<>();
+        List<ContentDefinition.AiTargetDef> targets = new ArrayList<>();
+        if (t.rawget("ai") instanceof LuaTable aiTbl) {
+            usePreset = LuaValueCodec.optBool(aiTbl, "preset", true);
+            if (aiTbl.rawget("goals") instanceof LuaTable gt) {
+                for (int i = 1; i <= gt.length(); i++) {
+                    LuaValue item = gt.rawget(i);
+                    if (item.isString()) {
+                        goals.add(new ContentDefinition.AiGoalDef(item.toString(), i, null, 1.0, 8.0, 20, null, null, null));
+                    } else if (item instanceof LuaTable r) {
+                        goals.add(new ContentDefinition.AiGoalDef(
+                                LuaValueCodec.optString(r, "type", "stroll"),
+                                LuaValueCodec.optInt(r, "priority", i),
+                                LuaValueCodec.optString(r, "id", "custom_goal_" + i),
+                                LuaValueCodec.optDouble(r, "speed", 1.0),
+                                LuaValueCodec.optDouble(r, "range", 8.0),
+                                LuaValueCodec.optInt(r, "interval", 30),
+                                LuaValueCodec.optString(r, "target", null),
+                                LuaValueCodec.optString(r, "item", null),
+                                LuaValueCodec.optString(r, "projectile", null)
+                        ));
+                    }
+                }
+            }
+            if (aiTbl.rawget("targets") instanceof LuaTable tt) {
+                for (int i = 1; i <= tt.length(); i++) {
+                    LuaValue item = tt.rawget(i);
+                    if (item.isString()) {
+                        targets.add(new ContentDefinition.AiTargetDef(item.toString(), i, null, true));
+                    } else if (item instanceof LuaTable r) {
+                        targets.add(new ContentDefinition.AiTargetDef(
+                                LuaValueCodec.optString(r, "type", "nearest_player"),
+                                LuaValueCodec.optInt(r, "priority", i),
+                                LuaValueCodec.optString(r, "entity", null),
+                                LuaValueCodec.optBool(r, "must_see", true)
+                        ));
+                    }
+                }
+            }
+        }
+
+        // Boss / Mob Abilities
+        List<ContentDefinition.AbilityDef> abilities = new ArrayList<>();
+        if (t.rawget("abilities") instanceof LuaTable abTbl) {
+            for (int i = 1; i <= abTbl.length(); i++) {
+                if (abTbl.rawget(i) instanceof LuaTable r) {
+                    abilities.add(new ContentDefinition.AbilityDef(
+                            LuaValueCodec.optString(r, "id", "ability_" + i),
+                            LuaValueCodec.optInt(r, "cooldown", 100),
+                            LuaValueCodec.optInt(r, "windup", 15),
+                            LuaValueCodec.optString(r, "anim", "attack"),
+                            LuaValueCodec.optString(r, "windup_anim", null),
+                            LuaValueCodec.optDouble(r, "min_range", 0.0),
+                            LuaValueCodec.optDouble(r, "max_range", LuaValueCodec.optDouble(r, "range", 18.0)),
+                            LuaValueCodec.optDouble(r, "phase_min_hp", 0.0),
+                            LuaValueCodec.optDouble(r, "phase_max_hp", 1.0),
+                            LuaValueCodec.optInt(r, "priority", i),
+                            LuaValueCodec.optString(r, "sound", null),
+                            LuaValueCodec.optString(r, "projectile", null),
+                            LuaValueCodec.optDouble(r, "projectile_speed", 1.4)
+                    ));
+                }
+            }
+        }
+
+        // Projectile sub-config
+        ContentDefinition.ProjectileDef proj = null;
+        if (t.rawget("projectile") instanceof LuaTable pt) {
+            proj = new ContentDefinition.ProjectileDef(
+                    LuaValueCodec.optFloat(pt, "damage", 6.0f),
+                    LuaValueCodec.optFloat(pt, "gravity", 0.03f),
+                    LuaValueCodec.optFloat(pt, "speed", 1.5f),
+                    LuaValueCodec.optInt(pt, "pierce", 0),
+                    LuaValueCodec.optBool(pt, "homing", false),
+                    LuaValueCodec.optFloat(pt, "homing_strength", 0.15f),
+                    LuaValueCodec.optInt(pt, "lifespan", 200),
+                    LuaValueCodec.optFloat(pt, "fire_seconds", 0f),
+                    LuaValueCodec.optFloat(pt, "explosion_radius", 0f),
+                    LuaValueCodec.optBool(pt, "explosion_fire", false),
+                    LuaValueCodec.optBool(pt, "no_clip", false),
+                    LuaValueCodec.optString(pt, "item_model", null),
+                    LuaValueCodec.optString(pt, "trail_particle", null),
+                    LuaValueCodec.optString(pt, "hit_sound", null)
+            );
+        }
+
+        // Vehicle sub-config
+        ContentDefinition.VehicleDef veh = null;
+        if (t.rawget("vehicle") instanceof LuaTable vt) {
+            veh = new ContentDefinition.VehicleDef(
+                    LuaValueCodec.optInt(vt, "seats", 1),
+                    LuaValueCodec.optFloat(vt, "speed", 0.35f),
+                    LuaValueCodec.optBool(vt, "can_fly", false),
+                    LuaValueCodec.optBool(vt, "can_swim", true),
+                    LuaValueCodec.optFloat(vt, "step_height", 1.0f),
+                    LuaValueCodec.optBool(vt, "controlled_by_rider", true),
+                    LuaValueCodec.optFloat(vt, "rider_y_offset", 0.4f)
+            );
+        }
+
+        // Tamable sub-config
+        ContentDefinition.TamableDef tam = null;
+        if (t.rawget("tamable") instanceof LuaTable tt) {
+            tam = new ContentDefinition.TamableDef(
+                    LuaValueCodec.toStringList(tt.rawget("tame_items")),
+                    LuaValueCodec.toStringList(tt.rawget("breed_items")),
+                    LuaValueCodec.toStringList(tt.rawget("heal_items")),
+                    LuaValueCodec.optFloat(tt, "heal_amount", 4.0f)
+            );
+        }
+
+        // NPC trades
+        List<ContentDefinition.EntityTradeDef> trades = new ArrayList<>();
+        if (t.rawget("trades") instanceof LuaTable trt) {
+            for (int i = 1; i <= trt.length(); i++) {
+                if (trt.rawget(i) instanceof LuaTable r) {
+                    trades.add(new ContentDefinition.EntityTradeDef(
+                            LuaValueCodec.optString(r, "cost", "minecraft:emerald"),
+                            LuaValueCodec.optString(r, "cost2", null),
+                            LuaValueCodec.optString(r, "result", "minecraft:diamond"),
+                            LuaValueCodec.optInt(r, "max_uses", 12),
+                            LuaValueCodec.optInt(r, "xp", 5)
+                    ));
+                }
+            }
+        }
+
+        // Inline loot
+        List<ContentDefinition.EntityLootDropDef> loot = new ArrayList<>();
+        if (t.rawget("loot") instanceof LuaTable lt) {
+            for (int i = 1; i <= lt.length(); i++) {
+                LuaValue row = lt.rawget(i);
+                if (row.isString()) {
+                    ItemSpec sp = ItemSpec.parse(row.toString());
+                    loot.add(new ContentDefinition.EntityLootDropDef(sp.id(), (float) sp.chance(), sp.count(), sp.count()));
+                } else if (row instanceof LuaTable r) {
+                    loot.add(new ContentDefinition.EntityLootDropDef(
+                            LuaValueCodec.optString(r, "item", "minecraft:diamond"),
+                            LuaValueCodec.optFloat(r, "chance", 1.0f),
+                            LuaValueCodec.optInt(r, "min", LuaValueCodec.optInt(r, "count", 1)),
+                            LuaValueCodec.optInt(r, "max", LuaValueCodec.optInt(r, "count", 1))
+                    ));
+                }
+            }
+        }
+
+        return new ContentDefinition.EntityDef(
+                id,
+                parseMode(LuaValueCodec.optString(t, "mode", "auto")),
+                arch,
+                LuaValueCodec.optString(t, "name", id),
+                LuaValueCodec.optFloat(t, "width", 0.8f),
+                LuaValueCodec.optFloat(t, "height", 1.8f),
+                LuaValueCodec.optFloat(t, "eye_height", 0f),
+                LuaValueCodec.optFloat(t, "scale", 1.0f),
+                LuaValueCodec.optFloat(t, "shadow_radius", -1f),
+                LuaValueCodec.optBool(t, "fire_immune", false),
+                LuaValueCodec.optBool(t, "pushable", true),
+                LuaValueCodec.optBool(t, "no_gravity", false),
+                LuaValueCodec.optBool(t, "despawnable", true),
+                LuaValueCodec.optBool(t, "persistent", false),
+                LuaValueCodec.optInt(t, "xp", 5),
+                LuaValueCodec.optInt(t, "tracking_range", 64),
+                LuaValueCodec.optInt(t, "update_interval", 3),
+                attrs,
+                LuaValueCodec.optString(t, "model", LuaValueCodec.optString(t, "bbmodel", null)),
+                LuaValueCodec.optString(t, "animations", null),
+                LuaValueCodec.optString(t, "texture", null),
+                LuaValueCodec.optString(t, "emissive_texture", null),
+                LuaValueCodec.optString(t, "model_bbmodel_base64", null),
+                LuaValueCodec.optString(t, "ambient_sound", null),
+                LuaValueCodec.optString(t, "hurt_sound", null),
+                LuaValueCodec.optString(t, "death_sound", null),
+                LuaValueCodec.optString(t, "step_sound", null),
+                egg,
+                spawns,
+                bossBar,
+                usePreset,
+                goals,
+                targets,
+                abilities,
+                proj,
+                veh,
+                tam,
+                trades,
+                loot
         );
     }
 

@@ -1,0 +1,201 @@
+﻿{
+    "name":  "arcane_pedestal",
+    "animations":  [
+                       {
+                           "loop":  "loop",
+                           "name":  "idle",
+                           "animators":  {
+                                             "crystal":  {
+                                                             "keyframes":  [
+                                                                               {
+                                                                                   "time":  0,
+                                                                                   "channel":  "position",
+                                                                                   "interpolation":  "linear",
+                                                                                   "data_points":  [
+                                                                                                       {
+                                                                                                           "y":  "math.sin(q.anim_time * 180) * 1.6",
+                                                                                                           "z":  "0",
+                                                                                                           "x":  "0"
+                                                                                                       }
+                                                                                                   ]
+                                                                               },
+                                                                               {
+                                                                                   "time":  0,
+                                                                                   "channel":  "rotation",
+                                                                                   "interpolation":  "linear",
+                                                                                   "data_points":  [
+                                                                                                       {
+                                                                                                           "y":  "q.anim_time * 180",
+                                                                                                           "z":  "0",
+                                                                                                           "x":  "0"
+                                                                                                       }
+                                                                                                   ]
+                                                                               }
+                                                                           ],
+                                                             "name":  "crystal",
+                                                             "type":  "bone"
+                                                         }
+                                         },
+                           "length":  2
+                       }
+                   ],
+    "elements":  [
+                     {
+                         "uuid":  "p-base",
+                         "uv_offset":  [
+                                           0,
+                                           14
+                                       ],
+                         "to":  [
+                                    6,
+                                    3,
+                                    6
+                                ],
+                         "from":  [
+                                      -6,
+                                      0,
+                                      -6
+                                  ],
+                         "type":  "cube",
+                         "name":  "base",
+                         "origin":  [
+                                        0,
+                                        0,
+                                        0
+                                    ]
+                     },
+                     {
+                         "uuid":  "p-pillar",
+                         "uv_offset":  [
+                                           0,
+                                           14
+                                       ],
+                         "to":  [
+                                    3,
+                                    11,
+                                    3
+                                ],
+                         "from":  [
+                                      -3,
+                                      3,
+                                      -3
+                                  ],
+                         "type":  "cube",
+                         "name":  "pillar",
+                         "origin":  [
+                                        0,
+                                        3,
+                                        0
+                                    ]
+                     },
+                     {
+                         "uuid":  "p-top",
+                         "uv_offset":  [
+                                           0,
+                                           14
+                                       ],
+                         "to":  [
+                                    5,
+                                    13,
+                                    5
+                                ],
+                         "from":  [
+                                      -5,
+                                      11,
+                                      -5
+                                  ],
+                         "type":  "cube",
+                         "name":  "top_plate",
+                         "origin":  [
+                                        0,
+                                        11,
+                                        0
+                                    ]
+                     },
+                     {
+                         "origin":  [
+                                        0,
+                                        18.5,
+                                        0
+                                    ],
+                         "to":  [
+                                    2.5,
+                                    21,
+                                    2.5
+                                ],
+                         "uv_offset":  [
+                                           0,
+                                           0
+                                       ],
+                         "name":  "crystal",
+                         "type":  "cube",
+                         "from":  [
+                                      -2.5,
+                                      16,
+                                      -2.5
+                                  ],
+                         "uuid":  "p-crys",
+                         "rotation":  [
+                                          45,
+                                          0,
+                                          45
+                                      ]
+                     }
+                 ],
+    "resolution":  {
+                       "height":  32,
+                       "width":  32
+                   },
+    "meta":  {
+                 "format_version":  "4.10",
+                 "model_format":  "bedrock",
+                 "box_uv":  true
+             },
+    "outliner":  [
+                     {
+                         "rotation":  [
+                                          0,
+                                          0,
+                                          0
+                                      ],
+                         "name":  "pedestal",
+                         "origin":  [
+                                        0,
+                                        0,
+                                        0
+                                    ],
+                         "children":  [
+                                          "p-base",
+                                          "p-pillar",
+                                          "p-top"
+                                      ]
+                     },
+                     {
+                         "rotation":  [
+                                          0,
+                                          0,
+                                          0
+                                      ],
+                         "name":  "crystal",
+                         "origin":  [
+                                        0,
+                                        18.5,
+                                        0
+                                    ],
+                         "children":  [
+                                          "p-crys"
+                                      ]
+                     }
+                 ],
+    "textures":  [
+                     {
+                         "id":  "0",
+                         "name":  "arcane_pedestal.png",
+                         "source":  "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAAXNSR0IArs4c6QAAAARnQU1BAACxjwv8YQUAAAAJcEhZcwAADsMAAA7DAcdvqGQAAAESSURBVFhH7ZFJUpRBFAbrKC5Y5Ancc2dEQcShZR5EEScmmRJkkht8BNuOIIKuLqJ78S/epl5kRcbLIlORj5HNyG7kIjITWYxsR/5GbiLzkbXIr8hZZDrSi2xF9iOXkbeR5chO5DjyP/IhshH5EzmPvIksRL5FDlNqILmOvIusRn5GTiOvIp8iXyJ7kX+R2chS5HvkKHIbeR9Zj/yO+CAwOCSvI58jXyMHkavIXGQl8iNykqdettRALXOUGqhljlIDtcxRaqCWOUoN1DJHqYFa5ig1UMscpQZqmaPUQC1zlLveZF5MvHx0nnvfCYyHwChnPC7Q/zjIB8PuO4FOYDwERjnjcYH+x0E+GHbfCXQCIxe4B8cJxVmc2i2HAAAAAElFTkSuQmCC",
+                         "width":  32,
+                         "uv_height":  32,
+                         "uv_width":  32,
+                         "height":  32
+                     }
+                 ]
+}

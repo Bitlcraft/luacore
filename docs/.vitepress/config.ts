@@ -78,7 +78,9 @@ export default defineConfig({
               { text: 'Zero-Restart Auto-Promotion', link: '/content/dual-engine' },
               { text: 'Items, Tools, Armor & Food', link: '/content/items' },
               { text: 'Blocks & BlockEntities', link: '/content/blocks' },
-              { text: 'Fluids, Effects, Tiers & Tabs', link: '/content/fluids-effects-tiers' },
+              { text: 'Custom Entities, Bosses & AI', link: '/content/entities' },
+              { text: '3D Blockbench Models & Molang', link: '/content/models-3d' },
+              { text: 'Fluids, Portals, Tiers & Tabs', link: '/content/fluids-effects-tiers' },
               { text: 'Modifying Vanilla & Modded Content', link: '/content/modification' }
             ]
           },
@@ -159,7 +161,9 @@ export default defineConfig({
               { text: 'Добавление без рестарта (Auto-Promotion)', link: '/ru/content/dual-engine' },
               { text: 'Предметы, инструменты, броня и еда', link: '/ru/content/items' },
               { text: 'Блоки и BlockEntities (энергия/жидкости)', link: '/ru/content/blocks' },
-              { text: 'Жидкости, эффекты, тиры и вкладки', link: '/ru/content/fluids-effects-tiers' },
+              { text: 'Кастомные сущности, боссы и AI', link: '/ru/content/entities' },
+              { text: '3D-модели Blockbench и Molang', link: '/ru/content/models-3d' },
+              { text: 'Жидкости, порталы, тиры и вкладки', link: '/ru/content/fluids-effects-tiers' },
               { text: 'Модификация ванили и модов', link: '/ru/content/modification' }
             ]
           },
@@ -243,7 +247,9 @@ export default defineConfig({
               { text: '免重启热注册 (Auto-Promotion)', link: '/zh/content/dual-engine' },
               { text: '物品、工具、盔甲与食物', link: '/zh/content/items' },
               { text: '方块与方块实体', link: '/zh/content/blocks' },
-              { text: '流体、药水效果、材质等级与创造标签', link: '/zh/content/fluids-effects-tiers' },
+              { text: '自定义实体、Boss 与混合 AI', link: '/zh/content/entities' },
+              { text: 'Blockbench 3D 模型与 Molang', link: '/zh/content/models-3d' },
+              { text: '流体、传送门、材质等级与创造标签', link: '/zh/content/fluids-effects-tiers' },
               { text: '修改原版与模组内容', link: '/zh/content/modification' }
             ]
           },

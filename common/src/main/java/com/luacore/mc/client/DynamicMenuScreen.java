@@ -1,23 +1,31 @@
 package com.luacore.mc.client;
 
+import com.luacore.mc.client.model.BlockbenchModelManager;
 import com.luacore.mc.content.DynamicContainerMenu;
-import com.luacore.mc.content.LuaCoreBlockEntity;
 import com.luacore.runtime.dsl.ContentDefinition;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.player.Inventory;
+
+import java.util.List;
 
 /**
  * Client-side Screen for LuaCore's 100% zero-restart Dynamic Container Menus.
- * Renders panel, slots, custom progress/energy/fluid bars, and Lua-defined interactive buttons.
+ * Renders custom background textures (or sleek modern panel), slot frames, live synced progress/energy/fluid/custom bars,
+ * and Lua-defined interactive buttons.
  */
 public class DynamicMenuScreen extends AbstractContainerScreen<DynamicContainerMenu> {
+    private final ResourceLocation backgroundTex;
+
     public DynamicMenuScreen(DynamicContainerMenu menu, Inventory playerInv, Component title) {
         super(menu, playerInv, Component.literal(menu.definition().title()));
         this.imageWidth = menu.definition().width();
         this.imageHeight = menu.definition().height();
+        String bg = menu.definition().backgroundTexture();
+        this.backgroundTex = (bg != null && !bg.isBlank()) ? BlockbenchModelManager.normalizeTextureLoc(bg) : null;
     }
 
     @Override
@@ -39,9 +47,13 @@ public class DynamicMenuScreen extends AbstractContainerScreen<DynamicContainerM
     protected void renderBg(GuiGraphics graphics, float partialTick, int mouseX, int mouseY) {
         int x = leftPos;
         int y = topPos;
-        // Clean dark modern panel background + subtle border
-        graphics.fill(x, y, x + imageWidth, y + imageHeight, 0xEE1A1E29);
-        graphics.renderOutline(x, y, imageWidth, imageHeight, 0xFF4F7CFF);
+
+        if (backgroundTex != null) {
+            graphics.blit(backgroundTex, x, y, 0, 0, imageWidth, imageHeight, imageWidth, imageHeight);
+        } else {
+            graphics.fill(x, y, x + imageWidth, y + imageHeight, 0xEE1A1E29);
+            graphics.renderOutline(x, y, imageWidth, imageHeight, 0xFF4F7CFF);
+        }
 
         // Render slot frames
         for (ContentDefinition.MenuSlotDef slot : menu.definition().slots()) {
@@ -51,8 +63,10 @@ public class DynamicMenuScreen extends AbstractContainerScreen<DynamicContainerM
             graphics.renderOutline(sx, sy, 18, 18, "output".equalsIgnoreCase(slot.kind()) ? 0xFFFFAA33 : 0xFF394259);
         }
 
-        // Render live server-synced progress / energy / fluid bars (vertical if tall, horizontal if wide!)
-        for (ContentDefinition.MenuBarDef bar : menu.definition().bars()) {
+        // Render live server-synced bars (energy / fluid / arbitrary custom data_key!)
+        List<ContentDefinition.MenuBarDef> bars = menu.definition().bars();
+        for (int i = 0; i < bars.size(); i++) {
+            ContentDefinition.MenuBarDef bar = bars.get(i);
             int bx = x + bar.x();
             int by = y + bar.y();
             graphics.fill(bx, by, bx + bar.width(), by + bar.height(), 0xFF0D1017);
@@ -62,7 +76,7 @@ public class DynamicMenuScreen extends AbstractContainerScreen<DynamicContainerM
             } else if ("fluid".equalsIgnoreCase(bar.kind()) && menu.syncedFluidCapacity() > 0) {
                 ratio = (float) menu.syncedFluidAmount() / (float) menu.syncedFluidCapacity();
             } else if (bar.maxValue() > 0) {
-                ratio = (float) menu.syncedProgress() / (float) bar.maxValue();
+                ratio = (float) menu.syncedBarValue(i) / (float) bar.maxValue();
             }
             ratio = Math.max(0f, Math.min(1f, ratio));
             int argb = 0xFF000000 | (bar.color() & 0xFFFFFF);

@@ -7,6 +7,7 @@
 | `/luacore reload [scope]` | OP (2) | Горячая перезагрузка скриптов и датапаков без перезапуска Minecraft! Области (`scope`): `all` (по умолчанию, также пушит обновлённый пак и перезагружает текстуры у клиентов), `content`, `textures`, `client`, `lang`, `config`. |
 | `/luacore reload_textures [targets]` | OP (2) | Отправляет свежий серверный пак (текстуры, модели, динамические определения, `client_scripts`) и принудительно перезагружает текстуры у всех игроков или выбранных целей. |
 | `/luacore give <player> <id> [count]` | OP (2) | Выдаёт **любой** нативный ИЛИ динамический предмет LuaCore без перезапуска (например, `/luacore give @s my_pack:ruby_blade 1`). |
+| `/luacore summon <entity_id> [pos]` | OP (2) | Спавнит **любую** нативную ИЛИ динамическую сущность, босса, снаряд или транспорт LuaCore (например, `/luacore summon my_pack:ember_golem ~ ~ ~`). |
 | `/luacore encode_texture <asset_path>` | OP (2) | Кодирует PNG из `luacore/assets/` в кликабельный Base64 для встроенного `texture_base64` (и сохраняет в `luacore/exported/encoded_texture.txt`). |
 | `/luacore hand` | Любой игрок | Инспектирует предмет в основной руке и выводит кликабельные валидные Lua-литералы для копирования (`"id"`, `"@mod"`, `"#tags"`). |
 | `/luacore offhand` | Любой игрок | Тот же инспектор для предмета во второй руке. |

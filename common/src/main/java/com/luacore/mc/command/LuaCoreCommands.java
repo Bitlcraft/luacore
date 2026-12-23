@@ -17,6 +17,7 @@ import net.minecraft.commands.Commands;
 import net.minecraft.commands.SharedSuggestionProvider;
 import net.minecraft.commands.arguments.EntityArgument;
 import net.minecraft.commands.arguments.ResourceLocationArgument;
+import net.minecraft.commands.arguments.coordinates.Vec3Argument;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.network.chat.Component;
@@ -26,8 +27,10 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.phys.Vec3;
 import org.squiddev.cobalt.LuaTable;
 import org.squiddev.cobalt.ValueFactory;
 
@@ -61,11 +64,21 @@ public final class LuaCoreCommands {
         return SharedSuggestionProvider.suggest(ids, builder);
     };
 
+    private static final SuggestionProvider<CommandSourceStack> SUGGEST_ALL_ENTITIES = (ctx, builder) -> {
+        var mod = LuaCoreMod.getOrNull();
+        java.util.LinkedHashSet<String> ids = new java.util.LinkedHashSet<>();
+        if (mod != null) {
+            mod.contentManager().allEntities().forEach(d -> ids.add(d.id()));
+        }
+        BuiltInRegistries.ENTITY_TYPE.keySet().forEach(rl -> ids.add(rl.toString()));
+        return SharedSuggestionProvider.suggest(ids, builder);
+    };
+
     public static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
         var root = Commands.literal("luacore")
                 .then(Commands.literal("help").executes(ctx -> {
                     ctx.getSource().sendSuccess(() -> Component.literal(
-                            "LuaCore Commands: /luacore reload | reload_textures | hand | offhand | give | encode_texture | packmode | dump | docs | profile | stage\n"
+                            "LuaCore Commands: /luacore reload | reload_textures | hand | offhand | give | summon | encode_texture | packmode | dump | docs | profile | stage\n"
                                     + "Docs: https://bitlcraft.github.io/luacore/").withStyle(ChatFormatting.AQUA), false);
                     return 1;
                 }))
@@ -127,6 +140,15 @@ public final class LuaCoreCommands {
                                                 .executes(ctx -> giveItem(ctx.getSource(), EntityArgument.getPlayer(ctx, "target"),
                                                         ResourceLocationArgument.getId(ctx, "item_id"),
                                                         IntegerArgumentType.getInteger(ctx, "count")))))))
+                .then(Commands.literal("summon")
+                        .requires(src -> src.hasPermission(2))
+                        .then(Commands.argument("entity_id", ResourceLocationArgument.id())
+                                .suggests(SUGGEST_ALL_ENTITIES)
+                                .executes(ctx -> summonEntity(ctx.getSource(), ResourceLocationArgument.getId(ctx, "entity_id"),
+                                        ctx.getSource().getPosition()))
+                                .then(Commands.argument("pos", Vec3Argument.vec3())
+                                        .executes(ctx -> summonEntity(ctx.getSource(), ResourceLocationArgument.getId(ctx, "entity_id"),
+                                                Vec3Argument.getVec3(ctx, "pos"))))))
                 .then(Commands.literal("dump")
                         .requires(src -> src.hasPermission(2))
                         .executes(ctx -> {
@@ -241,6 +263,17 @@ public final class LuaCoreCommands {
         }
         var res = LuaCoreMod.get().runtime().dispatchLuaEvent("server.basic_command", name, true, payload);
         return res.isCancelled() ? 0 : 1;
+    }
+
+    private static int summonEntity(CommandSourceStack src, ResourceLocation id, Vec3 pos) {
+        Entity spawned = WorldBridge.spawnAnyEntity(src.getLevel(), id.toString(), pos.x, pos.y, pos.z);
+        if (spawned == null) {
+            src.sendFailure(Component.literal("Unknown native or dynamic LuaCore entity: " + id));
+            return 0;
+        }
+        src.sendSuccess(() -> Component.literal("Summoned " + id + " at " + String.format("(%.1f, %.1f, %.1f)", pos.x, pos.y, pos.z))
+                .withStyle(ChatFormatting.GREEN), true);
+        return 1;
     }
 
     private static int doReload(CommandSourceStack src, String scope) {

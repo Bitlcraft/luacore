@@ -85,16 +85,23 @@ luacore.tabs.register("my_pack:gear", {
 
 ## Custom Portals (`luacore.portals.register`)
 
+Build a frame out of `frame_block` (vertical rectangular frame with `flat = false`, or horizontal flat frame with `flat = true`) and right-click inside the frame with `ignition_item` to ignite a real cross-dimension portal with safe landing platform creation and hot-reloadable `before_teleport` / `after_teleport` hooks!
+
 ```lua
-luacore.portals.register("my_pack:sky_portal", {
-    frame_block = "minecraft:glowstone",
-    destination = "minecraft:the_end",
+luacore.portals.register("my_pack:ruby_gate", {
+    frame_block = "my_pack:orichalcum_block",
+    destination = "minecraft:the_nether",
     return_dimension = "minecraft:overworld",
-    ignition_item = "my_pack:ruby_blade",
-    tint = "#55CCFF",
+    ignition_item = "my_pack:ember_staff",
+    tint = "#E61C42",
     flat = false,
     before_teleport = function(ctx)
-        -- optional hook
+        -- return false to cancel teleportation
+    end,
+    after_teleport = function(ctx)
+        if ctx.entity and ctx.entity.is_player then
+            ctx.entity:actionbar("<red>Crossed into " .. ctx.to_dimension .. "!</red>")
+        end
     end,
 })
 ```

@@ -6,10 +6,15 @@
   "mixins": [
     "RecipeManagerMixin",
     "LootTableMixin",
-    "CraftingMenuMixin"
+    "CraftingMenuMixin",
+    "ResultSlotMixin",
+    "LivingEntityEventsMixin",
+    "ServerLevelEventsMixin",
+    "LevelExplosionMixin"
   ],
   "client": [
-    "ClientLanguageMixin"
+    "ClientLanguageMixin",
+    "HumanoidArmorLayerMixin"
   ],
   "server": [],
   "injectors": {

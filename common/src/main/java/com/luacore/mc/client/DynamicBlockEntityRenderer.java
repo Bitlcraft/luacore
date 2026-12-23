@@ -1,9 +1,16 @@
 package com.luacore.mc.client;
 
 import com.luacore.mc.LuaCoreMod;
+import com.luacore.mc.client.model.BlockbenchMeshRenderer;
+import com.luacore.mc.client.model.BlockbenchModelManager;
 import com.luacore.mc.content.DynamicCarrierBlock;
 import com.luacore.mc.content.LuaCoreBlockEntity;
+import com.luacore.runtime.dsl.ContentDefinition;
+import com.luacore.runtime.model.AnimationController;
+import com.luacore.runtime.model.BlockbenchModel;
+import com.luacore.runtime.model.MolangEngine;
 import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.math.Axis;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.LightTexture;
@@ -14,16 +21,23 @@ import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
 import net.minecraft.client.resources.model.BakedModel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.sounds.SoundEvent;
+import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 
+import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Cross-loader BlockEntityRenderer for Zero-Restart / Server-Synced Dynamic Carrier blocks.
- * Renders the block's exact custom BakedModel (pixel-art, Base64 PNG, per-face textures, or custom JSON)
- * in-world using the already-baked dynamic item/block model — ZERO fallback iron blocks!
+ * Cross-loader BlockEntityRenderer powering:
+ *  1. 3D Blockbench animated blocks & BlockEntities (`.bbmodel`, `.geo.json`, `.animation.json`, Molang, emissive)
+ *  2. Zero-Restart / Server-Synced Dynamic Carrier blocks (BakedModel rendering — ZERO fallback iron blocks!)
  */
 public final class DynamicBlockEntityRenderer implements BlockEntityRenderer<LuaCoreBlockEntity> {
     private static final Map<String, ItemStack> DISPLAY_STACK_CACHE = new ConcurrentHashMap<>();
@@ -32,15 +46,12 @@ public final class DynamicBlockEntityRenderer implements BlockEntityRenderer<Lua
 
     public static void clearCache() {
         DISPLAY_STACK_CACHE.clear();
+        BlockbenchModelManager.clearCache();
     }
 
     @Override
     public void render(LuaCoreBlockEntity be, float partialTick, PoseStack poseStack,
                        MultiBufferSource bufferSource, int packedLight, int packedOverlay) {
-        if (be.getBlockState().getBlock() instanceof DynamicCarrierBlock dcb && dcb.nativeLogicalId() != null) {
-            // Native blocks already render via chunk-baked RenderShape.MODEL with zero BER cost.
-            return;
-        }
         LuaCoreMod mod = LuaCoreMod.getOrNull();
         if (mod == null) return;
 
@@ -49,6 +60,31 @@ public final class DynamicBlockEntityRenderer implements BlockEntityRenderer<Lua
             return;
         }
 
+        Optional<ContentDefinition.BlockDef> defOpt = mod.contentManager().getBlockDef(logicalId);
+        int light = resolveRenderLight(be.getLevel(), be.getBlockPos(), packedLight);
+
+        // 1. Check if this block has a 3D Blockbench model (`.bbmodel` / `.geo.json` / inline Base64)!
+        if (defOpt.isPresent()) {
+            ContentDefinition.BlockDef def = defOpt.get();
+            boolean has3d = (def.model3d() != null && !def.model3d().isBlank())
+                    || (def.modelBbmodelBase64() != null && !def.modelBbmodelBase64().isBlank());
+            if (has3d) {
+                Optional<BlockbenchModelManager.LoadedModel> loadedOpt = BlockbenchModelManager.getOrLoad(
+                        "block:" + logicalId, def.model3d(), def.animations3d(),
+                        def.textureAll(), def.emissiveTexture(), def.modelBbmodelBase64());
+                if (loadedOpt.isPresent()) {
+                    renderBlockbenchBlock(be, def, loadedOpt.get(), partialTick, poseStack, bufferSource, light, packedOverlay);
+                    return;
+                }
+            }
+        }
+
+        // 2. Native non-3D blocks already render via chunk-baked RenderShape.MODEL with zero BER cost.
+        if (be.getBlockState().getBlock() instanceof DynamicCarrierBlock dcb && dcb.nativeLogicalId() != null) {
+            return;
+        }
+
+        // 3. Dynamic Carrier non-3D block fallback -> render exact baked item/block model
         ItemStack displayStack = DISPLAY_STACK_CACHE.computeIfAbsent(logicalId,
                 id -> mod.contentManager().createDynamicItemStack(id, 1));
         if (displayStack.isEmpty()) return;
@@ -57,13 +93,12 @@ public final class DynamicBlockEntityRenderer implements BlockEntityRenderer<Lua
         BakedModel model = mc.getItemRenderer().getModel(displayStack, be.getLevel(), null, 0);
         if (model == null) return;
 
-        // Solid opaque carriers report packedLight == 0 at their own voxel; sample max neighbor light cleanly!
-        int light = resolveRenderLight(be.getLevel(), be.getBlockPos(), packedLight);
-        RenderType rt = mod.contentManager().getBlockDef(logicalId)
+        RenderType rt = defOpt
                 .map(d -> "translucent".equalsIgnoreCase(d.renderType()) ? RenderType.translucent() : RenderType.cutout())
                 .orElse(RenderType.cutout());
 
         poseStack.pushPose();
+        applyCardinalRotation(be, poseStack);
         mc.getBlockRenderer().getModelRenderer().renderModel(
                 poseStack.last(),
                 bufferSource.getBuffer(rt),
@@ -74,6 +109,79 @@ public final class DynamicBlockEntityRenderer implements BlockEntityRenderer<Lua
                 packedOverlay
         );
         poseStack.popPose();
+    }
+
+    private static void renderBlockbenchBlock(
+            LuaCoreBlockEntity be,
+            ContentDefinition.BlockDef def,
+            BlockbenchModelManager.LoadedModel loaded,
+            float partialTick,
+            PoseStack poseStack,
+            MultiBufferSource bufferSource,
+            int light,
+            int overlay
+    ) {
+        AnimationController ctrl = be.clientAnimationController();
+        float dt = be.pollClientDeltaSeconds();
+
+        String requestedAnim = be.syncedAnimationName();
+        if (requestedAnim != null && !requestedAnim.isBlank() && !requestedAnim.equals(ctrl.activeClipName())) {
+            ctrl.play(requestedAnim, be.syncedAnimationSpeed(), null, true, 0.15f);
+        } else if (loaded.model().hasAnimations()) {
+            ctrl.selectAutomaticState(loaded.model(), false, false, false, false, false, false, false, false);
+        }
+
+        List<BlockbenchModel.TimelineEvent> events = ctrl.advance(loaded.model(), dt);
+        dispatchBlockTimelineEvents(be, events);
+
+        MolangEngine.MolangContext mCtx = new MolangEngine.MolangContext();
+        mCtx.lifeTime = be.getLevel() != null ? (be.getLevel().getGameTime() + partialTick) / 20.0 : 0.0;
+        mCtx.animTime = ctrl.activeTimeSec();
+        mCtx.animSpeed = be.syncedAnimationSpeed();
+        Map<String, AnimationController.BonePose> poses = loaded.model().hasAnimations()
+                ? ctrl.evaluatePose(loaded.model(), mCtx, 0f, 0f)
+                : Map.of();
+
+        int tint = def.tintColor() != 0 ? (0xFF000000 | def.tintColor()) : 0xFFFFFFFF;
+        boolean translucent = "translucent".equalsIgnoreCase(def.renderType());
+
+        poseStack.pushPose();
+        poseStack.translate(0.5f, 0.0f, 0.5f);
+        applyCardinalYaw(be, poseStack);
+        BlockbenchMeshRenderer.renderModel(loaded, poses, poseStack, bufferSource, light, overlay, tint, translucent);
+        poseStack.popPose();
+    }
+
+    private static void dispatchBlockTimelineEvents(LuaCoreBlockEntity be, List<BlockbenchModel.TimelineEvent> events) {
+        if (events.isEmpty() || be.getLevel() == null) return;
+        Level level = be.getLevel();
+        BlockPos pos = be.getBlockPos();
+        for (BlockbenchModel.TimelineEvent ev : events) {
+            if ("sound".equals(ev.kind())) {
+                ResourceLocation rl = ResourceLocation.tryParse(ev.value());
+                if (rl != null && BuiltInRegistries.SOUND_EVENT.containsKey(rl)) {
+                    SoundEvent snd = BuiltInRegistries.SOUND_EVENT.get(rl);
+                    level.playLocalSound(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5,
+                            snd, SoundSource.BLOCKS, 0.8f, 1.0f, false);
+                }
+            }
+        }
+    }
+
+    private static void applyCardinalRotation(LuaCoreBlockEntity be, PoseStack poseStack) {
+        if (be.getBlockState().hasProperty(BlockStateProperties.HORIZONTAL_FACING)) {
+            Direction facing = be.getBlockState().getValue(BlockStateProperties.HORIZONTAL_FACING);
+            poseStack.translate(0.5f, 0.5f, 0.5f);
+            poseStack.mulPose(Axis.YP.rotationDegrees(-facing.toYRot()));
+            poseStack.translate(-0.5f, -0.5f, -0.5f);
+        }
+    }
+
+    private static void applyCardinalYaw(LuaCoreBlockEntity be, PoseStack poseStack) {
+        if (be.getBlockState().hasProperty(BlockStateProperties.HORIZONTAL_FACING)) {
+            Direction facing = be.getBlockState().getValue(BlockStateProperties.HORIZONTAL_FACING);
+            poseStack.mulPose(Axis.YP.rotationDegrees(-facing.toYRot()));
+        }
     }
 
     private static int resolveRenderLight(Level level, BlockPos pos, int packedLight) {

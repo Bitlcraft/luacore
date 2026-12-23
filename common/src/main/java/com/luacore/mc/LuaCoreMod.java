@@ -252,9 +252,11 @@ public final class LuaCoreMod {
         contentManager.generateBlockLootTables();
 
         runtime.dispatchLuaEvent("startup.init", null, false, new LuaTable());
-        LuaCoreConstants.LOG.info("LuaCore startup complete: {} startup scripts, {} content scripts ({} items, {} blocks, {} menus).",
+        LuaCoreConstants.LOG.info("LuaCore startup complete: {} startup scripts, {} content scripts ({} items, {} blocks, {} entities, {} fluids, {} portals, {} menus).",
                 startupRes.scriptsLoaded(), contentRes.scriptsLoaded(),
-                contentManager.allItems().size(), contentManager.allBlocks().size(), contentManager.allMenus().size());
+                contentManager.allItems().size(), contentManager.allBlocks().size(),
+                contentManager.allEntities().size(), contentManager.allFluids().size(),
+                contentManager.allPortals().size(), contentManager.allMenus().size());
     }
 
     private void flushContentTagsIntoTagEngine() {
@@ -355,11 +357,12 @@ public final class LuaCoreMod {
         String mode = config.common().packMode;
         var isLoaded = (java.util.function.Predicate<String>) PlatformServices.INSTANCE::isModLoaded;
 
-        // Reload content scripts in Hot-Reload mode (updates ALL callbacks + activates any newly added dynamic items/blocks/menus!)
+        // Reload content scripts in Hot-Reload mode (updates ALL callbacks + activates any newly added dynamic items/blocks/entities/menus!)
         runtime.loadScriptsForSide(folders.root(), ScriptSide.CONTENT, mode, isLoaded);
         contentManager.generateCarrierFallbackModels();
         flushContentTagsIntoTagEngine();
         contentManager.generateBlockLootTables();
+        contentManager.generateEntityBiomeSpawns();
         var serverRes = runtime.loadScriptsForSide(folders.root(), ScriptSide.SERVER, mode, isLoaded);
 
         // Fire data generation events
@@ -369,7 +372,7 @@ public final class LuaCoreMod {
         runtime.dispatchLuaEvent("server.generate_data", null, false, new LuaTable());
 
         // Apply compostable recipes directly to vanilla ComposterBlock.COMPOSTABLES!
-        applyLiveCompostables();
+        vanillaGameplay.applyCompostablesLive();
 
         if (server != null) {
             final boolean shouldPushTextures = config.common().autoReloadClientTextures;
@@ -389,21 +392,6 @@ public final class LuaCoreMod {
         LuaCoreConstants.LOG.info("Reloaded {} server scripts ({} recipes generated, {} loot rules, {} ores).",
                 serverRes.scriptsLoaded(), recipeEngine.generatedRecipes().size(),
                 lootEngine.rules().size(), worldgenEngine.ores().size());
-    }
-
-    private void applyLiveCompostables() {
-        for (String remId : vanillaGameplay.removedCompostables()) {
-            var rl = LuaCoreConstants.parseId(remId);
-            if (BuiltInRegistries.ITEM.containsKey(rl)) {
-                net.minecraft.world.level.block.ComposterBlock.COMPOSTABLES.removeFloat(BuiltInRegistries.ITEM.get(rl));
-            }
-        }
-        for (var spec : vanillaGameplay.compostables()) {
-            var ing = ItemBridge.fromIngredientSpec(com.luacore.runtime.dsl.IngredientSpec.parse(spec.itemOrTag()));
-            for (var stack : ing.getItems()) {
-                net.minecraft.world.level.block.ComposterBlock.COMPOSTABLES.put(stack.getItem(), spec.chance());
-            }
-        }
     }
 
     public void reloadClientScripts() {
@@ -533,6 +521,7 @@ public final class LuaCoreMod {
         return "[LuaCore] Hot-reloaded '" + norm + "' in " + elapsed + " ms ("
                 + contentManager.allItems().size() + " items, "
                 + contentManager.allBlocks().size() + " blocks, "
+                + contentManager.allEntities().size() + " entities, "
                 + contentManager.allMenus().size() + " menus, "
                 + recipeEngine.generatedRecipes().size() + " recipes).";
     }
@@ -587,10 +576,17 @@ public final class LuaCoreMod {
                 List.of(
                         new DocModel.FieldDoc("items", "LuaCoreItems", "Item registration & modification (Auto-Promotion Dual-Engine)"),
                         new DocModel.FieldDoc("blocks", "LuaCoreBlocks", "Block & BlockEntity registration & modification"),
-                        new DocModel.FieldDoc("fluids", "LuaCoreFluids", "Fluid registration"),
+                        new DocModel.FieldDoc("entities", "LuaCoreEntities", "Custom mobs, bosses, NPCs, animals, projectiles, vehicles & displays (Dual-Engine + AI + Abilities)"),
+                        new DocModel.FieldDoc("models", "LuaCoreModels", "3D Blockbench (.bbmodel / .geo.json / .animation.json / .json) registration"),
+                        new DocModel.FieldDoc("fluids", "LuaCoreFluids", "Real FlowingFluid + LiquidBlock + BucketItem registration"),
+                        new DocModel.FieldDoc("portals", "LuaCorePortals", "Custom vertical & flat cross-dimension portals"),
                         new DocModel.FieldDoc("effects", "LuaCoreEffects", "MobEffect registration"),
+                        new DocModel.FieldDoc("tool_tiers", "LuaCoreToolTiers", "Custom tool material tiers"),
+                        new DocModel.FieldDoc("armor_tiers", "LuaCoreArmorTiers", "Custom armor material tiers"),
+                        new DocModel.FieldDoc("tabs", "LuaCoreTabs", "Custom Creative Mode tabs"),
                         new DocModel.FieldDoc("menus", "LuaCoreMenus", "Zero-restart Dynamic Container Menus"),
                         new DocModel.FieldDoc("textures", "LuaCoreTextures", "Inline Base64 PNG & Pixel-Art virtual textures"),
+                        new DocModel.FieldDoc("keybinds", "LuaCoreKeybinds", "Custom client keybinds"),
                         new DocModel.FieldDoc("recipes", "LuaCoreRecipes", "Vanilla, custom & schema-driven recipes"),
                         new DocModel.FieldDoc("tags", "LuaCoreTags", "Registry tag manipulation"),
                         new DocModel.FieldDoc("loot", "LuaCoreLoot", "Built-in LootJS-grade loot engine"),
@@ -601,6 +597,155 @@ public final class LuaCoreMod {
                         new DocModel.FieldDoc("recipe_viewer", "LuaCoreRecipeViewer", "Unified JEI/REI/EMI API"),
                         new DocModel.FieldDoc("hud", "LuaCoreHud", "Painter v2 HUD overlays")
                 ), List.of()));
+
+        model.addClass(new DocModel.ClassDoc("LuaCoreEntities", "Custom Entity registration (Dual-Engine, 11 archetypes, Hybrid AI, Boss Abilities, 3D Blockbench)",
+                List.of(), List.of(
+                        new DocModel.FunctionDoc("register", "Register a custom mob, boss, NPC, animal, tamable, projectile, vehicle, or display entity",
+                                List.of(new DocModel.ParamDoc("id", "string", false, "Namespaced entity ID"),
+                                        new DocModel.ParamDoc("spec", "table", false, "Entity definition table (archetype, model, attributes, ai, abilities, boss_bar, spawn_egg, biome_spawns, projectile, vehicle, tamable, trades, loot, callbacks)")),
+                                "string", false),
+                        new DocModel.FunctionDoc("list", "List all registered custom entity IDs", List.of(), "string[]", false)
+                )));
+
+        model.addClass(new DocModel.ClassDoc("LuaCoreModels", "Native 3D Blockbench (.bbmodel / .geo.json / .animation.json / .json) registration",
+                List.of(), List.of(
+                        new DocModel.FunctionDoc("register_bbmodel", "Register an inline raw JSON or Base64 .bbmodel file into the virtual resource pack",
+                                List.of(new DocModel.ParamDoc("ref", "string", false, "Model reference, e.g. 'my_pack:entity/drake.bbmodel'"),
+                                        new DocModel.ParamDoc("data", "string", false, "Raw .bbmodel JSON or Base64 string")),
+                                "string", false),
+                        new DocModel.FunctionDoc("register_json", "Register a custom Java/Bedrock JSON model table into the virtual resource pack",
+                                List.of(new DocModel.ParamDoc("ref", "string", false, "Model reference"),
+                                        new DocModel.ParamDoc("model", "table", false, "JSON model structure")),
+                                "string", false)
+                )));
+
+        model.addClass(new DocModel.ClassDoc("LuaCoreItems", "Custom Item registration & modification (2D, Base64/Pixel-Art, 3D Blockbench, Armor, Tools, Bows, Staffs)",
+                List.of(), List.of(
+                        new DocModel.FunctionDoc("register", "Register a custom item",
+                                List.of(new DocModel.ParamDoc("id", "string", false, "Namespaced item ID"),
+                                        new DocModel.ParamDoc("spec", "table", false, "Item spec (type, name, durability, tier, food, attributes, model_3d, armor_model, projectile, texture_base64, texture_pixels, callbacks)")),
+                                "string", false),
+                        new DocModel.FunctionDoc("modify", "Patch properties of an existing item",
+                                List.of(new DocModel.ParamDoc("id", "ItemId", false, "Target item ID"),
+                                        new DocModel.ParamDoc("patch", "table", false, "Patch properties (burn_time, etc.)")),
+                                "boolean", false),
+                        new DocModel.FunctionDoc("list_dynamic", "List dynamic carrier items active without restart", List.of(), "string[]", false)
+                )));
+
+        model.addClass(new DocModel.ClassDoc("LuaCoreBlocks", "Custom Block & BlockEntity registration (all block types, 3D Blockbench, FE/Fluid/Inventory machines)",
+                List.of(), List.of(
+                        new DocModel.FunctionDoc("register", "Register a custom block or BlockEntity",
+                                List.of(new DocModel.ParamDoc("id", "string", false, "Namespaced block ID"),
+                                        new DocModel.ParamDoc("spec", "table", false, "Block spec (type, hardness, light, model_3d, side_textures, tint, boxes, block_entity, callbacks)")),
+                                "string", false),
+                        new DocModel.FunctionDoc("modify", "Patch properties of an existing block",
+                                List.of(new DocModel.ParamDoc("id", "BlockId", false, "Target block ID"),
+                                        new DocModel.ParamDoc("patch", "table", false, "Patch properties")),
+                                "boolean", false)
+                )));
+
+        model.addClass(new DocModel.ClassDoc("LuaCoreFluids", "Real FlowingFluid + LiquidBlock + BucketItem registration",
+                List.of(), List.of(
+                        new DocModel.FunctionDoc("register", "Register a real custom fluid with source, flowing, block, and bucket",
+                                List.of(new DocModel.ParamDoc("id", "string", false, "Namespaced fluid ID"),
+                                        new DocModel.ParamDoc("spec", "table", false, "Fluid spec (preset, tint, light, temperature, viscosity, density, tick_rate)")),
+                                "string", false)
+                )));
+
+        model.addClass(new DocModel.ClassDoc("LuaCorePortals", "Custom vertical & flat cross-dimension portal registration",
+                List.of(), List.of(
+                        new DocModel.FunctionDoc("register", "Register a custom dimension portal",
+                                List.of(new DocModel.ParamDoc("id", "string", false, "Namespaced portal ID"),
+                                        new DocModel.ParamDoc("spec", "table", false, "Portal spec (frame_block, ignition_item, destination, return_dimension, tint, flat, before_teleport, after_teleport)")),
+                                "string", false)
+                )));
+
+        model.addClass(new DocModel.ClassDoc("LuaCoreTabs", "Custom Creative Mode tab registration",
+                List.of(), List.of(
+                        new DocModel.FunctionDoc("register", "Register a custom Creative tab",
+                                List.of(new DocModel.ParamDoc("id", "string", false, "Namespaced tab ID"),
+                                        new DocModel.ParamDoc("spec", "table", false, "Tab spec (name, icon, items)")),
+                                "string", false)
+                )));
+
+        model.addClass(new DocModel.ClassDoc("LuaCoreKeybinds", "Client keybind registration",
+                List.of(), List.of(
+                        new DocModel.FunctionDoc("register", "Register a client keybind",
+                                List.of(new DocModel.ParamDoc("id", "string", false, "Keybind ID"),
+                                        new DocModel.ParamDoc("spec", "table", false, "Keybind spec (key, category, on_press)")),
+                                "boolean", false)
+                )));
+
+        model.addClass(new DocModel.ClassDoc("LuaCoreTooltips", "Server-synced static & client dynamic tooltips",
+                List.of(), List.of(
+                        new DocModel.FunctionDoc("add", "Append tooltip lines to matching items",
+                                List.of(new DocModel.ParamDoc("target", "IngredientLike", false, "Item/tag selector"),
+                                        new DocModel.ParamDoc("lines", "table|string", false, "MiniMessage lines")),
+                                "nil", false),
+                        new DocModel.FunctionDoc("dynamic", "Register a live Lua tooltip callback receiving (item, advanced, lines)",
+                                List.of(new DocModel.ParamDoc("target", "IngredientLike", false, "Item/tag selector"),
+                                        new DocModel.ParamDoc("fn", "function", false, "Callback(item, advanced, lines)")),
+                                "nil", false),
+                        new DocModel.FunctionDoc("clear", "Clear existing tooltip lines for matching items",
+                                List.of(new DocModel.ParamDoc("target", "IngredientLike", false, "Item/tag selector")),
+                                "nil", false)
+                )));
+
+        model.addClass(new DocModel.ClassDoc("Entity", "Live Minecraft or custom LuaCore entity wrapper",
+                List.of(
+                        new DocModel.FieldDoc("id", "string", "Logical entity ID (custom ID for LuaCore entities)"),
+                        new DocModel.FieldDoc("uuid", "string", "Entity UUID"),
+                        new DocModel.FieldDoc("x", "number", "X position"),
+                        new DocModel.FieldDoc("y", "number", "Y position"),
+                        new DocModel.FieldDoc("z", "number", "Z position"),
+                        new DocModel.FieldDoc("health", "number", "Current health (living entities)"),
+                        new DocModel.FieldDoc("max_health", "number", "Max health (living entities)"),
+                        new DocModel.FieldDoc("is_player", "boolean", "Whether this entity is a player")
+                ), List.of(
+                        new DocModel.FunctionDoc("play_animation", "Trigger a Blockbench keyframe animation on this custom entity",
+                                List.of(new DocModel.ParamDoc("name", "string", false, "Animation name"),
+                                        new DocModel.ParamDoc("loop", "boolean", true, "Loop animation"),
+                                        new DocModel.ParamDoc("blend_sec", "number", true, "Cross-fade seconds")),
+                                "boolean", true),
+                        new DocModel.FunctionDoc("shoot_projectile", "Fire a custom LuaCore projectile from this entity's look direction",
+                                List.of(new DocModel.ParamDoc("projectile_id", "string", false, "Custom projectile entity ID"),
+                                        new DocModel.ParamDoc("speed", "number", true, "Launch speed")),
+                                "Entity|nil", true),
+                        new DocModel.FunctionDoc("add_effect", "Apply a MobEffect to this entity",
+                                List.of(new DocModel.ParamDoc("effect_id", "MobEffectId", false, "Effect ID"),
+                                        new DocModel.ParamDoc("duration_ticks", "integer", true, "Duration in ticks"),
+                                        new DocModel.ParamDoc("amplifier", "integer", true, "Amplifier (0 = level I)")),
+                                "boolean", true),
+                        new DocModel.FunctionDoc("set_on_fire", "Ignite this entity for the given seconds",
+                                List.of(new DocModel.ParamDoc("seconds", "number", false, "Seconds")),
+                                "nil", true),
+                        new DocModel.FunctionDoc("set_velocity", "Set entity velocity vector (vx, vy, vz)",
+                                List.of(new DocModel.ParamDoc("vx", "number", false, "X velocity"),
+                                        new DocModel.ParamDoc("vy", "number", false, "Y velocity"),
+                                        new DocModel.ParamDoc("vz", "number", false, "Z velocity")),
+                                "nil", true)
+                )));
+
+        model.addClass(new DocModel.ClassDoc("BlockEntity", "LuaCore BlockEntity wrapper (FE energy, fluid tank, inventory, persistent data, 3D animations)",
+                List.of(
+                        new DocModel.FieldDoc("data", "table", "Persistent NBT table (call :mark_dirty() after edits)"),
+                        new DocModel.FieldDoc("energy", "integer", "Stored FE energy"),
+                        new DocModel.FieldDoc("energy_capacity", "integer", "Max FE energy"),
+                        new DocModel.FieldDoc("fluid_amount", "integer", "Stored fluid mB"),
+                        new DocModel.FieldDoc("fluid_capacity", "integer", "Max fluid mB")
+                ), List.of(
+                        new DocModel.FunctionDoc("mark_dirty", "Persist data changes and sync to nearby clients", List.of(), "nil", true),
+                        new DocModel.FunctionDoc("play_animation", "Play a Blockbench animation on this 3D BlockEntity",
+                                List.of(new DocModel.ParamDoc("name", "string", false, "Animation name"),
+                                        new DocModel.ParamDoc("loop", "boolean", true, "Loop"),
+                                        new DocModel.ParamDoc("blend_sec", "number", true, "Cross-fade seconds")),
+                                "nil", true),
+                        new DocModel.FunctionDoc("get_item", "Read ItemStack in inventory slot (0-based)",
+                                List.of(new DocModel.ParamDoc("slot", "integer", false, "Slot index")), "ItemStack", true),
+                        new DocModel.FunctionDoc("set_item", "Write ItemStack into inventory slot (0-based)",
+                                List.of(new DocModel.ParamDoc("slot", "integer", false, "Slot index"),
+                                        new DocModel.ParamDoc("item", "ItemStackLike", false, "Item to set")), "nil", true)
+                )));
 
         for (String[] ev : List.of(
                 new String[]{"startup.init", "startup", "false", "", "Early startup hook"},

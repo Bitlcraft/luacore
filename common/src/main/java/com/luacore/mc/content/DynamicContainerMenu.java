@@ -1,9 +1,11 @@
 package com.luacore.mc.content;
 
 import com.luacore.mc.LuaCoreMod;
+import com.luacore.mc.bridge.ItemBridge;
 import com.luacore.mc.bridge.WorldBridge;
 import com.luacore.runtime.callback.LiveCallbackRegistry;
 import com.luacore.runtime.dsl.ContentDefinition;
+import com.luacore.runtime.dsl.IngredientSpec;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.Container;
 import net.minecraft.world.SimpleContainer;
@@ -18,11 +20,13 @@ import org.squiddev.cobalt.LuaTable;
 import org.squiddev.cobalt.ValueFactory;
 import org.squiddev.cobalt.function.LuaFunction;
 
+import java.util.List;
 import java.util.Optional;
 
 /**
  * 100% Zero-Restart Dynamic Container Menu!
- * Layout (slots, output slots, buttons, progress/energy/fluid bars) is read live from Lua's `MenuDef`.
+ * Layout (slots with Ingredient filters, output slots, buttons, arbitrary custom data_key bars,
+ * custom background textures) is read live from Lua's `MenuDef`.
  */
 public class DynamicContainerMenu extends AbstractContainerMenu {
     private final String menuId;
@@ -31,11 +35,13 @@ public class DynamicContainerMenu extends AbstractContainerMenu {
     private final ContentDefinition.MenuDef definition;
     private final LuaCoreBlockEntity blockEntity;
     private final ContainerData syncedData;
+    private final Player opener;
 
     public DynamicContainerMenu(int containerId, Inventory playerInv, String menuId, BlockPos blockPos) {
         super(LuaCoreDataComponents.DYNAMIC_MENU, containerId);
         this.menuId = menuId;
         this.blockPos = blockPos;
+        this.opener = playerInv.player;
 
         LuaCoreMod mod = LuaCoreMod.getOrNull();
         this.definition = mod != null
@@ -46,7 +52,10 @@ public class DynamicContainerMenu extends AbstractContainerMenu {
         this.blockEntity = foundBe;
         Container resolved = foundBe != null ? foundBe.inventory() : null;
 
-        // Live server->client ContainerData sync: [0]=energy, [1]=energyCap, [2]=fluidAmt, [3]=fluidCap, [4]=progress
+        // Live server->client ContainerData sync:
+        // [0]=energy, [1]=energyCap, [2]=fluidAmt, [3]=fluidCap, [4+i]=custom bar i's `data_key`!
+        List<ContentDefinition.MenuBarDef> bars = definition.bars();
+        int dataCount = 4 + Math.max(1, bars.size());
         if (foundBe != null && !playerInv.player.level().isClientSide()) {
             this.syncedData = new ContainerData() {
                 @Override
@@ -56,19 +65,26 @@ public class DynamicContainerMenu extends AbstractContainerMenu {
                         case 1 -> foundBe.energyCapacity();
                         case 2 -> foundBe.fluidAmountMb();
                         case 3 -> foundBe.fluidCapacityMb();
-                        case 4 -> foundBe.customData().getInt("progress");
-                        default -> 0;
+                        default -> {
+                            int barIdx = index - 4;
+                            String key = (barIdx >= 0 && barIdx < bars.size() && bars.get(barIdx).dataKey() != null
+                                    && !bars.get(barIdx).dataKey().isBlank())
+                                    ? bars.get(barIdx).dataKey()
+                                    : "progress";
+                            yield (int) Math.round(foundBe.customData().contains(key)
+                                    ? foundBe.customData().getDouble(key)
+                                    : foundBe.customData().getInt(key));
+                        }
                     };
                 }
-                @Override
-                public void set(int index, int value) {}
-                @Override
-                public int getCount() { return 5; }
+                @Override public void set(int index, int value) {}
+                @Override public int getCount() { return dataCount; }
             };
         } else {
-            this.syncedData = new SimpleContainerData(5);
+            this.syncedData = new SimpleContainerData(dataCount);
         }
         this.addDataSlots(this.syncedData);
+
         int neededSlots = Math.max(1, definition.slots().size());
         this.container = resolved != null && resolved.getContainerSize() >= neededSlots
                 ? resolved
@@ -76,10 +92,20 @@ public class DynamicContainerMenu extends AbstractContainerMenu {
 
         for (ContentDefinition.MenuSlotDef slotDef : definition.slots()) {
             boolean isOutput = "output".equalsIgnoreCase(slotDef.kind());
-            this.addSlot(new Slot(container, slotDef.index(), slotDef.x(), slotDef.y()) {
+            String filter = slotDef.filterIngredient();
+            int slotIdx = slotDef.index();
+            this.addSlot(new Slot(container, slotIdx, slotDef.x(), slotDef.y()) {
                 @Override
                 public boolean mayPlace(ItemStack stack) {
-                    return !isOutput;
+                    if (isOutput) return false;
+                    if (filter == null || filter.isBlank() || "*".equals(filter)) return true;
+                    return ItemBridge.matchesIngredient(IngredientSpec.parse(filter), stack);
+                }
+
+                @Override
+                public void setChanged() {
+                    super.setChanged();
+                    fireSlotChanged(slotIdx, getItem());
                 }
             });
         }
@@ -96,6 +122,10 @@ public class DynamicContainerMenu extends AbstractContainerMenu {
                 this.addSlot(new Slot(playerInv, col, baseX + col * 18, baseY + 58));
             }
         }
+
+        if (!playerInv.player.level().isClientSide()) {
+            fireLifecycle("on_open", playerInv.player);
+        }
     }
 
     public String menuId() { return menuId; }
@@ -106,6 +136,55 @@ public class DynamicContainerMenu extends AbstractContainerMenu {
     public int syncedFluidAmount() { return syncedData.get(2); }
     public int syncedFluidCapacity() { return syncedData.get(3); }
     public int syncedProgress() { return syncedData.get(4); }
+    public int syncedBarValue(int barIndex) {
+        int idx = 4 + barIndex;
+        return idx < syncedData.getCount() ? syncedData.get(idx) : 0;
+    }
+
+    private void fireSlotChanged(int slotIndex, ItemStack stack) {
+        if (opener.level().isClientSide()) return;
+        LuaCoreMod mod = LuaCoreMod.getOrNull();
+        if (mod == null) return;
+        Optional<LiveCallbackRegistry.CallbackEntry> cb = mod.runtime().callbackRegistry().get(menuId, "on_slot_changed");
+        if (cb.isEmpty() || !(cb.get().callable() instanceof LuaFunction fn)) return;
+        LuaTable ctx = new LuaTable();
+        ctx.rawset("menu_id", ValueFactory.valueOf(menuId));
+        ctx.rawset("slot", ValueFactory.valueOf(slotIndex));
+        ctx.rawset("item", ItemBridge.wrapItemStack(stack));
+        ctx.rawset("player", WorldBridge.wrapPlayer(opener));
+        ctx.rawset("pos", WorldBridge.wrapPos(blockPos));
+        if (blockEntity != null) ctx.rawset("be", blockEntity.asLuaUserdata());
+        try {
+            mod.runtime().invokeFunction(fn, ctx);
+        } catch (Exception e) {
+            mod.reportScriptError("Menu " + menuId + " on_slot_changed", e);
+        }
+    }
+
+    private void fireLifecycle(String hook, Player player) {
+        LuaCoreMod mod = LuaCoreMod.getOrNull();
+        if (mod == null) return;
+        Optional<LiveCallbackRegistry.CallbackEntry> cb = mod.runtime().callbackRegistry().get(menuId, hook);
+        if (cb.isEmpty() || !(cb.get().callable() instanceof LuaFunction fn)) return;
+        LuaTable ctx = new LuaTable();
+        ctx.rawset("menu_id", ValueFactory.valueOf(menuId));
+        ctx.rawset("player", WorldBridge.wrapPlayer(player));
+        ctx.rawset("pos", WorldBridge.wrapPos(blockPos));
+        if (blockEntity != null) ctx.rawset("be", blockEntity.asLuaUserdata());
+        try {
+            mod.runtime().invokeFunction(fn, ctx);
+        } catch (Exception e) {
+            mod.reportScriptError("Menu " + menuId + " " + hook, e);
+        }
+    }
+
+    @Override
+    public void removed(Player player) {
+        super.removed(player);
+        if (!player.level().isClientSide()) {
+            fireLifecycle("on_close", player);
+        }
+    }
 
     @Override
     public boolean clickMenuButton(Player player, int buttonIndex) {
@@ -166,6 +245,6 @@ public class DynamicContainerMenu extends AbstractContainerMenu {
     }
 
     private static ContentDefinition.MenuDef defaultDef(String menuId) {
-        return new ContentDefinition.MenuDef(menuId, menuId, 176, 166, "", true, 8, 84, java.util.List.of(), java.util.List.of(), java.util.List.of());
+        return new ContentDefinition.MenuDef(menuId, menuId, 176, 166, "", true, 8, 84, List.of(), List.of(), List.of());
     }
 }
