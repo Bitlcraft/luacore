@@ -26,6 +26,7 @@ import com.luacore.runtime.dsl.ContentDefinition;
 import com.luacore.runtime.dsl.HudWidgetSpec;
 import com.mojang.blaze3d.platform.InputConstants;
 import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.loader.api.FabricLoader;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.item.v1.ItemTooltipCallback;
@@ -183,6 +184,10 @@ public final class LuaCoreFabricClient implements ClientModInitializer {
 
         ClientLifecycleEvents.CLIENT_STARTED.register(client ->
                 ClientRuntimeHelper.applySafeWindowIcon(mod, mod.config().client().windowIcon));
+
+        if (FabricLoader.getInstance().isModLoaded("trinkets")) {
+            com.luacore.fabric.compat.TrinketsClientCompatFabric.initClient(mod);
+        }
 
         // 5. Keybinds (`luacore.keybinds.register(...)`)
         mod.reloadClientScripts();

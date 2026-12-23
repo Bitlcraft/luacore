@@ -37,7 +37,9 @@ import net.minecraft.world.level.material.FlowingFluid;
 import net.minecraft.world.level.material.Fluid;
 import net.minecraft.world.level.material.Fluids;
 import net.neoforged.bus.api.IEventBus;
+import net.neoforged.fml.ModList;
 import net.neoforged.fml.common.Mod;
+import net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent;
 import net.neoforged.neoforge.capabilities.Capabilities;
 import net.neoforged.neoforge.capabilities.RegisterCapabilitiesEvent;
 import net.neoforged.neoforge.common.ItemAbilities;
@@ -87,6 +89,11 @@ public final class LuaCoreNeoForge {
         LuaCoreMod mod = LuaCoreMod.init();
 
         modBus.addListener((RegisterEvent event) -> onRegister(event, mod));
+        modBus.addListener((FMLCommonSetupEvent event) -> event.enqueueWork(() -> {
+            if (ModList.get().isLoaded("curios")) {
+                com.luacore.neoforge.compat.CuriosCompatNeoForge.initCommon(mod);
+            }
+        }));
         modBus.addListener((EntityAttributeCreationEvent event) -> registerEntityAttributes(event, mod));
         modBus.addListener((RegisterCapabilitiesEvent event) -> registerCapabilities(event));
         modBus.addListener((AddPackFindersEvent event) ->

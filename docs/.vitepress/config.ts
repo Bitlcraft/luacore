@@ -69,7 +69,8 @@ export default defineConfig({
               { text: 'Folder Structure & Reloading', link: '/guide/folders-and-reloading' },
               { text: 'Core Concepts (Items, NBT, Data)', link: '/guide/core-concepts' },
               { text: 'IDE Setup & LuaLS Autocomplete', link: '/guide/ide-and-tooling' },
-              { text: 'Commands & Profiler', link: '/guide/commands' }
+              { text: 'Commands & Profiler', link: '/guide/commands' },
+              { text: 'Exact API & .bbmodel Schema', link: '/guide/api-reference' }
             ]
           },
           {
@@ -80,6 +81,7 @@ export default defineConfig({
               { text: 'Blocks & BlockEntities', link: '/content/blocks' },
               { text: 'Custom Entities, Bosses & AI', link: '/content/entities' },
               { text: '3D Blockbench Models & Molang', link: '/content/models-3d' },
+              { text: 'Curios API & Trinkets (3D)', link: '/content/curios-and-trinkets' },
               { text: 'Fluids, Portals, Tiers & Tabs', link: '/content/fluids-effects-tiers' },
               { text: 'Modifying Vanilla & Modded Content', link: '/content/modification' }
             ]
@@ -152,7 +154,8 @@ export default defineConfig({
               { text: 'Структура папок и перезагрузка', link: '/ru/guide/folders-and-reloading' },
               { text: 'Базовые концепты (ItemStack, NBT, Data)', link: '/ru/guide/core-concepts' },
               { text: 'VS Code и автодополнение LuaLS', link: '/ru/guide/ide-and-tooling' },
-              { text: 'Команды и профайлер', link: '/ru/guide/commands' }
+              { text: 'Команды и профайлер', link: '/ru/guide/commands' },
+              { text: 'Точный API и схема .bbmodel', link: '/ru/guide/api-reference' }
             ]
           },
           {
@@ -163,6 +166,7 @@ export default defineConfig({
               { text: 'Блоки и BlockEntities (энергия/жидкости)', link: '/ru/content/blocks' },
               { text: 'Кастомные сущности, боссы и AI', link: '/ru/content/entities' },
               { text: '3D-модели Blockbench и Molang', link: '/ru/content/models-3d' },
+              { text: 'Curios API и Trinkets (3D)', link: '/ru/content/curios-and-trinkets' },
               { text: 'Жидкости, порталы, тиры и вкладки', link: '/ru/content/fluids-effects-tiers' },
               { text: 'Модификация ванили и модов', link: '/ru/content/modification' }
             ]
@@ -238,7 +242,8 @@ export default defineConfig({
               { text: '目录结构与热重载', link: '/zh/guide/folders-and-reloading' },
               { text: '核心概念 (物品/NBT/组件)', link: '/zh/guide/core-concepts' },
               { text: 'VS Code 与 LuaLS 自动补全', link: '/zh/guide/ide-and-tooling' },
-              { text: '内置命令与性能分析器', link: '/zh/guide/commands' }
+              { text: '内置命令与性能分析器', link: '/zh/guide/commands' },
+              { text: '完整 API 与 .bbmodel 规范', link: '/zh/guide/api-reference' }
             ]
           },
           {
@@ -249,6 +254,7 @@ export default defineConfig({
               { text: '方块与方块实体', link: '/zh/content/blocks' },
               { text: '自定义实体、Boss 与混合 AI', link: '/zh/content/entities' },
               { text: 'Blockbench 3D 模型与 Molang', link: '/zh/content/models-3d' },
+              { text: 'Curios API 与 Trinkets (3D)', link: '/zh/content/curios-and-trinkets' },
               { text: '流体、传送门、材质等级与创造标签', link: '/zh/content/fluids-effects-tiers' },
               { text: '修改原版与模组内容', link: '/zh/content/modification' }
             ]

@@ -63,4 +63,28 @@ public interface PlatformServices {
     boolean registerNativeEvent(String eventClassName, String priority, LuaFunction callback, ScriptSide side);
 
     void clearNativeEvents(ScriptSide side);
+
+    // Optional Curios (NeoForge) / Trinkets (Fabric) accessory queries (safe empty defaults when not installed)
+    default List<net.minecraft.world.item.ItemStack> getEquippedAccessories(
+            net.minecraft.world.entity.LivingEntity entity,
+            @org.jetbrains.annotations.Nullable String slotFilter
+    ) {
+        return List.of();
+    }
+
+    default boolean hasEquippedAccessory(net.minecraft.world.entity.LivingEntity entity, String logicalItemId) {
+        return countEquippedAccessory(entity, logicalItemId) > 0;
+    }
+
+    default int countEquippedAccessory(net.minecraft.world.entity.LivingEntity entity, String logicalItemId) {
+        if (entity == null || logicalItemId == null || logicalItemId.isBlank()) return 0;
+        String norm = com.luacore.runtime.dsl.ItemSpec.normalizeId(logicalItemId);
+        int total = 0;
+        for (net.minecraft.world.item.ItemStack st : getEquippedAccessories(entity, null)) {
+            if (!st.isEmpty() && norm.equals(com.luacore.mc.bridge.ItemBridge.logicalItemId(st))) {
+                total += st.getCount();
+            }
+        }
+        return total;
+    }
 }

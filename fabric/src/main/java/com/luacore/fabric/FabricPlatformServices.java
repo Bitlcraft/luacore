@@ -161,4 +161,15 @@ public final class FabricPlatformServices implements PlatformServices {
     public void clearNativeEvents(ScriptSide side) {
         // Clears tracked dynamic Fabric event hooks on reload
     }
+
+    @Override
+    public List<net.minecraft.world.item.ItemStack> getEquippedAccessories(
+            net.minecraft.world.entity.LivingEntity entity,
+            @org.jetbrains.annotations.Nullable String slotFilter
+    ) {
+        if (FabricLoader.getInstance().isModLoaded("trinkets")) {
+            return com.luacore.fabric.compat.TrinketsCompatFabric.getEquippedAccessories(entity, slotFilter);
+        }
+        return List.of();
+    }
 }

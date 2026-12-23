@@ -251,13 +251,56 @@ luacore.portals.register("my_pack:ruby_gate", {
     end,
 })
 
--- 10. Custom Creative Tab collecting all 3D & Entity showcase items!
+-- 10. Optional Curios API (NeoForge) / Trinkets (Fabric) 3D Wearable Accessory!
+luacore.curios.register_slot("necklace", { size = 1 })
+
+luacore.items.register("my_pack:ember_amulet", {
+    type = "basic",
+    name = "<gold><bold>Amulet of the Ember Core</bold></gold>",
+    rarity = "epic",
+    glow = true,
+    fire_resistant = true,
+    model_3d = "my_pack:entity/ember_bolt.bbmodel",
+    tab = "my_pack:showcase_tab",
+    tooltips = {
+        "<gold>Equip in a Curios / Trinkets Necklace slot!</gold>",
+        "<gray>Grants +6 Max Health, Piglin neutrality, Fortune +1, and periodic Fire Resistance.</gray>",
+    },
+    curio = {
+        slot = "necklace",
+        equip_from_use = true,
+        tick_interval = 60,
+        drop_rule = "keep",
+        makes_piglins_neutral = true,
+        fortune = 1,
+        render_3d = true,
+        attach_bone = "body",
+        offset = { 0.0, 0.22, -0.22 },
+        scale = 0.42,
+        attributes = {
+            { attribute = "minecraft:generic.max_health", amount = 6.0, operation = "add_value" },
+        },
+        on_equip = function(ctx)
+            if not ctx.is_client and ctx.player then
+                ctx.player:actionbar("<gold>Ember Amulet attuned!</gold>")
+            end
+        end,
+        on_tick = function(ctx)
+            if not ctx.is_client and ctx.entity then
+                ctx.entity:add_effect("minecraft:fire_resistance", 100, 0)
+            end
+        end,
+    },
+})
+
+-- 11. Custom Creative Tab collecting all 3D & Entity showcase items!
 luacore.tabs.register("my_pack:showcase_tab", {
     name = "<gold>LuaCore 3D Showcase</gold>",
     icon = "my_pack:ember_staff",
     items = {
         "my_pack:ruby_crown",
         "my_pack:ember_staff",
+        "my_pack:ember_amulet",
         "my_pack:arcane_pedestal",
         "my_pack:orichalcum_slab",
         "my_pack:ember_golem_spawn_egg",

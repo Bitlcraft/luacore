@@ -34,6 +34,43 @@ luacore.recipe_viewer.info("my_pack:ember_staff", {
 })
 luacore.recipe_viewer.hide("minecraft:wooden_hoe")
 
+-- Custom JEI Category for our LuaCore BlockEntity machine (`my_pack:ruby_infuser`)!
+luacore.recipe_viewer.register_category("my_pack:ruby_infuser", {
+    title = "<red><bold>Ruby Infusion</bold></red>",
+    icon = "my_pack:ruby_infuser",
+    catalysts = { "my_pack:ruby_infuser" },
+    width = 148,
+    height = 60,
+    slots = {
+        { id = "in_a", role = "input",  x = 18,  y = 18 },
+        { id = "in_b", role = "input",  x = 40,  y = 18 },
+        { id = "out",  role = "output", x = 112, y = 18 },
+    },
+    arrows = {
+        { kind = "arrow", x = 72, y = 19, duration = 60 },
+    },
+    labels = {
+        { x = 74, y = 46, text = "<gold>{energy} FE</gold>  <gray>({time}s)</gray>", centered = true },
+    },
+})
+
+luacore.recipe_viewer.add_recipe("my_pack:ruby_infuser", {
+    id = "my_pack:infuse_ruby_blade",
+    slots = {
+        in_a = "minecraft:diamond_sword",
+        in_b = "4x my_pack:crystal_berry",
+        out  = "my_pack:ruby_blade",
+    },
+    data = { energy = "2,500", time = "3.0" },
+})
+
+luacore.recipe_viewer.add_recipe("my_pack:ruby_infuser", {
+    id = "my_pack:infuse_ember_amulet",
+    inputs = { "minecraft:gold_ingot", "2x my_pack:orichalcum_ingot" },
+    outputs = { "my_pack:ember_amulet" },
+    data = { energy = "5,000", time = "5.0" },
+})
+
 -- 3. Custom Client Keybind (`V` = GLFW 86)
 luacore.keybinds.register("key.my_pack.inspect_status", {
     key = 86,

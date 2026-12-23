@@ -30,6 +30,7 @@ dependencies {
 
     compileOnly project(':common')
     modCompileOnly "mezz.jei:jei-1.21.1-common-api:${project.jei_version}"
+    modCompileOnly "dev.emi:trinkets:${project.trinkets_version}"
     implementation project(':runtime')
     include project(':runtime')
 

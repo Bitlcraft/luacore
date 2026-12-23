@@ -30,6 +30,7 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.level.block.Block;
 import net.neoforged.bus.api.IEventBus;
+import net.neoforged.fml.ModList;
 import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
 import net.neoforged.neoforge.client.event.*;
 import net.neoforged.neoforge.client.extensions.common.IClientFluidTypeExtensions;
@@ -54,7 +55,12 @@ public final class LuaCoreNeoForgeClient {
         modBus.addListener((FMLClientSetupEvent e) -> {
             LuaCoreMod mod = LuaCoreMod.get();
             mod.reloadClientScripts();
-            e.enqueueWork(() -> ClientRuntimeHelper.applySafeWindowIcon(mod, mod.config().client().windowIcon));
+            e.enqueueWork(() -> {
+                ClientRuntimeHelper.applySafeWindowIcon(mod, mod.config().client().windowIcon);
+                if (ModList.get().isLoaded("curios")) {
+                    com.luacore.neoforge.compat.CuriosClientCompatNeoForge.initClient(mod);
+                }
+            });
         });
 
         modBus.addListener((RegisterClientReloadListenersEvent e) ->

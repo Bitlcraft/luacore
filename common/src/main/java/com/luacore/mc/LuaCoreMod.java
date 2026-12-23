@@ -273,6 +273,7 @@ public final class LuaCoreMod {
                 tagEngine.addDirect("item", tag, block.id());
             }
         }
+        contentManager.generateCurioDatapacks(tagEngine);
     }
 
     public void onServerStarting(MinecraftServer server) {
@@ -594,9 +595,41 @@ public final class LuaCoreMod {
                         new DocModel.FieldDoc("gameplay", "LuaCoreGameplay", "Trades, brewing, compostables, fuels, strippables"),
                         new DocModel.FieldDoc("events", "LuaCoreEvents", "Target-indexed priority EventBus"),
                         new DocModel.FieldDoc("tooltips", "LuaCoreTooltips", "Server-synced & dynamic tooltips"),
-                        new DocModel.FieldDoc("recipe_viewer", "LuaCoreRecipeViewer", "Unified JEI/REI/EMI API"),
+                        new DocModel.FieldDoc("recipe_viewer", "LuaCoreRecipeViewer", "Unified JEI/REI/EMI API (including custom machine categories!)"),
+                        new DocModel.FieldDoc("curios", "LuaCoreCurios", "Optional Curios API (NeoForge) & Trinkets (Fabric) slot registration"),
+                        new DocModel.FieldDoc("trinkets", "LuaCoreCurios", "Alias for luacore.curios"),
                         new DocModel.FieldDoc("hud", "LuaCoreHud", "Painter v2 HUD overlays")
                 ), List.of()));
+
+        model.addClass(new DocModel.ClassDoc("LuaCoreCurios", "Optional Curios API (NeoForge) & Trinkets (Fabric) slot & accessory registration",
+                List.of(), List.of(
+                        new DocModel.FunctionDoc("register_slot", "Register or expand a Curios/Trinkets slot on players",
+                                List.of(new DocModel.ParamDoc("slot_id", "string", false, "Slot ID (e.g. 'ring', 'artifact', 'chest/amulet')"),
+                                        new DocModel.ParamDoc("spec", "table", false, "{ size, order, group, icon, entities }")),
+                                "string", false)
+                )));
+
+        model.addClass(new DocModel.ClassDoc("LuaCoreRecipeViewer", "Unified JEI/REI/EMI API including custom machine categories",
+                List.of(), List.of(
+                        new DocModel.FunctionDoc("register_category", "Register a custom JEI recipe category for a custom crafting station or machine",
+                                List.of(new DocModel.ParamDoc("id", "string", false, "Category ID (e.g. 'my_pack:ruby_infuser')"),
+                                        new DocModel.ParamDoc("spec", "table", false, "{ title, icon, catalysts, width, height, background, slots, arrows, labels }")),
+                                "string", false),
+                        new DocModel.FunctionDoc("add_recipe", "Add a recipe entry to a custom JEI recipe category (hot-reloads live!)",
+                                List.of(new DocModel.ParamDoc("category_id", "string", false, "Registered category ID"),
+                                        new DocModel.ParamDoc("recipe", "table", false, "{ id, slots, inputs, outputs, data, labels }")),
+                                "string", false),
+                        new DocModel.FunctionDoc("info", "Add a JEI information tab for an item or tag",
+                                List.of(new DocModel.ParamDoc("target", "IngredientLike", false, "Target item/tag"),
+                                        new DocModel.ParamDoc("lines", "table|string", false, "MiniMessage description lines")),
+                                "boolean", false),
+                        new DocModel.FunctionDoc("hide", "Hide items from JEI search",
+                                List.of(new DocModel.ParamDoc("target", "IngredientLike", false, "Item/tag filter")), "boolean", false),
+                        new DocModel.FunctionDoc("remove_category", "Hide a JEI recipe category by ID",
+                                List.of(new DocModel.ParamDoc("category_id", "string", false, "Category ResourceLocation")), "boolean", false),
+                        new DocModel.FunctionDoc("remove_recipe", "Hide a specific recipe in JEI by ID",
+                                List.of(new DocModel.ParamDoc("recipe_id", "string", false, "Recipe ResourceLocation")), "boolean", false)
+                )));
 
         model.addClass(new DocModel.ClassDoc("LuaCoreEntities", "Custom Entity registration (Dual-Engine, 11 archetypes, Hybrid AI, Boss Abilities, 3D Blockbench)",
                 List.of(), List.of(

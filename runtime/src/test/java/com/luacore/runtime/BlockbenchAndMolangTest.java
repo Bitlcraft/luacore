@@ -330,4 +330,41 @@ class BlockbenchAndMolangTest {
             assertEquals(e.getValue(), def.carrierKey(), "Archetype " + e.getKey());
         }
     }
+
+    @Test
+    void curioDefSlotMatchingTrinketMappingAndJeiCategorySpec() {
+        ContentDefinition.CurioDef ring = new ContentDefinition.CurioDef(
+                List.of("ring", "necklace"), true, 20, "keep",
+                true, false, false, 1, 0, List.of(), Map.of("charm", 1),
+                null, true, "auto", null, null, 1.0f
+        );
+        assertTrue(ring.matchesCuriosSlot("ring"));
+        assertTrue(ring.matchesCuriosSlot("necklace"));
+        assertFalse(ring.matchesCuriosSlot("back"));
+        assertTrue(ring.matchesTrinketsSlot("hand", "ring"));
+        assertTrue(ring.matchesTrinketsSlot("offhand", "ring"));
+        assertTrue(ring.matchesTrinketsSlot("chest", "necklace"));
+        assertFalse(ring.matchesTrinketsSlot("feet", "shoes"));
+        assertEquals("right_arm", ring.resolvedAttachBone());
+
+        ContentDefinition.CurioDef wings = new ContentDefinition.CurioDef(
+                List.of("back"), true, 10, "default",
+                false, false, false, 0, 0, List.of(), Map.of(),
+                "my_pack:item/wings.bbmodel", true, "auto", new float[]{0f, 0.1f, 0.2f}, null, 1.2f
+        );
+        assertTrue(wings.matchesTrinketsSlot("chest", "cape"));
+        assertTrue(wings.matchesTrinketsSlot("chest", "back"));
+        assertEquals("body", wings.resolvedAttachBone());
+
+        var cat = new com.luacore.runtime.dsl.JeiCategorySpec.CategoryDef(
+                "my_pack:ruby_infuser", "<red>Ruby Infusion</red>", "my_pack:ruby_infuser",
+                List.of(), 148, 60, null, 0, 0, 256, 256,
+                List.of(new com.luacore.runtime.dsl.JeiCategorySpec.SlotLayout("in_a", "input", "item", 18, 18, 1000, true)),
+                List.of(new com.luacore.runtime.dsl.JeiCategorySpec.ArrowSpec("arrow", 72, 19, 60)),
+                List.of(new com.luacore.runtime.dsl.JeiCategorySpec.TextLabelSpec(74, 46, "{energy} FE ({time}s)", 0, false, true))
+        );
+        assertEquals(List.of("my_pack:ruby_infuser"), cat.catalysts());
+        assertEquals("2,500 FE (3.0s)", com.luacore.runtime.dsl.JeiCategorySpec.interpolate(
+                cat.labels().get(0).text(), Map.of("energy", "2,500", "time", "3.0")));
+    }
 }

@@ -17,6 +17,7 @@ import com.luacore.runtime.dsl.ContentDefinition;
 import com.luacore.runtime.dsl.ItemSpec;
 import com.luacore.runtime.event.EventResult;
 import net.fabricmc.api.ModInitializer;
+import net.fabricmc.loader.api.FabricLoader;
 import net.fabricmc.fabric.api.biome.v1.BiomeModifications;
 import net.fabricmc.fabric.api.biome.v1.BiomeSelectors;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
@@ -80,6 +81,9 @@ public final class LuaCoreFabric implements ModInitializer {
     public void onInitialize() {
         LuaCoreMod mod = LuaCoreMod.init();
         registerContentAndCarriers(mod);
+        if (FabricLoader.getInstance().isModLoaded("trinkets")) {
+            com.luacore.fabric.compat.TrinketsCompatFabric.initCommon(mod);
+        }
         registerNetworking();
         registerEvents(mod);
     }

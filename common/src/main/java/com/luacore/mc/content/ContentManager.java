@@ -75,6 +75,7 @@ public final class ContentManager {
     private final Map<String, ContentDefinition.CreativeTabDef> creativeTabs = new ConcurrentHashMap<>();
     private final Map<String, ContentDefinition.MenuDef> menus = new ConcurrentHashMap<>();
     private final Map<String, ContentDefinition.PortalDef> portals = new ConcurrentHashMap<>();
+    private final Map<String, ContentDefinition.CurioSlotDef> curioSlots = new ConcurrentHashMap<>();
 
     // Remote server-pushed definitions (take precedence while connected to a LuaCore server!)
     private final Map<String, ContentDefinition.ItemDef> remoteItems = new ConcurrentHashMap<>();
@@ -298,6 +299,25 @@ public final class ContentManager {
             }
         }));
         lc.rawset("textures", texturesTbl);
+
+        // luacore.curios / luacore.trinkets (Optional Curios API / Trinkets custom slot registration!)
+        LuaTable curiosTbl = new LuaTable();
+        curiosTbl.rawset("register_slot", LibFunction.create((s, idVal, specVal) -> {
+            LuaTable t = specVal.checkTable();
+            String id = idVal.checkString().trim().toLowerCase(Locale.ROOT);
+            ContentDefinition.CurioSlotDef slotDef = new ContentDefinition.CurioSlotDef(
+                    id,
+                    LuaValueCodec.optString(t, "group", LuaValueCodec.optString(t, "trinket_group", null)),
+                    LuaValueCodec.optInt(t, "size", LuaValueCodec.optInt(t, "amount", 1)),
+                    LuaValueCodec.optInt(t, "order", 100),
+                    LuaValueCodec.optString(t, "icon", null),
+                    LuaValueCodec.toStringList(t.rawget("entities"))
+            );
+            curioSlots.put(slotDef.id(), slotDef);
+            return ValueFactory.valueOf(slotDef.id());
+        }));
+        lc.rawset("curios", curiosTbl);
+        lc.rawset("trinkets", curiosTbl);
     }
 
     private static String normalizeModelAssetPath(String rawRef, String defaultExt) {
@@ -488,6 +508,98 @@ public final class ContentManager {
     public Collection<ContentDefinition.FluidDef> allFluids() { return Collections.unmodifiableCollection(fluids.values()); }
     public Collection<ContentDefinition.MobEffectDef> allMobEffects() { return Collections.unmodifiableCollection(mobEffects.values()); }
     public Collection<ContentDefinition.CreativeTabDef> allCreativeTabs() { return Collections.unmodifiableCollection(creativeTabs.values()); }
+    public Collection<ContentDefinition.CurioSlotDef> allCurioSlots() { return Collections.unmodifiableCollection(curioSlots.values()); }
+
+    /**
+     * Generates Curios (NeoForge) and Trinkets (Fabric) item tags, slot validators (`luacore:dynamic_curio`),
+     * and player entity slot bindings cleanly into LuaCore's virtual datapack!
+     */
+    public void generateCurioDatapacks(com.luacore.mc.data.TagEngine tagEngine) {
+        Set<String> usedCuriosSlots = new LinkedHashSet<>();
+        Set<String> usedTrinketSlots = new LinkedHashSet<>();
+
+        for (ContentDefinition.CurioSlotDef sDef : curioSlots.values()) {
+            usedCuriosSlots.add(sDef.id());
+            String[] pair = ContentDefinition.CurioDef.mapToTrinketSlotPair(
+                    sDef.trinketGroup() != null && !sDef.id().contains("/")
+                            ? sDef.trinketGroup() + "/" + sDef.id()
+                            : sDef.id());
+            usedTrinketSlots.add(pair[0] + "/" + pair[1]);
+        }
+
+        for (ContentDefinition.ItemDef item : allItems()) {
+            ContentDefinition.CurioDef curio = item.curio();
+            if (curio == null) continue;
+            boolean isNative = BuiltInRegistries.ITEM.containsKey(LuaCoreConstants.parseId(item.id()));
+            for (String rawSlot : curio.slots()) {
+                String cSlot = rawSlot.contains("/") ? rawSlot.substring(rawSlot.indexOf('/') + 1) : rawSlot;
+                usedCuriosSlots.add(cSlot);
+                String[] tPair = ContentDefinition.CurioDef.mapToTrinketSlotPair(rawSlot);
+                String tKey = tPair[0] + "/" + tPair[1];
+                usedTrinketSlots.add(tKey);
+
+                if (isNative && tagEngine != null) {
+                    tagEngine.addDirect("item", "curios:" + cSlot, item.id());
+                    tagEngine.addDirect("item", "trinkets:" + tKey, item.id());
+                }
+            }
+        }
+
+        if (usedCuriosSlots.isEmpty() && usedTrinketSlots.isEmpty()) return;
+
+        // 1. NeoForge Curios slot definitions (adds `luacore:dynamic_curio` validator so dynamic items work zero-restart!)
+        for (String slotId : usedCuriosSlots) {
+            JsonObject slotJson = new JsonObject();
+            ContentDefinition.CurioSlotDef custom = curioSlots.get(slotId);
+            if (custom != null) {
+                slotJson.addProperty("size", custom.size());
+                slotJson.addProperty("order", custom.order());
+                if (custom.icon() != null && !custom.icon().isBlank()) {
+                    slotJson.addProperty("icon", custom.icon());
+                }
+            }
+            JsonArray validators = new JsonArray();
+            validators.add("curios:tag");
+            validators.add("luacore:dynamic_curio");
+            slotJson.add("validators", validators);
+            virtualPacks.putDataJson("data/luacore/curios/slots/" + slotId + ".json", slotJson);
+        }
+        JsonObject curiosEnt = new JsonObject();
+        JsonArray entArr = new JsonArray();
+        entArr.add("player");
+        curiosEnt.add("entities", entArr);
+        JsonArray slotArr = new JsonArray();
+        usedCuriosSlots.forEach(slotArr::add);
+        curiosEnt.add("slots", slotArr);
+        virtualPacks.putDataJson("data/luacore/curios/entities/luacore_slots.json", curiosEnt);
+
+        // 2. Fabric Trinkets slot definitions & player entity bindings
+        for (String tKey : usedTrinketSlots) {
+            String[] parts = tKey.split("/", 2);
+            if (parts.length != 2) continue;
+            JsonObject tSlot = new JsonObject();
+            ContentDefinition.CurioSlotDef custom = curioSlots.get(parts[1]);
+            if (custom != null) {
+                tSlot.addProperty("amount", custom.size());
+                if (custom.icon() != null && !custom.icon().isBlank()) {
+                    tSlot.addProperty("icon", custom.icon());
+                }
+            }
+            JsonArray preds = new JsonArray();
+            preds.add("trinkets:tag");
+            preds.add("luacore:dynamic_curio");
+            tSlot.add("validator_predicates", preds);
+            virtualPacks.putDataJson("data/trinkets/slots/" + parts[0] + "/" + parts[1] + ".json", tSlot);
+        }
+        JsonObject trinketsEnt = new JsonObject();
+        JsonArray tEnts = new JsonArray();
+        tEnts.add("player");
+        trinketsEnt.add("entities", tEnts);
+        JsonArray tSlots = new JsonArray();
+        usedTrinketSlots.forEach(tSlots::add);
+        trinketsEnt.add("slots", tSlots);
+        virtualPacks.putDataJson("data/trinkets/entities/luacore.json", trinketsEnt);
+    }
     public Optional<ContentDefinition.ToolTierDef> getToolTier(String id) {
         if (id == null) return Optional.empty();
         ContentDefinition.ToolTierDef exact = toolTiers.get(ItemSpec.normalizeId(id));
@@ -921,10 +1033,27 @@ public final class ContentManager {
         registerCallbacks(def.id(), rawTable, List.of(
                 "on_use", "on_finish_using", "on_release_using", "on_hurt_enemy", "on_mine_block", "on_eat"
         ));
+        LuaValue curioVal = rawTable.rawget("curio");
+        if (curioVal.isNil()) curioVal = rawTable.rawget("trinket");
+        if (curioVal instanceof LuaTable ct) {
+            ScriptSide side = runtime.activeLoadingSide();
+            String loc = runtime.activeChunkName();
+            registerNamedCallback(def.id(), "curio_tick", ct.rawget("on_tick"), side, loc);
+            registerNamedCallback(def.id(), "curio_equip", ct.rawget("on_equip"), side, loc);
+            registerNamedCallback(def.id(), "curio_unequip", ct.rawget("on_unequip"), side, loc);
+            registerNamedCallback(def.id(), "curio_can_equip", ct.rawget("can_equip"), side, loc);
+            registerNamedCallback(def.id(), "curio_can_unequip", ct.rawget("can_unequip"), side, loc);
+        }
         registerInlineItemTextures(def, rawTable);
         generateItemAssets(def);
         if (!bootPhase && !nativeBootItems.contains(def.id())) {
             LuaCoreConstants.LOG.info("[Dual-Engine] Hot-activated dynamic item '{}' without restart!", def.id());
+        }
+    }
+
+    private void registerNamedCallback(String contentId, String hookName, LuaValue fnVal, ScriptSide side, String loc) {
+        if (fnVal != null && !fnVal.isNil() && fnVal.type() == Constants.TFUNCTION) {
+            runtime.callbackRegistry().register(contentId, hookName, side, fnVal, loc);
         }
     }
 
@@ -1405,13 +1534,25 @@ public final class ContentManager {
             }
         }
 
+        ContentDefinition.CurioDef curio = null;
+        LuaValue curioVal = t.rawget("curio");
+        if (curioVal.isNil()) curioVal = t.rawget("trinket");
+        if (curioVal instanceof LuaTable ct) {
+            curio = parseCurioDef(ct);
+        } else if (curioVal.isString()) {
+            curio = new ContentDefinition.CurioDef(
+                    List.of(curioVal.toString()), true, 20, "default",
+                    false, false, false, 0, 0, List.of(), Map.of(),
+                    null, true, "auto", null, null, 1.0f);
+        }
+
         return new ContentDefinition.ItemDef(
                 id,
                 parseMode(LuaValueCodec.optString(t, "mode", "auto")),
                 LuaValueCodec.optString(t, "type", "basic"),
                 LuaValueCodec.optString(t, "name", null),
                 LuaValueCodec.optString(t, "translation_key", null),
-                LuaValueCodec.optInt(t, "max_stack_size", LuaValueCodec.optInt(t, "stack_size", 64)),
+                LuaValueCodec.optInt(t, "max_stack_size", LuaValueCodec.optInt(t, "stack_size", curio != null ? 1 : 64)),
                 LuaValueCodec.optInt(t, "durability", LuaValueCodec.optInt(t, "max_damage", 0)),
                 LuaValueCodec.optInt(t, "burn_time", 0),
                 LuaValueCodec.optBool(t, "fire_resistant", false),
@@ -1440,8 +1581,68 @@ public final class ContentManager {
                 LuaValueCodec.optString(t, "model_bbmodel_base64", null),
                 LuaValueCodec.optString(t, "armor_model", null),
                 LuaValueCodec.optString(t, "projectile", null),
-                LuaValueCodec.optString(t, "spawn_entity", null)
+                LuaValueCodec.optString(t, "spawn_entity", null),
+                curio
         );
+    }
+
+    private static ContentDefinition.CurioDef parseCurioDef(LuaTable ct) throws LuaError {
+        List<String> slots = LuaValueCodec.toStringList(ct.rawget("slots"));
+        if (slots.isEmpty() && !ct.rawget("slot").isNil()) {
+            slots = LuaValueCodec.toStringList(ct.rawget("slot"));
+        }
+        List<ContentDefinition.AttributeModDef> attrs = new ArrayList<>();
+        if (ct.rawget("attributes") instanceof LuaTable at) {
+            for (int i = 1; i <= at.length(); i++) {
+                if (at.rawget(i) instanceof LuaTable row) {
+                    attrs.add(new ContentDefinition.AttributeModDef(
+                            LuaValueCodec.optString(row, "attribute", "minecraft:generic.max_health"),
+                            LuaValueCodec.optString(row, "id", ""),
+                            LuaValueCodec.optDouble(row, "amount", 1.0),
+                            LuaValueCodec.optString(row, "operation", "add_value"),
+                            "curio"
+                    ));
+                }
+            }
+        }
+        Map<String, Integer> extraSlots = new LinkedHashMap<>();
+        if (ct.rawget("extra_slots") instanceof LuaTable est) {
+            for (var e : LuaValueCodec.tableToMap(est).entrySet()) {
+                if (e.getValue() instanceof Number n) extraSlots.put(e.getKey(), n.intValue());
+            }
+        }
+        float[] offset = parseFloat3(ct.rawget("offset"), 0f);
+        float[] rotation = parseFloat3(ct.rawget("rotation"), 0f);
+        return new ContentDefinition.CurioDef(
+                slots,
+                LuaValueCodec.optBool(ct, "equip_from_use", true),
+                LuaValueCodec.optInt(ct, "tick_interval", 20),
+                LuaValueCodec.optString(ct, "drop_rule", "default"),
+                LuaValueCodec.optBool(ct, "makes_piglins_neutral", false),
+                LuaValueCodec.optBool(ct, "walk_on_powdered_snow", false),
+                LuaValueCodec.optBool(ct, "ender_mask", false),
+                LuaValueCodec.optInt(ct, "fortune", 0),
+                LuaValueCodec.optInt(ct, "looting", 0),
+                attrs,
+                extraSlots,
+                LuaValueCodec.optString(ct, "model", LuaValueCodec.optString(ct, "model_3d", null)),
+                LuaValueCodec.optBool(ct, "render_3d", true),
+                LuaValueCodec.optString(ct, "attach_bone", "auto"),
+                offset,
+                rotation,
+                LuaValueCodec.optFloat(ct, "scale", 1.0f)
+        );
+    }
+
+    private static float[] parseFloat3(LuaValue v, float def) throws LuaError {
+        if (v instanceof LuaTable t && t.length() >= 3) {
+            return new float[]{
+                    (float) t.rawget(1).optDouble(def),
+                    (float) t.rawget(2).optDouble(def),
+                    (float) t.rawget(3).optDouble(def)
+            };
+        }
+        return new float[]{def, def, def};
     }
 
     private static ContentDefinition.BlockDef parseBlockDef(String id, LuaTable t) throws LuaError {

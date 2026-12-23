@@ -45,6 +45,125 @@ public final class ContentDefinition {
         }
     }
 
+    public record CurioSlotDef(
+            String id,
+            String trinketGroup,
+            int size,
+            int order,
+            String icon,
+            List<String> entities
+    ) {
+        public CurioSlotDef {
+            id = id == null || id.isBlank() ? "curio" : id.trim().toLowerCase(Locale.ROOT);
+            String[] pair = CurioDef.mapToTrinketSlotPair(id);
+            trinketGroup = trinketGroup == null || trinketGroup.isBlank() ? pair[0] : trinketGroup.trim().toLowerCase(Locale.ROOT);
+            size = Math.max(1, size);
+            entities = (entities == null || entities.isEmpty()) ? List.of("minecraft:player") : List.copyOf(entities);
+        }
+    }
+
+    public record CurioDef(
+            List<String> slots,
+            boolean equipFromUse,
+            int tickInterval,
+            String dropRule, // default, keep, destroy, always_drop
+            boolean makesPiglinsNeutral,
+            boolean walkOnPowderedSnow,
+            boolean enderMask,
+            int fortuneBonus,
+            int lootingBonus,
+            List<AttributeModDef> attributes,
+            Map<String, Integer> extraSlots,
+            String model3d,
+            boolean render3d,
+            String attachBone, // auto, head, body, right_arm, left_arm, right_leg, left_leg
+            float[] offset,
+            float[] rotation,
+            float scale
+    ) {
+        public CurioDef {
+            if (slots == null || slots.isEmpty()) {
+                slots = List.of("curio");
+            } else {
+                List<String> clean = new ArrayList<>();
+                for (String s : slots) {
+                    if (s != null && !s.isBlank()) clean.add(s.trim().toLowerCase(Locale.ROOT));
+                }
+                slots = clean.isEmpty() ? List.of("curio") : List.copyOf(clean);
+            }
+            tickInterval = Math.max(1, tickInterval);
+            dropRule = dropRule == null || dropRule.isBlank() ? "default" : dropRule.trim().toLowerCase(Locale.ROOT);
+            attributes = attributes == null ? List.of() : List.copyOf(attributes);
+            extraSlots = extraSlots == null ? Map.of() : Map.copyOf(extraSlots);
+            attachBone = attachBone == null || attachBone.isBlank() ? "auto" : attachBone.trim().toLowerCase(Locale.ROOT);
+            offset = (offset == null || offset.length < 3) ? new float[]{0f, 0f, 0f} : new float[]{offset[0], offset[1], offset[2]};
+            rotation = (rotation == null || rotation.length < 3) ? new float[]{0f, 0f, 0f} : new float[]{rotation[0], rotation[1], rotation[2]};
+            scale = scale <= 0f ? 1.0f : scale;
+        }
+
+        public boolean matchesCuriosSlot(String slotId) {
+            if (slotId == null || slotId.isBlank()) return false;
+            String norm = slotId.trim().toLowerCase(Locale.ROOT);
+            for (String s : slots) {
+                if ("curio".equals(s) || "any".equals(s) || s.equals(norm)) return true;
+                int slash = s.indexOf('/');
+                if (slash > 0 && s.substring(slash + 1).equals(norm)) return true;
+            }
+            return false;
+        }
+
+        public boolean matchesTrinketsSlot(String group, String slot) {
+            if (group == null || slot == null) return false;
+            String g = group.trim().toLowerCase(Locale.ROOT);
+            String sl = slot.trim().toLowerCase(Locale.ROOT);
+            String combined = g + "/" + sl;
+            for (String s : slots) {
+                if ("curio".equals(s) || "any".equals(s) || s.equals(combined)) return true;
+                String[] mapped = mapToTrinketSlotPair(s);
+                if (mapped[0].equals(g) && mapped[1].equals(sl)) return true;
+                if ("back".equals(s) && "chest".equals(g) && ("cape".equals(sl) || "back".equals(sl))) return true;
+                if ("head".equals(s) && "head".equals(g) && ("hat".equals(sl) || "face".equals(sl))) return true;
+                if ("ring".equals(s) && ("hand".equals(g) || "offhand".equals(g)) && "ring".equals(sl)) return true;
+            }
+            return false;
+        }
+
+        public static String[] mapToTrinketSlotPair(String rawSlot) {
+            if (rawSlot == null || rawSlot.isBlank()) return new String[]{"chest", "necklace"};
+            String s = rawSlot.trim().toLowerCase(Locale.ROOT);
+            int slash = s.indexOf('/');
+            if (slash > 0 && slash < s.length() - 1) {
+                return new String[]{s.substring(0, slash), s.substring(slash + 1)};
+            }
+            return switch (s) {
+                case "ring" -> new String[]{"hand", "ring"};
+                case "bracelet" -> new String[]{"offhand", "ring"};
+                case "hands", "glove", "gloves" -> new String[]{"hand", "glove"};
+                case "head", "hat" -> new String[]{"head", "hat"};
+                case "face" -> new String[]{"head", "face"};
+                case "necklace", "charm" -> new String[]{"chest", "necklace"};
+                case "back", "cape", "wings" -> new String[]{"chest", "cape"};
+                case "belt" -> new String[]{"legs", "belt"};
+                case "feet", "shoes", "boots" -> new String[]{"feet", "shoes"};
+                default -> new String[]{"chest", s};
+            };
+        }
+
+        public String resolvedAttachBone() {
+            if (!"auto".equals(attachBone)) return attachBone;
+            String primary = slots.get(0);
+            int slash = primary.indexOf('/');
+            String base = slash > 0 ? primary.substring(slash + 1) : primary;
+            return switch (base) {
+                case "head", "hat", "face" -> "head";
+                case "ring", "hands", "glove", "gloves" -> "right_arm";
+                case "bracelet" -> "left_arm";
+                case "feet", "shoes" -> "right_leg";
+                default -> "body";
+            };
+        }
+    }
+
     public record ItemDef(
             String id,
             RegistrationMode mode,
@@ -81,8 +200,29 @@ public final class ContentDefinition {
             String modelBbmodelBase64,
             String armorModel3d,
             String projectileId,
-            String spawnEntityId
+            String spawnEntityId,
+            // Optional Curios (NeoForge) / Trinkets (Fabric) accessory definition
+            CurioDef curio
     ) {
+        public ItemDef(
+                String id, RegistrationMode mode, String itemType, String displayName, String translationKey,
+                int maxStackSize, int durability, int burnTime, boolean fireResistant, boolean glow,
+                String rarity, String containerItem, String tier, double attackDamage, double attackSpeed,
+                String texture, Map<String, String> textureLayers, String parentModel,
+                Map<String, Object> customModelJson, List<String> tags, List<String> tooltips,
+                Map<Integer, Integer> tintColors, String creativeTab, FoodDef food,
+                String useAnimation, int useDuration, String jukeboxSong, List<AttributeModDef> attributes,
+                String model3d, String animations3d, String emissiveTexture, String modelBbmodelBase64,
+                String armorModel3d, String projectileId, String spawnEntityId
+        ) {
+            this(id, mode, itemType, displayName, translationKey, maxStackSize, durability, burnTime,
+                    fireResistant, glow, rarity, containerItem, tier, attackDamage, attackSpeed,
+                    texture, textureLayers, parentModel, customModelJson, tags, tooltips, tintColors,
+                    creativeTab, food, useAnimation, useDuration, jukeboxSong, attributes,
+                    model3d, animations3d, emissiveTexture, modelBbmodelBase64, armorModel3d,
+                    projectileId, spawnEntityId, null);
+        }
+
         public ItemDef(
                 String id, RegistrationMode mode, String itemType, String displayName, String translationKey,
                 int maxStackSize, int durability, int burnTime, boolean fireResistant, boolean glow,
@@ -96,7 +236,7 @@ public final class ContentDefinition {
                     fireResistant, glow, rarity, containerItem, tier, attackDamage, attackSpeed,
                     texture, textureLayers, parentModel, customModelJson, tags, tooltips, tintColors,
                     creativeTab, food, useAnimation, useDuration, jukeboxSong, attributes,
-                    null, null, null, null, null, null, null);
+                    null, null, null, null, null, null, null, null);
         }
 
         public ItemDef {

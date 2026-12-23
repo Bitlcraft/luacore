@@ -63,9 +63,11 @@ public final class ServerPackSync {
 
         Map<String, byte[]> entries = new TreeMap<>();
 
-        // 1. Dynamic content snapshot (items, blocks, menus)
+        // 1. Dynamic content snapshot (items, blocks, entities, menus, portals) + custom JEI categories/recipes
         String contentJson = mod.contentManager().serializeDynamicSnapshotJson();
         entries.put("__luacore__/content.json", contentJson.getBytes(StandardCharsets.UTF_8));
+        String viewerJson = mod.clientSystems().serializeViewerSnapshotJson();
+        entries.put("__luacore__/viewer_categories.json", viewerJson.getBytes(StandardCharsets.UTF_8));
 
         // 2. All client assets (generated models, decoded Base64/pixel-art PNGs, disk assets/)
         Map<String, byte[]> clientAssets = mod.virtualPacks().collectAllClientAssets();
@@ -168,6 +170,7 @@ public final class ServerPackSync {
         Map<String, String> remoteClientScripts = new LinkedHashMap<>();
         Map<String, String> remoteLibs = new LinkedHashMap<>();
         String contentJson = null;
+        String viewerJson = null;
 
         try (ZipInputStream zis = new ZipInputStream(new ByteArrayInputStream(zipBytes))) {
             ZipEntry entry;
@@ -177,6 +180,8 @@ public final class ServerPackSync {
                 byte[] bytes = zis.readAllBytes();
                 if ("__luacore__/content.json".equals(name)) {
                     contentJson = new String(bytes, StandardCharsets.UTF_8);
+                } else if ("__luacore__/viewer_categories.json".equals(name)) {
+                    viewerJson = new String(bytes, StandardCharsets.UTF_8);
                 } else if (name.startsWith("__luacore__/client_scripts/") && name.endsWith(".lua")) {
                     remoteClientScripts.put(name.substring("__luacore__/client_scripts/".length()),
                             new String(bytes, StandardCharsets.UTF_8));
@@ -192,9 +197,12 @@ public final class ServerPackSync {
             return;
         }
 
-        // 1. Apply remote items, blocks, and menus into ContentManager
+        // 1. Apply remote items, blocks, entities, menus, portals & custom JEI categories
         if (contentJson != null) {
             mod.contentManager().applyRemoteSnapshotJson(contentJson);
+        }
+        if (viewerJson != null) {
+            mod.clientSystems().applyRemoteViewerSnapshotJson(viewerJson);
         }
 
         // 2. Mount remote textures, models, blockstates & dynamic carrier overrides into VirtualPackManager
@@ -227,6 +235,7 @@ public final class ServerPackSync {
             boolean hadRemote = mod.virtualPacks().hasRemoteServerAssets() || mod.contentManager().hasRemoteDefinitions();
             mod.virtualPacks().clearRemoteServerAssets();
             mod.contentManager().clearRemoteDefinitions();
+            mod.clientSystems().clearRemoteViewerDefinitions();
             mod.clearRemoteClientScripts();
             if (hadRemote) {
                 mod.reloadClientScripts();

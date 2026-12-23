@@ -9,6 +9,7 @@ import com.luacore.mc.content.LuaCoreDataComponents;
 import com.luacore.runtime.dsl.ContentDefinition;
 import com.luacore.runtime.dsl.IngredientSpec;
 import com.luacore.runtime.dsl.ItemSpec;
+import com.luacore.runtime.dsl.JeiCategorySpec;
 import mezz.jei.api.IModPlugin;
 import mezz.jei.api.JeiPlugin;
 import mezz.jei.api.constants.RecipeTypes;
@@ -19,6 +20,8 @@ import mezz.jei.api.ingredients.subtypes.UidContext;
 import mezz.jei.api.recipe.IRecipeManager;
 import mezz.jei.api.recipe.RecipeType;
 import mezz.jei.api.recipe.vanilla.IJeiIngredientInfoRecipe;
+import mezz.jei.api.registration.IRecipeCatalystRegistration;
+import mezz.jei.api.registration.IRecipeCategoryRegistration;
 import mezz.jei.api.registration.IRecipeRegistration;
 import mezz.jei.api.registration.ISubtypeRegistration;
 import mezz.jei.api.runtime.IIngredientManager;
@@ -51,6 +54,8 @@ public final class LuaCoreJeiPlugin implements IModPlugin {
 
     private static volatile IJeiRuntime activeRuntime;
     private static final List<IJeiIngredientInfoRecipe> LIVE_INFO_RECIPES = new ArrayList<>();
+    private static final Map<String, RecipeType<JeiCategorySpec.CustomRecipeDef>> CUSTOM_CATEGORY_TYPES = new LinkedHashMap<>();
+    private static final Map<String, List<JeiCategorySpec.CustomRecipeDef>> LIVE_CUSTOM_RECIPES = new LinkedHashMap<>();
 
     @Override
     public ResourceLocation getPluginUid() {
@@ -117,9 +122,47 @@ public final class LuaCoreJeiPlugin implements IModPlugin {
     }
 
     @Override
+    public void registerCategories(IRecipeCategoryRegistration registration) {
+        CUSTOM_CATEGORY_TYPES.clear();
+        LIVE_CUSTOM_RECIPES.clear();
+        LuaCoreMod mod = LuaCoreMod.getOrNull();
+        if (mod == null) return;
+        var guiHelper = registration.getJeiHelpers().getGuiHelper();
+        for (JeiCategorySpec.CategoryDef catDef : mod.clientSystems().allViewerCategories()) {
+            ResourceLocation rl = LuaCoreConstants.parseId(catDef.id());
+            RecipeType<JeiCategorySpec.CustomRecipeDef> type = new RecipeType<>(rl, JeiCategorySpec.CustomRecipeDef.class);
+            CUSTOM_CATEGORY_TYPES.put(catDef.id(), type);
+            registration.addRecipeCategories(new LuaCoreCustomJeiCategory(catDef, type, guiHelper));
+        }
+    }
+
+    @Override
+    public void registerRecipeCatalysts(IRecipeCatalystRegistration registration) {
+        LuaCoreMod mod = LuaCoreMod.getOrNull();
+        if (mod == null) return;
+        for (JeiCategorySpec.CategoryDef catDef : mod.clientSystems().allViewerCategories()) {
+            RecipeType<JeiCategorySpec.CustomRecipeDef> type = CUSTOM_CATEGORY_TYPES.get(catDef.id());
+            if (type == null) continue;
+            for (String catSpec : catDef.catalysts()) {
+                ItemStack st = ItemBridge.fromItemSpec(ItemSpec.parse(catSpec));
+                if (!st.isEmpty()) {
+                    registration.addRecipeCatalyst(st, type);
+                }
+            }
+        }
+    }
+
+    @Override
     public void registerRecipes(IRecipeRegistration registration) {
-        // Info recipes are now dynamically managed inside `applyRuntimeRules(...)` so BOTH boot AND
-        // late-arriving Server Plugin Mode packs show Info tabs immediately without duplicates!
+        LuaCoreMod mod = LuaCoreMod.getOrNull();
+        if (mod == null) return;
+        for (Map.Entry<String, RecipeType<JeiCategorySpec.CustomRecipeDef>> entry : CUSTOM_CATEGORY_TYPES.entrySet()) {
+            List<JeiCategorySpec.CustomRecipeDef> recs = mod.clientSystems().viewerRecipesForCategory(entry.getKey());
+            if (!recs.isEmpty()) {
+                registration.addRecipes(entry.getValue(), recs);
+                LIVE_CUSTOM_RECIPES.put(entry.getKey(), new ArrayList<>(recs));
+            }
+        }
     }
 
     @Override
@@ -235,6 +278,23 @@ public final class LuaCoreJeiPlugin implements IModPlugin {
             Set<String> targetIds = new HashSet<>();
             for (String raw : hiddenRecIds) targetIds.add(ItemSpec.normalizeId(raw));
             recMgr.createRecipeCategoryLookup().get().forEach(cat -> hideMatchingRecipes(recMgr, cat.getRecipeType(), targetIds));
+        }
+
+        // 6. Live hot-reload sync for Custom JEI Machine Categories (`luacore.recipe_viewer.add_recipe(...)`)!
+        for (Map.Entry<String, RecipeType<JeiCategorySpec.CustomRecipeDef>> entry : CUSTOM_CATEGORY_TYPES.entrySet()) {
+            String catId = entry.getKey();
+            RecipeType<JeiCategorySpec.CustomRecipeDef> type = entry.getValue();
+            List<JeiCategorySpec.CustomRecipeDef> desired = mod.clientSystems().viewerRecipesForCategory(catId);
+            List<JeiCategorySpec.CustomRecipeDef> active = LIVE_CUSTOM_RECIPES.getOrDefault(catId, List.of());
+            if (!desired.equals(active)) {
+                if (!active.isEmpty()) {
+                    try { recMgr.hideRecipes(type, new ArrayList<>(active)); } catch (Exception ignored) {}
+                }
+                if (!desired.isEmpty()) {
+                    try { recMgr.addRecipes(type, new ArrayList<>(desired)); } catch (Exception ignored) {}
+                }
+                LIVE_CUSTOM_RECIPES.put(catId, new ArrayList<>(desired));
+            }
         }
     }
 

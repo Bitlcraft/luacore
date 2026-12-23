@@ -157,4 +157,15 @@ public final class NeoForgePlatformServices implements PlatformServices {
     public void clearNativeEvents(ScriptSide side) {
         // Clears tracked dynamic NeoForge bus listeners on reload
     }
+
+    @Override
+    public List<net.minecraft.world.item.ItemStack> getEquippedAccessories(
+            net.minecraft.world.entity.LivingEntity entity,
+            @org.jetbrains.annotations.Nullable String slotFilter
+    ) {
+        if (ModList.get().isLoaded("curios")) {
+            return com.luacore.neoforge.compat.CuriosCompatNeoForge.getEquippedAccessories(entity, slotFilter);
+        }
+        return List.of();
+    }
 }

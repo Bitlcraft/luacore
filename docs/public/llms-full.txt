@@ -373,6 +373,273 @@ Example output:
 
 
 ---
+<!-- source: guide/api-reference.md -->
+
+# Exhaustive Exact Lua API, Callback Contexts & `.bbmodel` Schema Reference
+
+This page is the **authoritative, exact runtime specification** matching LuaCore's Java bridges (`WorldBridge`, `ItemBridge`, `NbtBridge`, `LuaCoreBlockEntity`, `ContentManager`, `BlockbenchParser`, `ClientSystems`). Every property, method name, argument order, callback `ctx` key, enum constant, and `.bbmodel` JSON key listed here is 100% exact — no guessing or JAR inspection required.
+
+| :--- | :--- |
+| `.name` | `string` | Player profile username |
+| `.uuid` | `string` | Player UUID string |
+| `.is_player` | `boolean` | Always `true` |
+| `.is_creative` | `boolean` | Creative mode flag |
+| `.is_crouching` / `.is_shifting` | `boolean` | Shift/sneak key state |
+| `.x`, `.y`, `.z` | `number` | Current world position |
+| `.pos` | `BlockPos` | Current block position |
+| `.level` | `Level` | Current dimension/level |
+| `.dimension` | `string` | Dimension ID (e.g. `"minecraft:overworld"`) |
+| `.health`, `.max_health` | `number` | Current / max HP |
+| `.food_level`, `.xp_level` | `integer` | Hunger (0..20) & XP levels |
+| `.main_hand`, `.off_hand` | `ItemStack` | Held stacks |
+| `.data` | `CompoundTag` | Persistent per-player NBT table (`player.data.key = value`) |
+| `:tell(msg)` | `nil` | Chat message (accepts MiniMessage tags `<red><bold>...</bold></red>`) |
+| `:actionbar(msg)` | `nil` | Overlay actionbar message (MiniMessage supported) |
+| `:give(item_spec)` | `boolean` | Gives item (drops on ground if full); accepts `"2x id"`, table, or `ItemStack` |
+| `:heal(amount?)` | `nil` | Heals by `amount` (defaults to `max_health`) |
+| `:set_on_fire(seconds)` | `nil` | Ignites player |
+| `:add_stage(stage)` / `:remove_stage(stage)` / `:has_stage(stage)` | `boolean` | Built-in synced progression stages |
+| `:has_curio(item_id)` / `:has_trinket(item_id)` | `boolean` | Checks equipped Curios (NeoForge) or Trinkets (Fabric) |
+| `:count_curio(item_id)` / `:count_trinket(item_id)` | `integer` | Counts total equipped matching accessories |
+| `:get_curios(slot?)` / `:get_trinkets(slot?)` | `ItemStack[]` | Lists equipped accessories (all slots or filtered by slot ID) |
+| `:send_data(channel, table)` | `nil` | Server→client or client→server custom NBT payload |
+| `:hud_set(widget_id, spec)` | `nil` | Syncs a Painter v2 HUD widget to this player |
+| `:hud_clear()` | `nil` | Clears all synced HUD widgets |
+| `:open_menu(menu_id, pos?)` | `nil` | Opens a zero-restart `luacore.menus` GUI (defaults to player pos) |
+| `:run_command(cmd)` | `nil` | Runs command as player (without leading `/`) |
+| `:play_sound(sound_id, vol?, pitch?)` | `nil` | Plays sound (`vol=1.0`, `pitch=1.0`) |
+| `:reload_textures()` | `boolean` | Pushes latest server pack & triggers client resource reload |
+| `:shoot_projectile(proj_id, speed?)` | `Entity\|nil` | Fires a custom LuaCore projectile along look vector |
+| `:add_effect(effect_id, ticks?, amp?)` | `nil` | Applies `MobEffect` (`ticks=100`, `amp=0`) |
+| `:set_velocity(vx, vy, vz)` | `nil` | Sets motion vector and marks client velocity sync |
+
+### `Entity` (`ctx.entity`, `ctx.target`, `ctx.attacker`, `e.entity`)
+| Member | Type / Signature | Notes |
+| :--- | :--- | :--- |
+| `.type` | `string` | Logical ID (`my_pack:ember_golem` for custom Dual-Engine entities!) |
+| `.uuid`, `.name` | `string` | UUID & display name |
+| `.x`, `.y`, `.z`, `.pos`, `.level` | `number / BlockPos / Level` | Spatial state |
+| `.health`, `.max_health` | `number` | `0.0` for non-living entities |
+| `.is_alive`, `.is_player`, `.is_tamed` | `boolean` | State flags (`is_player == false` on non-players) |
+| `.owner` | `Entity\|nil` | Tamed entity's owner |
+| `.data` | `CompoundTag\|nil` | Persistent NBT table on custom LuaCore entities |
+| `:set_health(hp)` | `nil` | Sets living entity health |
+| `:set_custom_name(text)` | `nil` | Sets visible custom name (MiniMessage supported) |
+| `:set_velocity(vx, vy, vz)` | `nil` | Sets motion vector |
+| `:add_effect(effect_id, ticks?, amp?)` | `nil` | Applies `MobEffect` (`ticks=100`, `amp=0`) |
+| `:clear_effects()` | `nil` | Removes all active effects |
+| `.get_target` / `:set_target(entity\|nil)` | `Entity\|nil` / `nil` | Note: `entity.get_target` is a **property** returning the current `Mob` target (not a method!) |
+| `:play_animation(clip, loop?, blend_sec?)` | `boolean` | Plays Blockbench clip on custom LuaCore entities (`loop=false`, `blend_sec=0.15`) |
+| `:stop_animation()` | `nil` | Releases manual animation lock back to auto state machine |
+| `:shoot_projectile(proj_id, speed?)` | `Entity\|nil` | Fires custom projectile toward target / look direction |
+| `:set_on_fire(seconds)`, `:heal(amt)`, `:hurt(amt)`, `:kill()` | `nil` | Combat & life helpers |
+| `:teleport(x, y, z)` | `nil` | Teleports entity |
+| `:play_sound(sound_id, vol?, pitch?)` | `nil` | Plays sound at entity |
+| `:has_curio(id)`, `:count_curio(id)`, `:get_curios(slot?)` | `bool / int / table` | Curios / Trinkets queries (aliases `*_trinket(s)`) |
+
+### `Level` (`ctx.level`, `e.level`, `player.level`)
+| Member | Type / Signature | Notes |
+| :--- | :--- | :--- |
+| `.dimension` | `string` | e.g. `"minecraft:overworld"`, `"minecraft:the_nether"` |
+| `.is_client` | `boolean` | `true` on client side, `false` on logical server |
+| `.day_time`, `.game_time` | `number` | World time in ticks |
+| `.is_raining`, `.is_thundering` | `boolean` | Weather state |
+| `.data` | `CompoundTag` | Persistent per-dimension NBT table |
+| `:get_block(pos)` or `:get_block(x, y, z)` | `Block` | Returns `Block` handle |
+| `:set_block(pos, block_id)` or `:set_block(x, y, z, block_id)` | `boolean` | Sets native block |
+| `:explode(x, y, z, radius?, fire?)` | `boolean` | Triggers TNT-style explosion (`radius=3.0`, `fire=false`) |
+| `:spawn_entity(entity_id, x, y, z)` | `Entity\|nil` | Spawns **any** vanilla OR custom Dual-Engine LuaCore entity (server only!) |
+| `:spawn_projectile(proj_id, x, y, z, vx?, vy?, vz?, speed?)` | `Entity\|nil` | Launches custom projectile from arbitrary coordinates (server only!) |
+| `:play_sound(sound_id, x, y, z, vol?, pitch?)` | `nil` | Plays world sound |
+
+### `Server` (`e.server`)
+| Member | Type / Signature | Notes |
+| :--- | :--- | :--- |
+| `.tick_count` | `integer` | Server uptime in ticks |
+| `.data` | `CompoundTag` | Global server persistent NBT table |
+| `:players()` | `Player[]` | Array (1-based) of online `Player` handles |
+| `:tell_all(msg)` | `nil` | Broadcasts MiniMessage chat to all players |
+| `:run_command(cmd)` | `nil` | Executes console command (no leading `/`) |
+| `:schedule_ticks(ticks, fn)` | `nil` | **Exact method name** (`ticks >= 1`) — executes `fn()` after `ticks` server ticks |
+| `:reload_client_textures(player?)` | `boolean` | Pushes server pack & forces texture reload on one player or all players |
+
+### `BlockPos` (`pos`), `Block` (`block`), `BlockEntity` (`be`)
+- **`BlockPos`**: `.x`, `.y`, `.z`, `:above(n?)`, `:below(n?)`, `:offset(dx, dy, dz)`, `tostring(pos)` → `"(x, y, z)"`.
+- **`Block`**: `.id`, `.pos`, `.x`, `.y`, `.z`, `.is_air`, `:set(block_id)`.
+- **`BlockEntity` (`ctx.be`)**:
+  - Properties: `.id`, `.data` (persistent `CompoundTag`), `.energy`, `.energy_capacity`, `.fluid_id`, `.fluid_amount`, `.fluid_capacity`, `.slots`.
+  - Methods: `:receive_energy(amt) -> int`, `:extract_energy(amt) -> int`, `:fill_fluid(fluid_id, mb) -> int`, `:drain_fluid(mb) -> int`, `:set_fluid(fluid_id, mb)`, `:get_item(slot0) -> ItemStack`, `:set_item(slot0, item_spec)`, `:insert_item(item_spec) -> remainderStack`, `:extract_item(slot0, count?) -> takenStack`, `:play_animation(clip, speed?) -> bool`, `:stop_animation()`, `:mark_dirty()`.
+
+### `ItemStack` (`item`) & `CompoundTag` (`.data`)
+- **`ItemStack`**:
+  - Read properties: `.id` (logical ID — returns custom ID even for Dynamic Carriers!), `.raw_id`, `.mod`, `.count` (**read/write**), `.max_stack_size`, `.damage` (**read/write**), `.max_damage`, `.is_empty`, `.is_dynamic`, `.display_name`, `.tags` (`string[]`), `.data` (copy of `minecraft:custom_data`).
+  - Methods: `:has_tag(tag)`, `:with_count(n)`, `:shrink(n?)`, `:grow(n?)`, `:copy()`, `:with_name(text)`, `:with_lore(lines_or_str)`, `:set_data(tbl)`, `:has_enchantment(ench_id)`, `:to_lua_spec()`.
+- **`CompoundTag` (`.data`)**:
+  - Direct property read/write: `player.data.kills = (player.data.kills or 0) + 1`, set `nil` to remove!
+  - Methods: `:has(key)`, `:remove(key)`, `:keys()`, `:size()`, `:is_empty()`, `:copy()`, `:to_table()`, `:to_snbt()`.
+  - Typed constructors: `luacore.nbt.byte(n)`, `.short(n)`, `.int(n)`, `.long(n)`, `.float(n)`, `.double(n)`, `.byte_array(t)`, `.int_array(t)`, `.long_array(t)`, `.uuid(str)`.
+
+---
+
+## 2. Exact Callback `ctx` Table Reference
+
+| Content / Hook | Exact `ctx` Keys | Return Value Effect |
+| :--- | :--- | :--- |
+| Item `on_use` | `{ level, player, item, hand, is_client }` | Return `true` to mark handled / start `use_duration` |
+| Item `on_finish_using` | `{ level, entity, item }` | Optional item spec string/table/stack to replace held item |
+| Item `on_release_using` | `{ level, entity, item, charge_ticks, power }` | Ignored |
+| Item `on_eat` | `{ level, entity, item }` | Ignored |
+| Item `on_hurt_enemy` | `{ item, target, attacker, level }` | Ignored |
+| Item `on_mine_block` | `{ item, level, block, entity }` | Ignored |
+| Curio `on_tick` / `on_equip` / `on_unequip` | `{ entity, player?, item, slot, index, level, is_client }` | Ignored |
+| Curio `can_equip` / `can_unequip` | `{ entity, player?, item, slot, index, level, is_client }` | Return `false` to block equip/unequip |
+| Block `on_right_click` | `{ level, pos, block, player, is_client, be? }` | Ignored (skipped if `block_entity.menu` is bound) |
+| Block `on_server_tick` / `on_client_tick` | `{ level, pos, block, be, tick }` | Ignored |
+| Block `on_step_on` | `{ level, pos, entity }` | Ignored |
+| Block `on_random_tick` | `{ level, pos, block }` | Ignored |
+| Block `on_neighbor_change` | `{ level, pos, neighbor_pos, powered, be? }` | Ignored (for `type="detector"`, set `ctx.be.data.redstone_power = 0..15`) |
+| Menu `on_open` / `on_close` | `{ menu_id, player, pos, be? }` | Ignored |
+| Menu `on_slot_changed` | `{ menu_id, slot, item, player, pos, be? }` | Ignored |
+| Menu `on_button` | `{ menu_id, button_id, player, pos, be? }` | Ignored |
+| Entity `on_spawn` / `on_tick` / `on_client_tick` / `on_death` | `{ entity, level }` | Ignored |
+| Entity `on_hurt` | `{ entity, level, amount, attacker? }` | Return `false` to cancel damage |
+| Entity `on_attack` | `{ entity, target, level }` | Ignored |
+| Entity `on_interact` / `on_tamed` | `{ entity, player, item?, level }` | Ignored |
+| Entity `on_ride_tick` | `{ entity, driver, level }` | Ignored |
+| Entity `on_animation_event` | `{ entity, event, level }` | Ignored (`event` = timeline string) |
+| Projectile `on_hit_entity` | `{ entity, target, owner?, level }` | Ignored |
+| Projectile `on_hit_block` | `{ entity, pos, block, owner?, level }` | Ignored |
+| Boss Ability `on_windup` / `on_cast` | `{ entity, target?, level, ability_id }` | Ignored |
+| Custom AI Goal `can_use/can_continue/start/tick/stop` | `{ entity, target?, level }` | `can_use`/`can_continue` return `boolean` |
+| Portal `before_teleport` / `after_teleport` | `{ portal_id, entity, from_dimension, to_dimension }` | `before_teleport` returning `false` cancels teleport |
+| Dynamic Tooltip (`luacore.tooltips.dynamic`) | `{ item, player?, shift, ctrl, alt, add(line), clear() }` | Optional string or string[] returned is also appended |
+| Keybind `on_press` | `{ key, player }` | Ignored |
+
+---
+
+## 3. Exact `.bbmodel` JSON Schema Accepted by `BlockbenchParser`
+
+If you (or an AI assistant) generate `.bbmodel` files directly, `BlockbenchParser.parseBbmodel(...)` reads **these exact JSON fields**:
+
+```json
+{
+  "meta": {
+    "format_version": "4.10",
+    "model_format": "free",
+    "box_uv": true
+  },
+  "name": "my_model",
+  "resolution": { "width": 64, "height": 64 },
+  "textures": [
+    {
+      "id": "0",
+      "name": "texture.png",
+      "width": 64,
+      "height": 64,
+      "uv_width": 64,
+      "uv_height": 64,
+      "source": "data:image/png;base64,iVBORw0KGgo..."
+    }
+  ],
+  "elements": [
+    {
+      "uuid": "cube-torso",
+      "name": "torso",
+      "type": "cube",
+      "from": [-6, 12, -4],
+      "to": [6, 26, 4],
+      "origin": [0, 19, 0],
+      "rotation": [0, 0, 0],
+      "inflate": 0,
+      "mirror_uv": false,
+      "box_uv": true,
+      "uv_offset": [0, 16]
+    }
+  ],
+  "outliner": [
+    {
+      "name": "body",
+      "origin": [0, 12, 0],
+      "rotation": [0, 0, 0],
+      "mirror_uv": false,
+      "children": [
+        "cube-torso",
+        {
+          "name": "head",
+          "origin": [0, 26, 0],
+          "rotation": [0, 0, 0],
+          "children": ["cube-head"]
+        }
+      ]
+    }
+  ],
+  "animations": [
+    {
+      "name": "idle",
+      "loop": "loop",
+      "length": 2.0,
+      "animators": {
+        "body": {
+          "name": "body",
+          "type": "bone",
+          "keyframes": [
+            {
+              "time": 0.0,
+              "channel": "position",
+              "interpolation": "linear",
+              "data_points": [
+                { "x": "0", "y": "math.sin(q.anim_time * 180) * 0.6", "z": "0" }
+              ]
+            }
+          ]
+        },
+        "effects": {
+          "name": "effects",
+          "type": "effect",
+          "keyframes": [
+            { "time": 0.25, "channel": "sound", "data_points": [{ "effect": "minecraft:entity.blaze.shoot" }] },
+            { "time": 0.35, "channel": "particle", "data_points": [{ "effect": "minecraft:flame", "locator": "body" }] },
+            { "time": 0.50, "channel": "timeline", "data_points": [{ "script": "impact_event" }] }
+          ]
+        }
+      }
+    }
+  ],
+  "display": {
+    "gui": { "rotation": [30, 225, 0], "translation": [0, 0, 0], "scale": [0.625, 0.625, 0.625] }
+  }
+}
+```
+
+### Key `.bbmodel` Parser Rules
+- **Coordinate System:** 16 units = 1 Minecraft block (`1.0`). Entity origin `[0, 0, 0]` is feet-center; block origin is `[0..16, 0..16, 0..16]` (centered automatically in `DynamicBlockEntityRenderer` around `[8, 0, 8]`).
+- **Box UV vs Per-Face UV:**
+  - Set `"box_uv": true` and `"uv_offset": [u, v]` (uses standard Minecraft Bedrock box-UV unfolding sized by `resolution.width × height`), **OR**
+  - Set `"box_uv": false` and provide `"faces": { "north": { "uv": [u0, v0, u1, v1], "rotation": 0, "texture": 0 }, ... }` for `"north"`, `"south"`, `"east"`, `"west"`, `"up"`, `"down"` (`"texture": null` culls a face).
+- **Embedded Textures:** `textures[0].source` accepts `"data:image/png;base64,..."` or raw Base64 PNG; LuaCore decodes and uploads it to OpenGL automatically as a `DynamicTexture` — no separate `.png` required!
+- **Animation Loop Values:** `"loop"` (`LOOP`), `"hold"` / `"hold_on_last_frame"` (`HOLD_ON_LAST_FRAME`), `"once"` (`ONCE`).
+- **Animation Channels:** `"position"`, `"rotation"`, `"scale"` (all in degrees/pixels; `data_points[0]` is `pre`, optional `data_points[1]` is `post` for discontinuous keyframes).
+- **Interpolation Values:** `"linear"`, `"smooth"` / `"catmullrom"`, `"step"`, `"bezier"`.
+
+---
+
+## 4. Exact Valid Enum Constants
+
+- **Item `type`:** `"basic"`, `"sword"`, `"pickaxe"`, `"axe"`, `"shovel"`, `"hoe"`, `"shears"`, `"helmet"`, `"chestplate"`, `"leggings"`, `"boots"`, `"bow"`, `"music_disc"`, `"spawn_egg"`.
+- **Item `rarity`:** `"common"`, `"uncommon"`, `"rare"`, `"epic"`.
+- **Item `use_animation`:** `"none"`, `"eat"`, `"drink"`, `"block"`, `"bow"`, `"spear"`, `"crossbow"`, `"spyglass"`.
+- **Block `type`:** `"basic"`, `"slab"`, `"stairs"`, `"fence"`, `"fence_gate"`, `"pressure_plate"`, `"wall"`, `"button"`, `"falling"`, `"crop"`, `"cardinal"`, `"detector"`.
+- **Block `sound`:** `"stone"`, `"wood"`, `"metal"`, `"glass"`, `"wool"`, `"sand"`, `"gravel"`, `"grass"`, `"snow"`, `"amethyst"`, `"deepslate"`, `"slime"`, `"honey"`, `"sculk"`, `"crop"`, `"none"`.
+- **Block `render_type`:** `"solid"`, `"cutout"`, `"cutout_mipped"`, `"translucent"`.
+- **Entity `archetype`:** `"monster"`, `"boss"`, `"animal"`, `"tamable"`, `"passive"`, `"npc"`, `"merchant"`, `"flying"`, `"aquatic"`, `"projectile"`, `"vehicle"`, `"display"`, `"area_effect"`.
+- **BossBar `color`:** `"pink"`, `"blue"`, `"red"`, `"green"`, `"yellow"`, `"purple"`, `"white"`. **BossBar `overlay`:** `"progress"`, `"notched_6"`, `"notched_10"`, `"notched_12"`, `"notched_20"`.
+- **HUD `type`:** `"rect"`, `"gradient"`, `"bar"`, `"text"`, `"item"`, `"texture"` (alias `"image"`). **HUD `draw` / `layer`:** `"ingame"`, `"screen"`.
+- **Attribute `operation`:** `"add_value"`, `"add_multiplied_base"` (`"multiply_base"`), `"add_multiplied_total"` (`"multiply_total"`).
+- **Curios / Trinkets `curio.drop_rule`:** `"default"`, `"keep"`, `"destroy"`, `"always_drop"`.
+- **Recipe Schema `role`:** `"INPUT_ITEM"`, `"INPUT_ITEM_LIST"`, `"INPUT_COUNTED_ITEM"`, `"OUTPUT_ITEM"`, `"OUTPUT_CHANCE_LIST"`, `"OUTPUT_WRAPPED_CHANCE_LIST"`, `"INT"`, `"FLOAT"`, `"BOOL"`, `"STRING"`.
+
+
+---
 <!-- source: content/dual-engine.md -->
 
 # Zero-Restart Auto-Promotion (Dual-Engine)
@@ -1008,6 +1275,120 @@ Keyframes on Blockbench's `Effects` track (or Bedrock `sound_effects`, `particle
 - **Sound**: plays the sound event at the entity's position (e.g. `minecraft:entity.blaze.shoot`).
 - **Particle**: spawns the particle effect at the entity's location (e.g. `minecraft:flame`).
 - **Timeline / Script**: invokes `on_animation_event = function(ctx) ... end` on the entity with `ctx.event` and `ctx.entity`!
+
+
+---
+<!-- source: content/curios-and-trinkets.md -->
+
+# Curios API (NeoForge) & Trinkets (Fabric) — 3D Accessories
+
+LuaCore natively bridges **Curios API (NeoForge 1.21.1)** and **Trinkets (Fabric 1.21.1)** with **zero hard dependency** — if neither mod is installed, LuaCore skips the bridge gracefully. Write **one** unified Lua script and it works identically across both loaders, **including zero-restart Dynamic Carrier items in Server Plugin Mode**!
+
+## 1. Registering a 3D Wearable Curio / Trinket Item
+
+Add a `curio = { ... }` (or alias `trinket = { ... }`) block directly inside `luacore.items.register(...)`:
+
+```lua
+-- Optional: ensure or expand a slot on players (also supports custom slot IDs like "artifact"!)
+luacore.curios.register_slot("necklace", { size = 1 })
+
+luacore.items.register("my_pack:ember_amulet", {
+    type = "basic",
+    name = "<gold><bold>Amulet of the Ember Core</bold></gold>",
+    rarity = "epic",
+    glow = true,
+    fire_resistant = true,
+    model_3d = "my_pack:entity/ember_bolt.bbmodel", -- renders in hand AND on the player's chest!
+    tooltips = {
+        "<gold>Equip in a Curios / Trinkets Necklace slot!</gold>",
+    },
+    curio = {
+        slot = "necklace",              -- single slot string OR `slots = { "necklace", "charm" }`
+        equip_from_use = true,          -- right-click equips directly into slot!
+        tick_interval = 60,             -- calls `on_tick` every 60 ticks (3 seconds)
+        drop_rule = "keep",             -- "default", "keep", "destroy", "always_drop"
+        makes_piglins_neutral = true,   -- Curios built-in Piglin neutrality
+        walk_on_powdered_snow = false,
+        ender_mask = false,
+        fortune = 1,                    -- bonus Fortune level while worn
+        looting = 0,                    -- bonus Looting level while worn
+
+        -- Attributes active ONLY while worn in a Curio / Trinket slot:
+        attributes = {
+            { attribute = "minecraft:generic.max_health", amount = 6.0, operation = "add_value" },
+        },
+
+        -- Bonus Curios slots granted while worn (NeoForge Curios):
+        -- extra_slots = { ring = 1 },
+
+        -- Native 3D Blockbench rendering on the wearer (NO GeckoLib required!):
+        render_3d = true,
+        -- model = "my_pack:item/custom_amulet.bbmodel", -- optional override (defaults to item `model_3d`)
+        attach_bone = "body",           -- "auto", "head", "body", "right_arm", "left_arm", "right_leg", "left_leg"
+        offset = { 0.0, 0.22, -0.22 },  -- { x, y, z } translation on the bone
+        rotation = { 0.0, 0.0, 0.0 },   -- { rx, ry, rz } degrees
+        scale = 0.42,
+
+        -- All callbacks hot-reload live with `/luacore reload`!
+        on_equip = function(ctx)
+            -- ctx: { entity, player?, item, slot, index, level, is_client }
+            if not ctx.is_client and ctx.player then
+                ctx.player:actionbar("<gold>Ember Amulet attuned!</gold>")
+            end
+        end,
+        on_unequip = function(ctx) end,
+        on_tick = function(ctx)
+            if not ctx.is_client and ctx.entity then
+                ctx.entity:add_effect("minecraft:fire_resistance", 100, 0)
+            end
+        end,
+        can_equip = function(ctx)
+            return true -- return false to forbid equipping (e.g. stage-gating!)
+        end,
+        can_unequip = function(ctx)
+            return true -- return false for cursed/bound relics!
+        end,
+    },
+})
+```
+
+## 2. Automatic Tags, Datapacks & Zero-Restart Dynamic Support
+
+You **never** need to hand-write Curios or Trinkets JSON files:
+- For **native items**, LuaCore automatically generates `#curios:<slot>` and `#trinkets:<group>/<slot>` item tags + entity slot bindings (`data/luacore/curios/...` and `data/trinkets/...`).
+- For **zero-restart Dynamic Carrier items** (Server Plugin Mode), LuaCore registers a custom predicate `luacore:dynamic_curio` in both `CuriosApi.registerCurioPredicate` and `TrinketsApi.registerTrinketPredicate` — allowing dynamic items to be equipped into matching slots immediately without restarting Minecraft while blocking non-curio dynamic items!
+
+## 3. Automatic Curios ↔ Trinkets Slot Mapping
+
+When using standard slot names, LuaCore automatically maps Curios slot IDs to Trinkets `group/slot` pairs:
+
+| Curios `slot` | Fabric Trinkets `group/slot` | Default `attach_bone` |
+| :--- | :--- | :--- |
+| `"ring"` | `"hand/ring"` (also matches `"offhand/ring"`) | `"right_arm"` |
+| `"bracelet"` | `"offhand/ring"` | `"left_arm"` |
+| `"hands"` / `"glove"` | `"hand/glove"` | `"right_arm"` |
+| `"head"` / `"hat"` | `"head/hat"` | `"head"` |
+| `"face"` | `"head/face"` | `"head"` |
+| `"necklace"` / `"charm"` | `"chest/necklace"` | `"body"` |
+| `"back"` / `"cape"` / `"wings"` | `"chest/cape"` (also matches `"chest/back"`) | `"body"` |
+| `"belt"` | `"legs/belt"` | `"body"` |
+| `"feet"` / `"shoes"` | `"feet/shoes"` | `"right_leg"` |
+| `"custom_group/custom_slot"` | Exact `"custom_group/custom_slot"` | `"body"` |
+
+## 4. Querying Equipped Curios / Trinkets in Lua
+
+Available on **both** `player` and any living `entity`:
+
+```lua
+if player:has_curio("my_pack:ember_amulet") then
+    local total = player:count_curio("my_pack:ember_amulet")
+    local rings = player:get_curios("ring") -- omit slot arg to list ALL equipped accessories!
+    for _, stack in ipairs(rings) do
+        console.info("Equipped: " .. stack.id)
+    end
+end
+-- Aliases `player:has_trinket(...)`, `player:count_trinket(...)`, `player:get_trinkets(slot?)` work identically!
+```
 
 
 ---
@@ -1833,6 +2214,55 @@ luacore.recipe_viewer.group("/_pottery_sherd$/", "my_pack:sherds", "Pottery Sher
 
 -- Register 1.21 Data Component subtypes (LuaCore auto-registers `luacore:dynamic_id`!)
 luacore.recipe_viewer.subtypes("my_pack:custom_flask", { "minecraft:custom_data" })
+```
+
+## Custom JEI Recipe Categories for Custom Crafting Tables & Machines
+
+Built a custom crafting station, altar, or `BlockEntity` machine with `luacore.menus.register` (like `my_pack:ruby_infuser`)? Give it its own **real interactive JEI tab** with clickable item/fluid slots, animated arrows/flames, catalysts (pressing `U` on your machine opens its recipes!), dynamic `{key}` text labels, **Server Plugin Mode sync**, and **live `/luacore reload` updates**:
+
+```lua
+-- 1. Register the custom JEI category (callable from content/, server_scripts/, or client_scripts/)
+luacore.recipe_viewer.register_category("my_pack:ruby_infuser", {
+    title = "<red><bold>Ruby Infusion</bold></red>",
+    icon = "my_pack:ruby_infuser",
+    catalysts = { "my_pack:ruby_infuser" }, -- blocks/items that open this tab on `U`!
+    width = 148,
+    height = 60,
+    -- Optional custom GUI texture:
+    -- background = "my_pack:textures/gui/ruby_infuser_jei.png",
+    -- bg_u = 0, bg_v = 0, bg_tex_width = 256, bg_tex_height = 256,
+    slots = {
+        { id = "in_a", role = "input",  kind = "item", x = 18,  y = 18, draw_bg = true },
+        { id = "in_b", role = "input",  kind = "item", x = 40,  y = 18, draw_bg = true },
+        -- Fluid slots work too: { id = "tank", role = "input", kind = "fluid", x = 4, y = 18, fluid_capacity = 4000 },
+        { id = "out",  role = "output", kind = "item", x = 112, y = 18, draw_bg = true },
+    },
+    arrows = {
+        { kind = "arrow", x = 72, y = 19, duration = 60 }, -- kind: "arrow", "flame", or "plus"
+    },
+    labels = {
+        { x = 74, y = 46, text = "<gold>{energy} FE</gold>  <gray>({time}s)</gray>", centered = true, shadow = false },
+    },
+})
+
+-- 2. Add recipes (by named slot map OR shorthand positional `inputs`/`outputs`)!
+luacore.recipe_viewer.add_recipe("my_pack:ruby_infuser", {
+    id = "my_pack:infuse_ruby_blade",
+    slots = {
+        in_a = "minecraft:diamond_sword",
+        in_b = "4x my_pack:crystal_berry",
+        out  = "my_pack:ruby_blade",
+        -- For fluid slots: tank = { fluid = "minecraft:lava", amount = 1000 }
+    },
+    data = { energy = "2,500", time = "3.0" },
+})
+
+luacore.recipe_viewer.add_recipe("my_pack:ruby_infuser", {
+    id = "my_pack:infuse_ember_amulet",
+    inputs = { "minecraft:gold_ingot", "2x my_pack:orichalcum_ingot" },
+    outputs = { "my_pack:ember_amulet" },
+    data = { energy = "5,000", time = "5.0" },
+})
 ```
 
 

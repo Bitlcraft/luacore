@@ -1,10 +1,18 @@
 package com.luacore.mc.client;
 
+import com.google.gson.Gson;
+import com.google.gson.GsonBuilder;
+import com.google.gson.JsonObject;
+import com.google.gson.reflect.TypeToken;
 import com.luacore.mc.LuaCoreConstants;
 import com.luacore.mc.LuaCoreFolders;
+import com.luacore.mc.bridge.TextBridge;
 import com.luacore.mc.bridge.WorldBridge;
 import com.luacore.runtime.dsl.HudWidgetSpec;
+import com.luacore.runtime.dsl.ItemSpec;
+import com.luacore.runtime.dsl.JeiCategorySpec;
 import com.luacore.runtime.dsl.TooltipRuleSpec;
+import com.luacore.runtime.script.ScriptSide;
 import com.luacore.runtime.vm.LuaCoreRuntime;
 import com.luacore.runtime.vm.LuaValueCodec;
 import org.squiddev.cobalt.Constants;
@@ -19,6 +27,7 @@ import java.awt.*;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.lang.reflect.Type;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -51,9 +60,21 @@ public final class ClientSystems {
     private final List<String> viewerPurgedItems = new CopyOnWriteArrayList<>();
     private final List<String> viewerRemovedCategories = new CopyOnWriteArrayList<>();
     private final List<String> viewerRemovedRecipes = new CopyOnWriteArrayList<>();
+    private static final Gson GSON = new GsonBuilder().create();
+    private static final Type CAT_LIST_TYPE = new TypeToken<List<JeiCategorySpec.CategoryDef>>() {}.getType();
+    private static final Type REC_LIST_TYPE = new TypeToken<List<JeiCategorySpec.CustomRecipeDef>>() {}.getType();
+
     private final List<ViewerInfoEntry> viewerInfos = new CopyOnWriteArrayList<>();
     private final List<ViewerGroupEntry> viewerGroups = new CopyOnWriteArrayList<>();
     private final List<ViewerSubtypeEntry> viewerSubtypes = new CopyOnWriteArrayList<>();
+
+    // Custom JEI/REI/EMI machine categories & recipes (separated by owning side + remote server sync!)
+    private final Map<String, JeiCategorySpec.CategoryDef> serverViewerCategories = new ConcurrentHashMap<>();
+    private final Map<String, JeiCategorySpec.CategoryDef> clientViewerCategories = new ConcurrentHashMap<>();
+    private final Map<String, JeiCategorySpec.CategoryDef> remoteViewerCategories = new ConcurrentHashMap<>();
+    private final List<JeiCategorySpec.CustomRecipeDef> serverViewerRecipes = new CopyOnWriteArrayList<>();
+    private final List<JeiCategorySpec.CustomRecipeDef> clientViewerRecipes = new CopyOnWriteArrayList<>();
+    private final List<JeiCategorySpec.CustomRecipeDef> remoteViewerRecipes = new CopyOnWriteArrayList<>();
 
     // Client HUD retained widgets
     private final Map<String, HudWidgetSpec> clientHudWidgets = new ConcurrentHashMap<>();
@@ -71,6 +92,8 @@ public final class ClientSystems {
 
     public void resetServerSyncable() {
         serverTooltipRules.clear();
+        serverViewerCategories.clear();
+        serverViewerRecipes.clear();
         viewerAddedItems.clear();
         viewerHiddenItems.clear();
         viewerPurgedItems.clear();
@@ -83,6 +106,8 @@ public final class ClientSystems {
 
     public void resetClientOnly() {
         clientTooltipRules.clear();
+        clientViewerCategories.clear();
+        clientViewerRecipes.clear();
         clientHudWidgets.clear();
         langOverrides.clear();
         viewerAddedItems.clear();
@@ -117,6 +142,60 @@ public final class ClientSystems {
     public List<ViewerInfoEntry> viewerInfos() { return viewerInfos; }
     public List<ViewerGroupEntry> viewerGroups() { return viewerGroups; }
     public List<ViewerSubtypeEntry> viewerSubtypes() { return viewerSubtypes; }
+
+    public Collection<JeiCategorySpec.CategoryDef> allViewerCategories() {
+        Map<String, JeiCategorySpec.CategoryDef> merged = new LinkedHashMap<>();
+        merged.putAll(serverViewerCategories);
+        merged.putAll(clientViewerCategories);
+        merged.putAll(remoteViewerCategories);
+        return Collections.unmodifiableCollection(merged.values());
+    }
+
+    public List<JeiCategorySpec.CustomRecipeDef> viewerRecipesForCategory(String categoryId) {
+        String norm = ItemSpec.normalizeId(categoryId);
+        List<JeiCategorySpec.CustomRecipeDef> out = new ArrayList<>();
+        Set<String> seenIds = new HashSet<>();
+        for (List<JeiCategorySpec.CustomRecipeDef> list : List.of(remoteViewerRecipes, clientViewerRecipes, serverViewerRecipes)) {
+            for (JeiCategorySpec.CustomRecipeDef r : list) {
+                if (norm.equals(r.categoryId()) && seenIds.add(r.id())) {
+                    out.add(r);
+                }
+            }
+        }
+        return out;
+    }
+
+    public String serializeViewerSnapshotJson() {
+        JsonObject root = new JsonObject();
+        root.add("categories", GSON.toJsonTree(serverViewerCategories.values()));
+        root.add("recipes", GSON.toJsonTree(serverViewerRecipes));
+        return GSON.toJson(root);
+    }
+
+    public void applyRemoteViewerSnapshotJson(String json) {
+        remoteViewerCategories.clear();
+        remoteViewerRecipes.clear();
+        if (json == null || json.isBlank()) return;
+        try {
+            JsonObject root = GSON.fromJson(json, JsonObject.class);
+            if (root == null) return;
+            if (root.has("categories")) {
+                List<JeiCategorySpec.CategoryDef> cats = GSON.fromJson(root.get("categories"), CAT_LIST_TYPE);
+                if (cats != null) cats.forEach(c -> remoteViewerCategories.put(c.id(), c));
+            }
+            if (root.has("recipes")) {
+                List<JeiCategorySpec.CustomRecipeDef> recs = GSON.fromJson(root.get("recipes"), REC_LIST_TYPE);
+                if (recs != null) remoteViewerRecipes.addAll(recs);
+            }
+        } catch (Exception e) {
+            LuaCoreConstants.LOG.warn("[ServerSync] Failed parsing remote JEI categories: {}", e.getMessage());
+        }
+    }
+
+    public void clearRemoteViewerDefinitions() {
+        remoteViewerCategories.clear();
+        remoteViewerRecipes.clear();
+    }
     public Map<String, HudWidgetSpec> clientHudWidgets() { return clientHudWidgets; }
     public Map<String, String> langOverridesFor(String locale) {
         return langOverrides.getOrDefault(locale.toLowerCase(Locale.ROOT), Map.of());
@@ -249,6 +328,24 @@ public final class ClientSystems {
             viewerSubtypes.add(new ViewerSubtypeEntry("item", itemVal.checkString(), LuaValueCodec.toStringList(compsVal)));
             return Constants.TRUE;
         }));
+        rv.rawset("register_category", LibFunction.create((s, idVal, cfgVal) -> {
+            JeiCategorySpec.CategoryDef cat = parseJeiCategoryDef(idVal.checkString(), cfgVal.checkTable());
+            if (runtime.activeLoadingSide() == ScriptSide.CLIENT) {
+                clientViewerCategories.put(cat.id(), cat);
+            } else {
+                serverViewerCategories.put(cat.id(), cat);
+            }
+            return ValueFactory.valueOf(cat.id());
+        }));
+        rv.rawset("add_recipe", LibFunction.create((s, catIdVal, recVal) -> {
+            JeiCategorySpec.CustomRecipeDef rec = parseJeiCustomRecipe(catIdVal.checkString(), recVal.checkTable());
+            if (runtime.activeLoadingSide() == ScriptSide.CLIENT) {
+                clientViewerRecipes.add(rec);
+            } else {
+                serverViewerRecipes.add(rec);
+            }
+            return ValueFactory.valueOf(rec.id());
+        }));
         lc.rawset("recipe_viewer", rv);
 
         // 3. luacore.hud (Painter v2 client side)
@@ -378,5 +475,121 @@ public final class ClientSystems {
             }
         }
         return new TooltipRuleSpec.Requirements(shift, ctrl, alt, adv, creative, stages);
+    }
+
+    private static JeiCategorySpec.CategoryDef parseJeiCategoryDef(String id, LuaTable t) throws org.squiddev.cobalt.LuaError {
+        List<JeiCategorySpec.SlotLayout> slots = new ArrayList<>();
+        if (t.rawget("slots") instanceof LuaTable st) {
+            for (int i = 1; i <= st.length(); i++) {
+                if (st.rawget(i) instanceof LuaTable r) {
+                    slots.add(new JeiCategorySpec.SlotLayout(
+                            LuaValueCodec.optString(r, "id", "slot_" + i),
+                            LuaValueCodec.optString(r, "role", "input"),
+                            LuaValueCodec.optString(r, "kind", "item"),
+                            LuaValueCodec.optInt(r, "x", 0),
+                            LuaValueCodec.optInt(r, "y", 0),
+                            LuaValueCodec.optInt(r, "fluid_capacity", 1000),
+                            LuaValueCodec.optBool(r, "draw_bg", true)
+                    ));
+                }
+            }
+        }
+        List<JeiCategorySpec.ArrowSpec> arrows = new ArrayList<>();
+        if (t.rawget("arrows") instanceof LuaTable at) {
+            for (int i = 1; i <= at.length(); i++) {
+                if (at.rawget(i) instanceof LuaTable r) {
+                    arrows.add(new JeiCategorySpec.ArrowSpec(
+                            LuaValueCodec.optString(r, "kind", "arrow"),
+                            LuaValueCodec.optInt(r, "x", 64),
+                            LuaValueCodec.optInt(r, "y", 22),
+                            LuaValueCodec.optInt(r, "duration", 60)
+                    ));
+                }
+            }
+        }
+        List<JeiCategorySpec.TextLabelSpec> labels = parseTextLabels(t.rawget("labels"));
+        List<String> catalysts = LuaValueCodec.toStringList(t.rawget("catalysts"));
+        if (catalysts.isEmpty() && !t.rawget("catalyst").isNil()) {
+            catalysts = LuaValueCodec.toStringList(t.rawget("catalyst"));
+        }
+        return new JeiCategorySpec.CategoryDef(
+                id,
+                LuaValueCodec.optString(t, "title", LuaValueCodec.optString(t, "name", id)),
+                LuaValueCodec.optString(t, "icon", catalysts.isEmpty() ? "minecraft:crafting_table" : catalysts.get(0)),
+                catalysts,
+                LuaValueCodec.optInt(t, "width", 150),
+                LuaValueCodec.optInt(t, "height", 64),
+                LuaValueCodec.optString(t, "background", null),
+                LuaValueCodec.optInt(t, "bg_u", 0),
+                LuaValueCodec.optInt(t, "bg_v", 0),
+                LuaValueCodec.optInt(t, "bg_tex_width", 256),
+                LuaValueCodec.optInt(t, "bg_tex_height", 256),
+                slots, arrows, labels
+        );
+    }
+
+    private static JeiCategorySpec.CustomRecipeDef parseJeiCustomRecipe(String categoryId, LuaTable t) throws org.squiddev.cobalt.LuaError {
+        Map<String, List<String>> itemSlots = new LinkedHashMap<>();
+        Map<String, JeiCategorySpec.FluidAmount> fluidSlots = new LinkedHashMap<>();
+        if (t.rawget("slots") instanceof LuaTable st) {
+            LuaValue k = Constants.NIL;
+            while (true) {
+                var next = st.next(k);
+                k = next.first();
+                if (k.isNil()) break;
+                String slotId = k.toString();
+                LuaValue v = next.arg(2);
+                if (v instanceof LuaTable vt && !vt.rawget("fluid").isNil()) {
+                    fluidSlots.put(slotId, new JeiCategorySpec.FluidAmount(
+                            LuaValueCodec.optString(vt, "fluid", "minecraft:water"),
+                            LuaValueCodec.optInt(vt, "amount", 1000)
+                    ));
+                } else {
+                    itemSlots.put(slotId, LuaValueCodec.toStringList(v));
+                }
+            }
+        }
+        List<String> posIn = LuaValueCodec.toStringList(t.rawget("inputs"));
+        List<String> posOut = LuaValueCodec.toStringList(t.rawget("outputs"));
+        if (posOut.isEmpty() && !t.rawget("output").isNil()) {
+            posOut = LuaValueCodec.toStringList(t.rawget("output"));
+        }
+        Map<String, String> data = new LinkedHashMap<>();
+        if (t.rawget("data") instanceof LuaTable dt) {
+            for (var e : LuaValueCodec.tableToMap(dt).entrySet()) {
+                data.put(e.getKey(), String.valueOf(e.getValue()));
+            }
+        }
+        for (String shorthand : List.of("energy", "time", "ticks", "xp", "note")) {
+            LuaValue v = t.rawget(shorthand);
+            if (!v.isNil() && !data.containsKey(shorthand)) {
+                data.put(shorthand, v.toString());
+            }
+        }
+        return new JeiCategorySpec.CustomRecipeDef(
+                LuaValueCodec.optString(t, "id", null),
+                categoryId,
+                itemSlots, fluidSlots, posIn, posOut, data,
+                parseTextLabels(t.rawget("labels"))
+        );
+    }
+
+    private static List<JeiCategorySpec.TextLabelSpec> parseTextLabels(LuaValue val) throws org.squiddev.cobalt.LuaError {
+        List<JeiCategorySpec.TextLabelSpec> out = new ArrayList<>();
+        if (val instanceof LuaTable lt) {
+            for (int i = 1; i <= lt.length(); i++) {
+                if (lt.rawget(i) instanceof LuaTable r) {
+                    out.add(new JeiCategorySpec.TextLabelSpec(
+                            LuaValueCodec.optInt(r, "x", 4),
+                            LuaValueCodec.optInt(r, "y", 4),
+                            LuaValueCodec.optString(r, "text", ""),
+                            !r.rawget("color").isNil() ? TextBridge.parseColorInt(r.rawget("color").toString(), 0x404040) : 0,
+                            LuaValueCodec.optBool(r, "shadow", false),
+                            LuaValueCodec.optBool(r, "centered", false)
+                    ));
+                }
+            }
+        }
+        return out;
     }
 }

@@ -316,6 +316,23 @@ public final class WorldBridge {
                     }
                     return Constants.NIL;
                 });
+                case "has_curio", "has_trinket" -> LibFunction.create((st, s2, idVal) ->
+                        ValueFactory.valueOf(e instanceof LivingEntity le
+                                && PlatformServices.INSTANCE.hasEquippedAccessory(le, idVal.checkString())));
+                case "count_curio", "count_trinket" -> LibFunction.create((st, s2, idVal) ->
+                        ValueFactory.valueOf(e instanceof LivingEntity le
+                                ? PlatformServices.INSTANCE.countEquippedAccessory(le, idVal.checkString()) : 0));
+                case "get_curios", "get_trinkets" -> LibFunction.createV((st, args) -> {
+                    LuaTable out = new LuaTable();
+                    if (e instanceof LivingEntity le) {
+                        String slot = args.count() >= 2 && !args.arg(2).isNil() ? args.arg(2).checkString() : null;
+                        int idx = 1;
+                        for (ItemStack acc : PlatformServices.INSTANCE.getEquippedAccessories(le, slot)) {
+                            out.rawset(idx++, ItemBridge.wrapItemStack(acc));
+                        }
+                    }
+                    return out;
+                });
                 default -> Constants.NIL;
             };
         }));
@@ -394,6 +411,19 @@ public final class WorldBridge {
                         LuaCoreMod.get().runtime().dispatchLuaEvent("player.stage_removed", stage, false, payload);
                     }
                     return ValueFactory.valueOf(removed);
+                });
+                case "has_curio", "has_trinket" -> LibFunction.create((st, s2, idVal) ->
+                        ValueFactory.valueOf(PlatformServices.INSTANCE.hasEquippedAccessory(p, idVal.checkString())));
+                case "count_curio", "count_trinket" -> LibFunction.create((st, s2, idVal) ->
+                        ValueFactory.valueOf(PlatformServices.INSTANCE.countEquippedAccessory(p, idVal.checkString())));
+                case "get_curios", "get_trinkets" -> LibFunction.createV((st, args) -> {
+                    LuaTable out = new LuaTable();
+                    String slot = args.count() >= 2 && !args.arg(2).isNil() ? args.arg(2).checkString() : null;
+                    int idx = 1;
+                    for (ItemStack acc : PlatformServices.INSTANCE.getEquippedAccessories(p, slot)) {
+                        out.rawset(idx++, ItemBridge.wrapItemStack(acc));
+                    }
+                    return out;
                 });
                 case "has_stage" -> LibFunction.create((st, s2, stageVal) ->
                         ValueFactory.valueOf(LuaCoreMod.get().runtime().stageStore().has(p.getUUID(), stageVal.checkString())));
