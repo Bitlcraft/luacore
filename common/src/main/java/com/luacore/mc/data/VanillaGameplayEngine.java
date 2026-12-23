@@ -5,6 +5,7 @@ import com.luacore.mc.bridge.ItemBridge;
 import com.luacore.runtime.dsl.IngredientSpec;
 import com.luacore.runtime.dsl.ItemSpec;
 import com.luacore.runtime.vm.LuaCoreRuntime;
+import com.luacore.runtime.vm.LuaUtf8;
 import com.luacore.runtime.vm.LuaValueCodec;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
@@ -102,15 +103,15 @@ public final class VanillaGameplayEngine {
     public void installLuaBindings() {
         LuaTable tbl = new LuaTable();
 
-        // Villager trades
+        // Villager trades (supports both `cost2`/`cost_b` and `cost`/`cost_a`!)
         tbl.rawset("add_villager_trade", LibFunction.create((s, specVal) -> {
             LuaTable t = specVal.checkTable();
             villagerTrades.add(new VillagerTradeSpec(
                     ItemSpec.normalizeId(LuaValueCodec.optString(t, "profession", "minecraft:farmer")),
                     Math.max(1, Math.min(5, LuaValueCodec.optInt(t, "level", 1))),
-                    t.rawget("cost").checkString(),
-                    LuaValueCodec.optString(t, "cost2", null),
-                    t.rawget("result").checkString(),
+                    LuaValueCodec.optString(t, "cost", LuaValueCodec.optString(t, "cost_a", "minecraft:emerald")),
+                    LuaValueCodec.optString(t, "cost2", LuaValueCodec.optString(t, "cost_b", null)),
+                    LuaUtf8.checkString(t.rawget("result")),
                     LuaValueCodec.optInt(t, "max_uses", 12),
                     LuaValueCodec.optInt(t, "xp", 5),
                     LuaValueCodec.optFloat(t, "price_multiplier", 0.05f)
@@ -119,7 +120,7 @@ public final class VanillaGameplayEngine {
         }));
 
         tbl.rawset("clear_villager_trades", LibFunction.create((s, profVal) -> {
-            clearedProfessions.add(ItemSpec.normalizeId(profVal.checkString()));
+            clearedProfessions.add(ItemSpec.normalizeId(LuaUtf8.checkString(profVal)));
             return Constants.TRUE;
         }));
 
@@ -128,9 +129,9 @@ public final class VanillaGameplayEngine {
             wanderingTrades.add(new VillagerTradeSpec(
                     "minecraft:wandering_trader",
                     LuaValueCodec.optBool(t, "rare", false) ? 2 : 1,
-                    t.rawget("cost").checkString(),
-                    LuaValueCodec.optString(t, "cost2", null),
-                    t.rawget("result").checkString(),
+                    LuaValueCodec.optString(t, "cost", LuaValueCodec.optString(t, "cost_a", "minecraft:emerald")),
+                    LuaValueCodec.optString(t, "cost2", LuaValueCodec.optString(t, "cost_b", null)),
+                    LuaUtf8.checkString(t.rawget("result")),
                     LuaValueCodec.optInt(t, "max_uses", 8),
                     LuaValueCodec.optInt(t, "xp", 1),
                     0.05f
@@ -141,16 +142,16 @@ public final class VanillaGameplayEngine {
         // Potion brewing
         tbl.rawset("add_brewing", LibFunction.create((s, inVal, reagentVal, outVal) -> {
             brewingRecipes.add(new BrewingSpec(
-                    ItemSpec.normalizeId(inVal.checkString()),
-                    reagentVal.checkString(),
-                    ItemSpec.normalizeId(outVal.checkString())
+                    ItemSpec.normalizeId(LuaUtf8.checkString(inVal)),
+                    LuaUtf8.checkString(reagentVal),
+                    ItemSpec.normalizeId(LuaUtf8.checkString(outVal))
             ));
             return Constants.TRUE;
         }));
 
         // Compostables (1.21 villager flag supported!)
         tbl.rawset("add_compostable", LibFunction.createV((s, args) -> {
-            String item = args.arg(1).checkString();
+            String item = LuaUtf8.checkString(args.arg(1));
             float chance = Math.max(0.0f, Math.min(1.0f, (float) args.arg(2).checkDouble()));
             boolean villager = args.count() < 3 || args.arg(3).toBoolean();
             compostables.add(new CompostableSpec(item, chance, villager));
@@ -158,23 +159,23 @@ public final class VanillaGameplayEngine {
         }));
 
         tbl.rawset("remove_compostable", LibFunction.create((s, itemVal) -> {
-            removedCompostables.add(ItemSpec.normalizeId(itemVal.checkString()));
+            removedCompostables.add(ItemSpec.normalizeId(LuaUtf8.checkString(itemVal)));
             return Constants.TRUE;
         }));
 
         // Fuels
         tbl.rawset("set_fuel", LibFunction.create((s, itemVal, ticksVal) -> {
-            fuels.add(new FuelSpec(itemVal.checkString(), Math.max(0, ticksVal.checkInteger())));
+            fuels.add(new FuelSpec(LuaUtf8.checkString(itemVal), Math.max(0, ticksVal.checkInteger())));
             return Constants.TRUE;
         }));
 
         // Axe strippables & Hoe tillables
         tbl.rawset("add_strippable", LibFunction.create((s, fromVal, toVal) -> {
-            strippables.put(ItemSpec.normalizeId(fromVal.checkString()), ItemSpec.normalizeId(toVal.checkString()));
+            strippables.put(ItemSpec.normalizeId(LuaUtf8.checkString(fromVal)), ItemSpec.normalizeId(LuaUtf8.checkString(toVal)));
             return Constants.TRUE;
         }));
         tbl.rawset("add_tillable", LibFunction.create((s, fromVal, toVal) -> {
-            tillables.put(ItemSpec.normalizeId(fromVal.checkString()), ItemSpec.normalizeId(toVal.checkString()));
+            tillables.put(ItemSpec.normalizeId(LuaUtf8.checkString(fromVal)), ItemSpec.normalizeId(LuaUtf8.checkString(toVal)));
             return Constants.TRUE;
         }));
 

@@ -106,14 +106,16 @@ public final class WorldgenEngine {
                 WorldgenCompiler.CompiledOreDatapack compiled = WorldgenCompiler.compileOre(spec);
                 virtualPacks.putDataJson(compiled.configuredFeaturePath(), compiled.configuredFeatureJson());
                 virtualPacks.putDataJson(compiled.placedFeaturePath(), compiled.placedFeatureJson());
-                virtualPacks.putDataJson(compiled.neoForgeBiomeModifierPath(), compiled.neoForgeBiomeModifierJson());
+                for (Map.Entry<String, com.google.gson.JsonObject> modEntry : compiled.neoForgeBiomeModifiers().entrySet()) {
+                    virtualPacks.putDataJson(modEntry.getKey(), modEntry.getValue());
+                }
             }
-            return ValueFactory.valueOf(spec.id());
+            return com.luacore.runtime.vm.LuaUtf8.toLua(spec.id());
         }));
 
         // luacore.worldgen.disable_feature("minecraft:ore_iron") -> writes no_op configured_feature override
         tbl.rawset("disable_feature", LibFunction.create((s, featureIdVal) -> {
-            String full = ItemSpec.normalizeId(featureIdVal.checkString());
+            String full = ItemSpec.normalizeId(com.luacore.runtime.vm.LuaUtf8.checkString(featureIdVal));
             String[] parts = full.split(":", 2);
             virtualPacks.putDataJson("data/" + parts[0] + "/worldgen/configured_feature/" + parts[1] + ".json",
                     WorldgenCompiler.compileNoOpFeature());
@@ -129,10 +131,12 @@ public final class WorldgenEngine {
             String step = LuaValueCodec.optString(cfg, "step", "underground_ores");
             removals.add(new RemovedFeatureSpec(biomes, features, step));
 
-            virtualPacks.putDataJson(
-                    "data/luacore/neoforge/biome_modifier/remove_features_" + (removalCounter++) + ".json",
-                    WorldgenCompiler.compileRemoveFeaturesModifier(biomes, features, step)
-            );
+            for (com.google.gson.JsonObject modJson : WorldgenCompiler.compileRemoveFeaturesModifiers(biomes, features, step)) {
+                virtualPacks.putDataJson(
+                        "data/luacore/neoforge/biome_modifier/remove_features_" + (removalCounter++) + ".json",
+                        modJson
+                );
+            }
             return Constants.TRUE;
         }));
 

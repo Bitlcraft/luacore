@@ -5,8 +5,10 @@ import com.luacore.mc.content.ContentManager;
 import com.luacore.mc.content.LuaCoreDataComponents;
 import com.luacore.runtime.dsl.IngredientSpec;
 import com.luacore.runtime.dsl.ItemSpec;
+import com.luacore.runtime.vm.LuaUtf8;
 import com.luacore.runtime.vm.LuaValueCodec;
 import net.minecraft.core.Holder;
+import net.minecraft.core.component.DataComponentPredicate;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
@@ -20,6 +22,7 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.item.component.CustomData;
 import net.minecraft.world.item.component.ItemLore;
 import net.minecraft.world.item.crafting.Ingredient;
+import net.minecraft.world.item.trading.ItemCost;
 import org.squiddev.cobalt.*;
 import org.squiddev.cobalt.function.LibFunction;
 
@@ -50,7 +53,7 @@ public final class ItemBridge {
             return stack.copy();
         }
         if (value.isString()) {
-            return fromItemSpec(ItemSpec.parse(value.toString()));
+            return fromItemSpec(ItemSpec.parse(LuaUtf8.toJava(value)));
         }
         if (value instanceof LuaTable tbl) {
             String rawId = LuaValueCodec.optString(tbl, "id", LuaValueCodec.optString(tbl, "item", "minecraft:air"));
@@ -105,6 +108,36 @@ public final class ItemBridge {
     }
 
     /**
+     * Converts an {@link ItemStack} (including LuaCore Dynamic Carrier stacks and stacks with custom data)
+     * into a MC 1.21.1 {@link ItemCost} preserving both visual DataComponents and trade matching predicates!
+     */
+    public static ItemCost toItemCost(ItemStack stack) {
+        if (stack == null || stack.isEmpty()) {
+            return new ItemCost(Items.AIR, 1);
+        }
+        DataComponentPredicate.Builder pb = DataComponentPredicate.builder();
+        boolean hasCustomPredicates = false;
+        ResourceLocation dynId = LuaCoreDataComponents.DYNAMIC_ID != null
+                ? stack.get(LuaCoreDataComponents.DYNAMIC_ID) : null;
+        if (dynId != null) {
+            pb.expect(LuaCoreDataComponents.DYNAMIC_ID, dynId);
+            hasCustomPredicates = true;
+        }
+        CustomData cd = stack.get(DataComponents.CUSTOM_DATA);
+        if (cd != null && !cd.isEmpty()) {
+            pb.expect(DataComponents.CUSTOM_DATA, cd);
+            hasCustomPredicates = true;
+        }
+        var potion = stack.get(DataComponents.POTION_CONTENTS);
+        if (potion != null) {
+            pb.expect(DataComponents.POTION_CONTENTS, potion);
+            hasCustomPredicates = true;
+        }
+        DataComponentPredicate predicate = hasCustomPredicates ? pb.build() : DataComponentPredicate.EMPTY;
+        return new ItemCost(stack.getItemHolder(), Math.max(1, stack.getCount()), predicate, stack.copy());
+    }
+
+    /**
      * Resolves an IngredientSpec into a vanilla Ingredient (supporting items, #tags, @mods, /regex/, unions).
      */
     public static Ingredient toIngredient(LuaValue value) throws LuaError {
@@ -121,7 +154,7 @@ public final class ItemBridge {
         }
         IngredientSpec spec = value instanceof LuaUserdata ud && ud.toUserdata() instanceof IngredientSpec s
                 ? s
-                : IngredientSpec.parse(value.checkString());
+                : IngredientSpec.parse(LuaUtf8.checkString(value));
         return fromIngredientSpec(spec);
     }
 
@@ -235,13 +268,13 @@ public final class ItemBridge {
         LuaTable mt = new LuaTable();
         mt.rawset("__index", LibFunction.create((LuaState state, LuaValue self, LuaValue keyVal) -> {
             ItemStack st = (ItemStack) ((LuaUserdata) self).toUserdata();
-            String key = keyVal.checkString();
+            String key = LuaUtf8.checkString(keyVal);
             return switch (key) {
-                case "id" -> ValueFactory.valueOf(logicalItemId(st));
-                case "raw_id" -> ValueFactory.valueOf(BuiltInRegistries.ITEM.getKey(st.getItem()).toString());
+                case "id" -> LuaUtf8.toLua(logicalItemId(st));
+                case "raw_id" -> LuaUtf8.toLua(BuiltInRegistries.ITEM.getKey(st.getItem()).toString());
                 case "mod" -> {
                     String id = logicalItemId(st);
-                    yield ValueFactory.valueOf(id.substring(0, id.indexOf(':')));
+                    yield LuaUtf8.toLua(id.substring(0, id.indexOf(':')));
                 }
                 case "count" -> ValueFactory.valueOf(st.getCount());
                 case "max_stack_size" -> ValueFactory.valueOf(st.getMaxStackSize());
@@ -249,22 +282,22 @@ public final class ItemBridge {
                 case "max_damage" -> ValueFactory.valueOf(st.getMaxDamage());
                 case "is_empty" -> ValueFactory.valueOf(st.isEmpty());
                 case "is_dynamic" -> ValueFactory.valueOf(st.has(LuaCoreDataComponents.DYNAMIC_ID));
-                case "display_name" -> ValueFactory.valueOf(st.getHoverName().getString());
+                case "display_name" -> LuaUtf8.toLua(st.getHoverName().getString());
                 case "tags" -> {
                     LuaTable tbl = new LuaTable();
                     int idx = 1;
                     for (TagKey<Item> t : st.getTags().toList()) {
-                        tbl.rawset(idx++, ValueFactory.valueOf("#" + t.location()));
+                        tbl.rawset(idx++, LuaUtf8.toLua("#" + t.location()));
                     }
                     yield tbl;
                 }
                 case "data" -> {
                     CustomData cd = st.getOrDefault(DataComponents.CUSTOM_DATA, CustomData.EMPTY);
                     CompoundTag copy = cd.copyTag();
-                    yield NbtBridge.wrapCompound(copy);
+                    yield NbtBridge.wrapCompound(copy, () -> st.set(DataComponents.CUSTOM_DATA, CustomData.of(copy)));
                 }
                 case "has_tag" -> LibFunction.create((s, s2, tagVal) -> {
-                    String raw = tagVal.checkString();
+                    String raw = LuaUtf8.checkString(tagVal);
                     if (raw.startsWith("#")) raw = raw.substring(1);
                     TagKey<Item> tk = TagKey.create(Registries.ITEM, LuaCoreConstants.parseId(raw));
                     return ValueFactory.valueOf(st.is(tk));
@@ -301,29 +334,29 @@ public final class ItemBridge {
                     return self;
                 });
                 case "has_enchantment" -> LibFunction.create((s, s2, enchVal) -> {
-                    String target = LuaCoreConstants.parseId(enchVal.checkString()).toString();
+                    String target = LuaCoreConstants.parseId(LuaUtf8.checkString(enchVal)).toString();
                     boolean found = st.getEnchantments().keySet().stream()
                             .map(Holder::getRegisteredName)
                             .anyMatch(name -> name.equals(target));
                     return ValueFactory.valueOf(found);
                 });
-                case "to_lua_spec" -> LibFunction.create((s, s2) -> ValueFactory.valueOf(formatLuaSpec(st)));
+                case "to_lua_spec" -> LibFunction.create((s, s2) -> LuaUtf8.toLua(formatLuaSpec(st)));
                 default -> Constants.NIL;
             };
         }));
 
         mt.rawset("__newindex", LibFunction.create((state, self, keyVal, val) -> {
             ItemStack st = (ItemStack) ((LuaUserdata) self).toUserdata();
-            switch (keyVal.checkString()) {
+            switch (LuaUtf8.checkString(keyVal)) {
                 case "count" -> st.setCount(val.checkInteger());
                 case "damage" -> st.setDamageValue(val.checkInteger());
-                default -> throw new LuaError("Read-only or unknown ItemStack property: " + keyVal);
+                default -> throw new LuaError("Read-only or unknown ItemStack property: " + LuaUtf8.formatValue(keyVal));
             }
             return Constants.NIL;
         }));
 
         mt.rawset("__tostring", LibFunction.create((state, self) ->
-                ValueFactory.valueOf(formatLuaSpec((ItemStack) ((LuaUserdata) self).toUserdata()))));
+                LuaUtf8.toLua(formatLuaSpec((ItemStack) ((LuaUserdata) self).toUserdata()))));
 
         return ValueFactory.userdataOf(stack, mt);
     }

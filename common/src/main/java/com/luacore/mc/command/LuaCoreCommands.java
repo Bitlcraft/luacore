@@ -7,6 +7,7 @@ import com.luacore.mc.platform.PlatformServices;
 import com.luacore.runtime.dsl.ItemSpec;
 import com.luacore.runtime.dsl.TextureDecoder;
 import com.luacore.runtime.profiler.LuaProfiler;
+import com.luacore.runtime.vm.LuaUtf8;
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
@@ -254,15 +255,38 @@ public final class LuaCoreCommands {
     }
 
     private static int fireBasicCommand(CommandSourceStack src, String name, String input) {
+        LuaCoreMod mod = LuaCoreMod.get();
         LuaTable payload = new LuaTable();
-        payload.rawset("command", ValueFactory.valueOf(name));
-        payload.rawset("input", ValueFactory.valueOf(input));
+        payload.rawset("command", LuaUtf8.toLua(name));
+        payload.rawset("input", LuaUtf8.toLua(input));
         payload.rawset("server", WorldBridge.wrapServer(src.getServer()));
         if (src.getEntity() instanceof ServerPlayer sp) {
             payload.rawset("player", WorldBridge.wrapPlayer(sp));
         }
-        var res = LuaCoreMod.get().runtime().dispatchLuaEvent("server.basic_command", name, true, payload);
-        return res.isCancelled() ? 0 : 1;
+        java.util.List<String> caughtErrors = new java.util.ArrayList<>();
+        var prevReporter = mod.runtime().eventBus().errorReporter();
+        mod.runtime().eventBus().setErrorReporter((listener, err) -> {
+            if ("server.basic_command".equals(listener.eventId()) && name.equals(listener.targetId())) {
+                caughtErrors.add(listener.sourceLocation() + ": " + err.getMessage());
+            }
+            if (prevReporter != null) prevReporter.accept(listener, err);
+        });
+        try {
+            var res = mod.runtime().dispatchLuaEvent("server.basic_command", name, true, payload);
+            if (!caughtErrors.isEmpty()) {
+                for (String errMsg : caughtErrors) {
+                    src.sendFailure(Component.literal("[LuaCore] /" + name + " error: " + errMsg));
+                }
+                return 0;
+            }
+            return res.isCancelled() ? 0 : 1;
+        } catch (Throwable t) {
+            src.sendFailure(Component.literal("[LuaCore] /" + name + " failed: " + t.getMessage()));
+            mod.reportScriptError("Basic command /" + name, t);
+            return 0;
+        } finally {
+            mod.runtime().eventBus().setErrorReporter(prevReporter);
+        }
     }
 
     private static int summonEntity(CommandSourceStack src, ResourceLocation id, Vec3 pos) {

@@ -7,7 +7,15 @@ LuaCore natively bridges **Curios API (NeoForge 1.21.1)** and **Trinkets (Fabric
 Add a `curio = { ... }` (or alias `trinket = { ... }`) block directly inside `luacore.items.register(...)`:
 
 ```lua
--- Optional: ensure or expand a slot on players (also supports custom slot IDs like "artifact"!)
+-- Register or expand any Curios / Trinkets slot (including custom slot IDs with auto-translation & inline pixel/base64 icons!)
+luacore.curios.register_slot("artifact", {
+    name = "Artifact",             -- auto-generates `curios.identifier.artifact` & Trinkets lang key!
+    size = 2,
+    order = 100,
+    group = "chest",               -- Trinkets group on Fabric
+    -- icon = "my_pack:slot/empty_artifact_slot", -- OR inline `icon_base64` / `icon_pixels`!
+    entities = { "minecraft:player" },
+})
 luacore.curios.register_slot("necklace", { size = 1 })
 
 luacore.items.register("my_pack:ember_amulet", {

@@ -11,9 +11,13 @@ import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.world.item.ItemStack;
 
+import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Comparator;
+import java.util.List;
 
 /**
  * Retained-mode HUD / Painter v2 renderer (bringing back and modernizing what KubeJS removed post-1.21!).
@@ -41,7 +45,10 @@ public final class HudOverlayRenderer {
         int sh = graphics.guiHeight();
         Font font = mc.font;
 
-        for (HudWidgetSpec w : widgets) {
+        List<HudWidgetSpec> ordered = new ArrayList<>(widgets);
+        ordered.sort(Comparator.comparingDouble(HudWidgetSpec::z));
+
+        for (HudWidgetSpec w : ordered) {
             if (!w.visible()) continue;
             if (!layer.equals(w.drawLayer()) && !"always".equals(w.drawLayer())) continue;
 
@@ -49,6 +56,7 @@ public final class HudOverlayRenderer {
             int y = resolveY(w, sh);
             int wi = Math.round(w.width());
             int hi = Math.round(w.height());
+            float sc = w.scale();
 
             switch (w.type()) {
                 case "rect" -> graphics.fill(x, y, x + wi, y + hi, ensureAlpha(w.color()));
@@ -61,27 +69,79 @@ public final class HudOverlayRenderer {
                     }
                     graphics.renderOutline(x, y, wi, hi, 0xAAFFFFFF);
                 }
-                case "text" -> {
-                    Component comp = TextBridge.parseMiniString(w.text());
-                    int drawX = w.centered() ? x - (font.width(comp) / 2) : x;
-                    graphics.drawString(font, comp, drawX, y, ensureAlpha(w.color()), w.shadow());
-                }
+                case "text" -> renderTextWidget(graphics, font, w, x, y, sc);
                 case "item" -> {
                     if (w.itemId() != null && !w.itemId().isBlank()) {
                         ItemStack stack = ItemBridge.fromItemSpec(ItemSpec.parse(w.itemId()));
                         if (!stack.isEmpty()) {
-                            graphics.renderItem(stack, x, y);
+                            if (Math.abs(sc - 1.0f) > 0.001f) {
+                                graphics.pose().pushPose();
+                                graphics.pose().translate(x, y, 0);
+                                graphics.pose().scale(sc, sc, 1.0f);
+                                graphics.renderItem(stack, 0, 0);
+                                graphics.pose().popPose();
+                            } else {
+                                graphics.renderItem(stack, x, y);
+                            }
                         }
                     }
                 }
                 case "texture", "image" -> {
                     if (w.texture() != null && !w.texture().isBlank() && wi > 0 && hi > 0) {
                         ResourceLocation tex = BlockbenchModelManager.normalizeTextureLoc(w.texture());
-                        graphics.blit(tex, x, y, 0, 0, wi, hi, wi, hi);
+                        if (Math.abs(sc - 1.0f) > 0.001f) {
+                            graphics.pose().pushPose();
+                            graphics.pose().translate(x, y, 0);
+                            graphics.pose().scale(sc, sc, 1.0f);
+                            graphics.blit(tex, 0, 0, 0, 0, wi, hi, wi, hi);
+                            graphics.pose().popPose();
+                        } else {
+                            graphics.blit(tex, x, y, 0, 0, wi, hi, wi, hi);
+                        }
                     }
                 }
                 default -> {}
             }
+        }
+    }
+
+    private static void renderTextWidget(GuiGraphics graphics, Font font, HudWidgetSpec w, int x, int y, float sc) {
+        String raw = w.text() == null ? "" : w.text();
+        int col = ensureAlpha(w.color());
+        int wrapPx = w.maxWidth() > 0 ? Math.max(16, Math.round(w.maxWidth() / Math.max(0.1f, sc))) : 0;
+
+        boolean scaled = Math.abs(sc - 1.0f) > 0.001f;
+        if (scaled) {
+            graphics.pose().pushPose();
+            graphics.pose().translate(x, y, 0);
+            graphics.pose().scale(sc, sc, 1.0f);
+        }
+        int baseX = scaled ? 0 : x;
+        int curY = scaled ? 0 : y;
+        int lineStep = font.lineHeight + 2;
+
+        String[] paragraphs = raw.split("\\r?\\n", -1);
+        for (String para : paragraphs) {
+            Component comp = TextBridge.parseMiniString(para);
+            if (wrapPx > 0) {
+                List<FormattedCharSequence> wrapped = font.split(comp, wrapPx);
+                if (wrapped.isEmpty()) {
+                    curY += lineStep;
+                } else {
+                    for (FormattedCharSequence line : wrapped) {
+                        int drawX = w.centered() ? baseX - (font.width(line) / 2) : baseX;
+                        graphics.drawString(font, line, drawX, curY, col, w.shadow());
+                        curY += lineStep;
+                    }
+                }
+            } else {
+                int drawX = w.centered() ? baseX - (font.width(comp) / 2) : baseX;
+                graphics.drawString(font, comp, drawX, curY, col, w.shadow());
+                curY += lineStep;
+            }
+        }
+        if (scaled) {
+            graphics.pose().popPose();
         }
     }
 

@@ -6,8 +6,11 @@ import com.luacore.mc.bridge.TextBridge;
 import com.luacore.mc.bridge.WorldBridge;
 import com.luacore.mc.client.ClientSystems;
 import com.luacore.mc.content.ContentManager;
+import com.luacore.mc.data.GuideEngine;
 import com.luacore.mc.data.LootEngine;
+import com.luacore.mc.data.LuaCoreSavedData;
 import com.luacore.mc.data.RecipeEngine;
+import com.luacore.mc.data.StructureEngine;
 import com.luacore.mc.data.TagEngine;
 import com.luacore.mc.data.VanillaGameplayEngine;
 import com.luacore.mc.data.WorldgenEngine;
@@ -20,6 +23,7 @@ import com.luacore.runtime.event.EventPriority;
 import com.luacore.runtime.script.ScriptFileWatcher;
 import com.luacore.runtime.script.ScriptSide;
 import com.luacore.runtime.vm.LuaCoreRuntime;
+import com.luacore.runtime.vm.LuaUtf8;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
@@ -51,6 +55,8 @@ public final class LuaCoreMod {
     private final TagEngine tagEngine;
     private final LootEngine lootEngine;
     private final WorldgenEngine worldgenEngine;
+    private final StructureEngine structureEngine;
+    private final GuideEngine guideEngine;
     private final VanillaGameplayEngine vanillaGameplay;
     private final ClientSystems clientSystems;
     private final List<LuaCorePlugin> plugins = new ArrayList<>();
@@ -86,6 +92,8 @@ public final class LuaCoreMod {
         this.tagEngine = new TagEngine(runtime, virtualPacks);
         this.lootEngine = new LootEngine(runtime);
         this.worldgenEngine = new WorldgenEngine(runtime, virtualPacks);
+        this.structureEngine = new StructureEngine(runtime, virtualPacks, contentManager);
+        this.guideEngine = new GuideEngine(runtime, virtualPacks);
         this.vanillaGameplay = new VanillaGameplayEngine(runtime);
         this.clientSystems = new ClientSystems(runtime, folders);
 
@@ -126,6 +134,8 @@ public final class LuaCoreMod {
         tagEngine.installLuaBindings();
         lootEngine.installLuaBindings();
         worldgenEngine.installLuaBindings();
+        structureEngine.installLuaBindings();
+        guideEngine.installLuaBindings();
         vanillaGameplay.installLuaBindings();
         clientSystems.installLuaBindings();
 
@@ -133,22 +143,22 @@ public final class LuaCoreMod {
 
         // luacore.platform
         LuaTable plat = new LuaTable();
-        plat.rawset("loader", ValueFactory.valueOf(PlatformServices.INSTANCE.loaderName()));
+        plat.rawset("loader", LuaUtf8.toLua(PlatformServices.INSTANCE.loaderName()));
         plat.rawset("is_client", ValueFactory.valueOf(PlatformServices.INSTANCE.isClientSide()));
         plat.rawset("is_mod_loaded", LibFunction.create((s, modId) ->
-                ValueFactory.valueOf(PlatformServices.INSTANCE.isModLoaded(modId.checkString()))));
+                ValueFactory.valueOf(PlatformServices.INSTANCE.isModLoaded(LuaUtf8.checkString(modId)))));
         plat.rawset("set_mod_name", LibFunction.create((s, modId, name) -> {
-            PlatformServices.INSTANCE.setModDisplayName(modId.checkString(), name.checkString());
+            PlatformServices.INSTANCE.setModDisplayName(LuaUtf8.checkString(modId), LuaUtf8.checkString(name));
             return Constants.TRUE;
         }));
         plat.rawset("get_mod_name", LibFunction.create((s, modId) ->
-                ValueFactory.valueOf(PlatformServices.INSTANCE.getModDisplayName(modId.checkString()))));
+                LuaUtf8.toLua(PlatformServices.INSTANCE.getModDisplayName(LuaUtf8.checkString(modId)))));
         lc.rawset("platform", plat);
 
         // luacore.commands
         LuaTable cmds = new LuaTable();
         cmds.rawset("basic", LibFunction.create((s, nameVal, fnVal) -> {
-            String cmd = nameVal.checkString().trim().toLowerCase(Locale.ROOT);
+            String cmd = LuaUtf8.checkString(nameVal).trim().toLowerCase(Locale.ROOT);
             registeredBasicCommands.add(cmd);
             runtime.registerLuaEventListener("server.basic_command", cmd, EventPriority.NORMAL.weight(), fnVal.checkFunction());
             return Constants.TRUE;
@@ -158,12 +168,12 @@ public final class LuaCoreMod {
         // luacore.network (unified bidirectional channel!)
         LuaTable net = new LuaTable();
         net.rawset("on", LibFunction.create((s, channelVal, fnVal) -> {
-            runtime.registerLuaEventListener("network.data_received", channelVal.checkString(),
+            runtime.registerLuaEventListener("network.data_received", LuaUtf8.checkString(channelVal),
                     EventPriority.NORMAL.weight(), fnVal.checkFunction());
             return Constants.TRUE;
         }));
         net.rawset("send_to_server", LibFunction.create((s, channelVal, dataVal) -> {
-            PlatformServices.INSTANCE.sendCustomDataToServer(channelVal.checkString(),
+            PlatformServices.INSTANCE.sendCustomDataToServer(LuaUtf8.checkString(channelVal),
                     com.luacore.mc.bridge.NbtBridge.luaTableToCompound(dataVal));
             return Constants.TRUE;
         }));
@@ -176,11 +186,11 @@ public final class LuaCoreMod {
             String prio = "NORMAL";
             LuaFunction fn;
             if (args.count() == 2) {
-                cls = args.arg(1).checkString();
+                cls = LuaUtf8.checkString(args.arg(1));
                 fn = args.arg(2).checkFunction();
             } else {
-                prio = args.arg(1).checkString();
-                cls = args.arg(2).checkString();
+                prio = LuaUtf8.checkString(args.arg(1));
+                cls = LuaUtf8.checkString(args.arg(2));
                 fn = args.arg(3).checkFunction();
             }
             boolean ok = PlatformServices.INSTANCE.registerNativeEvent(cls, prio, fn, runtime.activeLoadingSide());
@@ -196,11 +206,11 @@ public final class LuaCoreMod {
         // luacore.data (virtual datapack / resourcepack JSON generators)
         LuaTable dataTbl = new LuaTable();
         dataTbl.rawset("json", LibFunction.create((s, pathVal, tblVal) -> {
-            virtualPacks.putDataJson(pathVal.checkString(), com.luacore.runtime.vm.LuaValueCodec.toJson(tblVal));
+            virtualPacks.putDataJson(LuaUtf8.checkString(pathVal), com.luacore.runtime.vm.LuaValueCodec.toJson(tblVal));
             return Constants.TRUE;
         }));
         dataTbl.rawset("asset_json", LibFunction.create((s, pathVal, tblVal) -> {
-            virtualPacks.putAssetJson(pathVal.checkString(), com.luacore.runtime.vm.LuaValueCodec.toJson(tblVal));
+            virtualPacks.putAssetJson(LuaUtf8.checkString(pathVal), com.luacore.runtime.vm.LuaValueCodec.toJson(tblVal));
             return Constants.TRUE;
         }));
         lc.rawset("data", dataTbl);
@@ -249,6 +259,7 @@ public final class LuaCoreMod {
         var contentRes = runtime.loadScriptsForSide(folders.root(), ScriptSide.CONTENT, mode, isLoaded);
         contentManager.generateCarrierFallbackModels();
         flushContentTagsIntoTagEngine();
+        contentManager.populateDefaultLangFallbacks(clientSystems);
         contentManager.generateBlockLootTables();
 
         runtime.dispatchLuaEvent("startup.init", null, false, new LuaTable());
@@ -278,6 +289,7 @@ public final class LuaCoreMod {
 
     public void onServerStarting(MinecraftServer server) {
         this.activeServer = server;
+        WorldBridge.attachSavedData(LuaCoreSavedData.attach(server, runtime.stageStore()));
         contentManager.finishBootPhase();
         reloadServerScripts(server);
         startFileWatcherIfEnabled();
@@ -291,6 +303,7 @@ public final class LuaCoreMod {
         LuaTable payload = new LuaTable();
         payload.rawset("server", WorldBridge.wrapServer(server));
         runtime.dispatchLuaEvent("server.unloaded", null, false, payload);
+        WorldBridge.detachSavedData();
         if (fileWatcher != null) {
             fileWatcher.close();
             fileWatcher = null;
@@ -322,6 +335,18 @@ public final class LuaCoreMod {
             payload.rawset("tick", ValueFactory.valueOf(server.getTickCount()));
             runtime.dispatchLuaEvent("server.tick", null, false, payload);
         }
+
+        // Cross-loader `player.tick` event (zero-allocation fast-path when no listener registered!)
+        if (runtime.eventBus().hasListeners("player.tick")) {
+            int tick = server.getTickCount();
+            for (ServerPlayer sp : server.getPlayerList().getPlayers()) {
+                LuaTable pPayload = new LuaTable();
+                pPayload.rawset("player", WorldBridge.wrapPlayer(sp));
+                pPayload.rawset("level", WorldBridge.wrapLevel(sp.level()));
+                pPayload.rawset("tick", ValueFactory.valueOf(tick));
+                runtime.dispatchLuaEvent("player.tick", null, false, pPayload);
+            }
+        }
     }
 
     public void scheduleTicks(int ticks, LuaFunction fn) {
@@ -352,6 +377,8 @@ public final class LuaCoreMod {
         tagEngine.reset();
         lootEngine.reset();
         worldgenEngine.reset();
+        structureEngine.reset();
+        guideEngine.reset();
         vanillaGameplay.reset();
         clientSystems.resetServerSyncable();
 
@@ -362,6 +389,7 @@ public final class LuaCoreMod {
         runtime.loadScriptsForSide(folders.root(), ScriptSide.CONTENT, mode, isLoaded);
         contentManager.generateCarrierFallbackModels();
         flushContentTagsIntoTagEngine();
+        contentManager.populateDefaultLangFallbacks(clientSystems);
         contentManager.generateBlockLootTables();
         contentManager.generateEntityBiomeSpawns();
         var serverRes = runtime.loadScriptsForSide(folders.root(), ScriptSide.SERVER, mode, isLoaded);
@@ -519,12 +547,24 @@ public final class LuaCoreMod {
             }
         }
         long elapsed = System.currentTimeMillis() - t0;
+        int dynamicOnlyCount = 0;
+        for (var i : contentManager.allItems()) {
+            if (!BuiltInRegistries.ITEM.containsKey(LuaCoreConstants.parseId(i.id()))) dynamicOnlyCount++;
+        }
+        for (var b : contentManager.allBlocks()) {
+            if (!BuiltInRegistries.BLOCK.containsKey(LuaCoreConstants.parseId(b.id()))) dynamicOnlyCount++;
+        }
+        String dynNotice = dynamicOnlyCount > 0
+                ? " [Dual-Engine: " + dynamicOnlyCount
+                        + " dynamic item(s)/block(s) active via carriers — 1 restart promotes them natively for modded JSON recipes, data_maps & worldgen]"
+                : "";
         return "[LuaCore] Hot-reloaded '" + norm + "' in " + elapsed + " ms ("
                 + contentManager.allItems().size() + " items, "
                 + contentManager.allBlocks().size() + " blocks, "
                 + contentManager.allEntities().size() + " entities, "
                 + contentManager.allMenus().size() + " menus, "
-                + recipeEngine.generatedRecipes().size() + " recipes).";
+                + structureEngine.allStructures().size() + " structures, "
+                + recipeEngine.generatedRecipes().size() + " recipes)." + dynNotice;
     }
 
     public void setPackMode(String mode, MinecraftServer server) {
@@ -591,7 +631,9 @@ public final class LuaCoreMod {
                         new DocModel.FieldDoc("recipes", "LuaCoreRecipes", "Vanilla, custom & schema-driven recipes"),
                         new DocModel.FieldDoc("tags", "LuaCoreTags", "Registry tag manipulation"),
                         new DocModel.FieldDoc("loot", "LuaCoreLoot", "Built-in LootJS-grade loot engine"),
-                        new DocModel.FieldDoc("worldgen", "LuaCoreWorldgen", "Live Worldgen DSL"),
+                        new DocModel.FieldDoc("worldgen", "LuaCoreWorldgen", "Live Worldgen DSL (ores, feature removal & structures)"),
+                        new DocModel.FieldDoc("structures", "LuaCoreStructures", "Native Structures DSL (.nbt + inline ASCII layers, worldgen & level:place_structure)"),
+                        new DocModel.FieldDoc("guides", "LuaCoreGuides", "Optional GuideME virtual book & localized Markdown generator"),
                         new DocModel.FieldDoc("gameplay", "LuaCoreGameplay", "Trades, brewing, compostables, fuels, strippables"),
                         new DocModel.FieldDoc("events", "LuaCoreEvents", "Target-indexed priority EventBus"),
                         new DocModel.FieldDoc("tooltips", "LuaCoreTooltips", "Server-synced & dynamic tooltips"),
@@ -715,9 +757,9 @@ public final class LuaCoreMod {
                                 List.of(new DocModel.ParamDoc("target", "IngredientLike", false, "Item/tag selector"),
                                         new DocModel.ParamDoc("lines", "table|string", false, "MiniMessage lines")),
                                 "nil", false),
-                        new DocModel.FunctionDoc("dynamic", "Register a live Lua tooltip callback receiving (item, advanced, lines)",
+                        new DocModel.FunctionDoc("dynamic", "Register a live Lua tooltip callback receiving a context table (ctx.item, ctx.player, ctx.shift, ctx.ctrl, ctx.alt, ctx.advanced, ctx.lines, ctx:add(line), ctx:clear())",
                                 List.of(new DocModel.ParamDoc("target", "IngredientLike", false, "Item/tag selector"),
-                                        new DocModel.ParamDoc("fn", "function", false, "Callback(item, advanced, lines)")),
+                                        new DocModel.ParamDoc("fn", "function", false, "Callback(ctx)")),
                                 "nil", false),
                         new DocModel.FunctionDoc("clear", "Clear existing tooltip lines for matching items",
                                 List.of(new DocModel.ParamDoc("target", "IngredientLike", false, "Item/tag selector")),
@@ -862,6 +904,8 @@ public final class LuaCoreMod {
     public TagEngine tagEngine() { return tagEngine; }
     public LootEngine lootEngine() { return lootEngine; }
     public WorldgenEngine worldgenEngine() { return worldgenEngine; }
+    public StructureEngine structureEngine() { return structureEngine; }
+    public GuideEngine guideEngine() { return guideEngine; }
     public VanillaGameplayEngine vanillaGameplay() { return vanillaGameplay; }
     public ClientSystems clientSystems() { return clientSystems; }
     public Set<String> registeredBasicCommands() { return registeredBasicCommands; }

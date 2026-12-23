@@ -1,7 +1,9 @@
 package com.luacore.mc.bridge;
 
+import com.luacore.runtime.vm.LuaUtf8;
 import com.luacore.runtime.vm.LuaValueCodec;
 import net.minecraft.nbt.*;
+import org.jetbrains.annotations.Nullable;
 import org.squiddev.cobalt.*;
 import org.squiddev.cobalt.function.LibFunction;
 
@@ -11,37 +13,43 @@ import java.util.UUID;
  * Bidirectional NBT CompoundTag <-> Lua bridge with live __index / __newindex metatable access!
  *
  * Restores ergonomic persistentData property syntax (`player.data.first_join = true`) in MC 1.21.1
- * (which KubeJS 7 lost), while ALSO supporting strongly-typed `luacore.nbt.*` values with zero Java overloads.
+ * (which KubeJS 7 lost), while ALSO supporting strongly-typed `luacore.nbt.*` values, automatic
+ * write-back callbacks (for SavedData & ItemStack CustomData!), and full UTF-8 strings!
  */
 public final class NbtBridge {
     private NbtBridge() {}
 
     public static LuaUserdata wrapCompound(CompoundTag tag) {
+        return wrapCompound(tag, null);
+    }
+
+    public static LuaUserdata wrapCompound(CompoundTag tag, @Nullable Runnable onMutated) {
         LuaTable mt = new LuaTable();
         mt.rawset("__index", LibFunction.create((LuaState state, LuaValue self, LuaValue keyVal) -> {
             CompoundTag compound = (CompoundTag) ((LuaUserdata) self).toUserdata();
-            String key = keyVal.checkString();
+            String key = LuaUtf8.checkString(keyVal);
             return switch (key) {
-                case "has" -> LibFunction.create((s, s2, k) -> ValueFactory.valueOf(compound.contains(k.checkString())));
+                case "has" -> LibFunction.create((s, s2, k) -> ValueFactory.valueOf(compound.contains(LuaUtf8.checkString(k))));
                 case "remove" -> LibFunction.create((s, s2, k) -> {
-                    compound.remove(k.checkString());
+                    compound.remove(LuaUtf8.checkString(k));
+                    if (onMutated != null) onMutated.run();
                     return Constants.NIL;
                 });
                 case "keys" -> LibFunction.create((s, s2) -> {
                     LuaTable out = new LuaTable();
                     int i = 1;
-                    for (String k : compound.getAllKeys()) out.rawset(i++, ValueFactory.valueOf(k));
+                    for (String k : compound.getAllKeys()) out.rawset(i++, LuaUtf8.toLua(k));
                     return out;
                 });
                 case "size" -> LibFunction.create((s, s2) -> ValueFactory.valueOf(compound.size()));
                 case "is_empty" -> LibFunction.create((s, s2) -> ValueFactory.valueOf(compound.isEmpty()));
                 case "copy" -> LibFunction.create((s, s2) -> wrapCompound(compound.copy()));
                 case "to_table" -> LibFunction.create((s, s2) -> tagToLua(compound));
-                case "to_snbt" -> LibFunction.create((s, s2) -> ValueFactory.valueOf(compound.getAsString()));
+                case "to_snbt" -> LibFunction.create((s, s2) -> LuaUtf8.toLua(compound.getAsString()));
                 default -> {
                     Tag child = compound.get(key);
                     if (child == null) yield Constants.NIL;
-                    if (child instanceof CompoundTag nested) yield wrapCompound(nested);
+                    if (child instanceof CompoundTag nested) yield wrapCompound(nested, onMutated);
                     yield tagToLua(child);
                 }
             };
@@ -49,18 +57,19 @@ public final class NbtBridge {
 
         mt.rawset("__newindex", LibFunction.create((LuaState state, LuaValue self, LuaValue keyVal, LuaValue val) -> {
             CompoundTag compound = (CompoundTag) ((LuaUserdata) self).toUserdata();
-            String key = keyVal.checkString();
+            String key = LuaUtf8.checkString(keyVal);
             if (val.isNil()) {
                 compound.remove(key);
             } else {
                 compound.put(key, luaToTag(val));
             }
+            if (onMutated != null) onMutated.run();
             return Constants.NIL;
         }));
 
         mt.rawset("__tostring", LibFunction.create((state, self) -> {
             CompoundTag compound = (CompoundTag) ((LuaUserdata) self).toUserdata();
-            return ValueFactory.valueOf(compound.getAsString());
+            return LuaUtf8.toLua(compound.getAsString());
         }));
 
         return ValueFactory.userdataOf(tag, mt);
@@ -100,7 +109,7 @@ public final class NbtBridge {
                 }
                 yield DoubleTag.valueOf(d);
             }
-            case Constants.TSTRING -> StringTag.valueOf(value.toString());
+            case Constants.TSTRING -> StringTag.valueOf(LuaUtf8.toJava(value));
             case Constants.TTABLE -> {
                 LuaTable tbl = (LuaTable) value;
                 if (LuaValueCodec.isSequentialArray(tbl)) {
@@ -117,11 +126,11 @@ public final class NbtBridge {
                     Varargs next = tbl.next(k);
                     k = next.first();
                     if (k.isNil()) break;
-                    tag.put(k.toString(), luaToTag(next.arg(2)));
+                    tag.put(LuaUtf8.toJava(k), luaToTag(next.arg(2)));
                 }
                 yield tag;
             }
-            default -> StringTag.valueOf(value.toString());
+            default -> StringTag.valueOf(LuaUtf8.formatValue(value));
         };
     }
 
@@ -142,7 +151,7 @@ public final class NbtBridge {
         if (tag == null) return Constants.NIL;
         if (tag instanceof ByteTag b) return ValueFactory.valueOf(b.getAsByte() != 0);
         if (tag instanceof NumericTag n) return ValueFactory.valueOf(n.getAsDouble());
-        if (tag instanceof StringTag s) return ValueFactory.valueOf(s.getAsString());
+        if (tag instanceof StringTag s) return LuaUtf8.toLua(s.getAsString());
         if (tag instanceof ByteArrayTag ba) {
             LuaTable t = new LuaTable();
             byte[] arr = ba.getAsByteArray();
@@ -169,10 +178,10 @@ public final class NbtBridge {
         if (tag instanceof CompoundTag ct) {
             LuaTable t = new LuaTable();
             for (String key : ct.getAllKeys()) {
-                t.rawset(key, tagToLua(ct.get(key)));
+                t.rawset(LuaUtf8.toLua(key), tagToLua(ct.get(key)));
             }
             return t;
         }
-        return ValueFactory.valueOf(tag.getAsString());
+        return LuaUtf8.toLua(tag.getAsString());
     }
 }

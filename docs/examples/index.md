@@ -21,10 +21,16 @@ Ready-to-use declarative Lua Recipe Schemas for:
 - **Mekanism** (`mekanism:enriching`)
 - **Powah** (`powah:energizing`)
 
+## Downloadable "Working" Full-Mod Example — Sanguis Arcana (`.zip`)
+
+Want to inspect a real, large-scale 0-Java-line mod built entirely in Lua on LuaCore? Download the ready-to-extract prototype archive directly:
+
+- 📦 **[Download `sanguis-arcana-example.zip` (~600 KB)](/luacore/examples/sanguis-arcana-example.zip){target="_blank" download}**
+
+> **Prototype Caveat:** This archive is a real stress-test **"working" prototype** (~189 files: 58 items, 26 blocks, 13 entities, 2 fluids, 4 portals, 5 menus, 2 custom dimensions, 104 recipes, and a GuideME book). Its custom GUI layout still has rough edges/bugs and the 3D models are early prototype drafts — use it as a live architectural reference for how large multi-file LuaCore packs are structured!
+>
+> **How to try it:** Extract the `.zip` into your Minecraft instance root (so its `luacore/` folder sits next to `mods/` and `config/`), install LuaCore `1.0.0-beta.1+`, and launch once.
+
 ## Offline AI & Full Single-File Reference (`llms-full.txt`)
 
-Want to build an entire modpack or showcase mod with an AI assistant using this exact Wiki? Download the auto-generated single-file reference at [`/llms-full.txt`](/llms-full.txt)!
-
-## Community Showcase Slot
-
-> **Coming in v1.0 Release:** Our full-scale showcase modpack `.zip` and screenshot gallery built directly from this Wiki will be featured right here ahead of the Modrinth & CurseForge launch!
+Want to build an entire modpack or showcase mod with an AI assistant using this exact Wiki? Download the auto-generated single-file reference at [`/luacore/llms-full.txt`](/luacore/llms-full.txt){target="_blank"}!

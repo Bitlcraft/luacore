@@ -13,11 +13,15 @@ import com.luacore.runtime.script.DiscoveredScript;
 import com.luacore.runtime.script.ScriptDiscovery;
 import com.luacore.runtime.script.ScriptSide;
 import com.luacore.runtime.vm.LuaCoreRuntime;
+import com.luacore.runtime.vm.LuaUtf8;
+import com.luacore.runtime.vm.LuaValueCodec;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.squiddev.cobalt.LuaError;
 import org.squiddev.cobalt.LuaTable;
 import org.squiddev.cobalt.LuaValue;
+import org.squiddev.cobalt.function.LibFunction;
+import org.squiddev.cobalt.function.LuaFunction;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -253,5 +257,161 @@ class LuaCoreRuntimeTest {
         assertEquals("assets/my_pack/textures/item/ruby_blade.png",
                 TextureDecoder.normalizeTextureAssetPath("my_pack:item/ruby_blade"));
         assertThrows(IllegalArgumentException.class, () -> TextureDecoder.decodeBase64Png("not_valid_base64!!!"));
+    }
+
+    @Test
+    void cobaltVmNeverPoisonsAfter300UnhandledErrorsAndCircuitBreakerMutesSpam(@TempDir Path tempDir) throws Exception {
+        LuaCoreRuntime runtime = new LuaCoreRuntime(tempDir.resolve("config"), false);
+
+        // 1. Direct invokeFunction: throw 300 unhandled errors (previously poisoned VM at #199 with `stack overflow`!)
+        LuaFunction badFn = runtime.eval("@boom.lua", "return function() error('boom') end", ScriptSide.SERVER).checkFunction();
+        for (int i = 0; i < 300; i++) {
+            LuaError err = assertThrows(LuaError.class, () -> runtime.invokeFunction(badFn));
+            assertFalse(err.getMessage().contains("stack overflow"),
+                    "VM poisoned on iteration " + i + ": " + err.getMessage());
+        }
+        // VM must still execute fresh code cleanly after 300 errors!
+        LuaValue ok = runtime.eval("@ok.lua", "return 123 + 456", ScriptSide.SERVER);
+        assertEquals(579, ok.toInteger());
+
+        // 2. LuaEventBus circuit-breaker: spam 100 failing ticks -> must mute after threshold (25) and never poison VM!
+        List<String> logged = new ArrayList<>();
+        List<Integer> tripped = new ArrayList<>();
+        runtime.eventBus().setErrorReporter((l, e) -> logged.add(e.getMessage()));
+        runtime.eventBus().setCircuitBreakerReporter((l, count) -> tripped.add(count));
+        runtime.eval("@tick_err.lua", """
+                luacore.events.on("server.tick", function(e)
+                    local x = nil
+                    return #x
+                end)
+                """, ScriptSide.SERVER);
+        for (int i = 0; i < 100; i++) {
+            runtime.dispatchLuaEvent("server.tick", null, false, new LuaTable());
+        }
+        assertEquals(1, runtime.eventBus().mutedListenerCount());
+        assertEquals(List.of(25), tripped);
+        assertEquals(5, logged.size(), "Error logs should cap at MAX_CONSECUTIVE_LOGGED_ERRORS");
+        assertEquals(99, runtime.eval("@after_cb.lua", "return 99", ScriptSide.SERVER).toInteger());
+    }
+
+    @Test
+    void utf8CyrillicChineseAndUnicodeRoundTripLosslessly(@TempDir Path tempDir) throws Exception {
+        LuaCoreRuntime runtime = new LuaCoreRuntime(tempDir.resolve("config"), false);
+        List<String> printed = new ArrayList<>();
+        runtime.setLogSink((lvl, msg) -> printed.add(msg));
+
+        // 1. Lua literals with Cyrillic, Chinese, em-dash, guillemets & bullet -> Java
+        LuaValue val = runtime.eval("@utf8.lua", """
+                local title = "Кровавый Клинок — «Седьмое Сердце» • 血刃"
+                print(title)
+                luacore.shared.ru_tbl = { ["ключ"] = title, list = { "Привет", "Мир — тест" } }
+                return title
+                """, ScriptSide.SERVER);
+        String expected = "Кровавый Клинок — «Седьмое Сердце» • 血刃";
+        assertEquals(expected, LuaUtf8.toJava(val));
+        assertEquals(expected, printed.get(0));
+
+        // 2. Java -> Lua UTF-8 string comparison (e.g. chat triggers "!кровь" & "седьмое сердце")
+        LuaTable chatPayload = new LuaTable();
+        chatPayload.rawset("message", LuaUtf8.toLua("!кровь седьмое сердце"));
+        LuaFunction matcher = runtime.eval("@chat_match.lua", """
+                return function(e)
+                    return e.message == "!кровь седьмое сердце" and (string.find(e.message, "седьмое сердце", 1, true) ~= nil)
+                end
+                """, ScriptSide.SERVER).checkFunction();
+        assertTrue(runtime.invokeFunction(matcher, chatPayload).toBoolean());
+
+        // 3. LuaValueCodec & luacore.json round-trip
+        @SuppressWarnings("unchecked")
+        Map<String, Object> decodedMap = (Map<String, Object>) LuaValueCodec.toJava(runtime.sharedTable().rawget("ru_tbl"));
+        assertEquals(expected, decodedMap.get("ключ"));
+        LuaValue jsonOut = runtime.eval("@json_utf8.lua", """
+                local enc = luacore.json.encode({ name = "Альманах Жилы — Глава I", lang = "中文" })
+                local dec = luacore.json.decode(enc)
+                return dec.name .. "|" .. dec.lang
+                """, ScriptSide.SERVER);
+        assertEquals("Альманах Жилы — Глава I|中文", LuaUtf8.toJava(jsonOut));
+    }
+
+    @Test
+    void callablePlayersTableSupportsBothMethodAndPropertyStyles(@TempDir Path tempDir) throws Exception {
+        LuaCoreRuntime runtime = new LuaCoreRuntime(tempDir.resolve("config"), false);
+        LuaTable srv = new LuaTable();
+        LuaTable players = new LuaTable();
+        players.rawset(1, LuaUtf8.toLua("Alice"));
+        players.rawset(2, LuaUtf8.toLua("Bob"));
+        LuaTable listMt = new LuaTable();
+        listMt.rawset("__call", LibFunction.createV((s, args) -> players));
+        players.setMetatable(runtime.state(), listMt);
+        srv.rawset("players", players);
+        runtime.sharedTable().rawset("srv", srv);
+
+        LuaValue out = runtime.eval("@players_dual.lua", """
+                local s = luacore.shared.srv
+                local a = #s.players
+                local b = #s:players()
+                local c = #s.players()
+                local names = ""
+                for _, n in ipairs(s.players) do names = names .. n .. "," end
+                return a .. ":" .. b .. ":" .. c .. ":" .. names
+                """, ScriptSide.SERVER);
+        assertEquals("2:2:2:Alice,Bob,", LuaUtf8.toJava(out));
+    }
+
+    @Test
+    void multiTagBiomeHolderSetsAndStructuresCompilerWorkCleanly() {
+        // 1. Multi-#tag list MUST split into separate valid string HolderSets (never `["#a", "#b"]`!)
+        var sets = WorldgenCompiler.splitSafeBiomeHolderSets(
+                List.of("#sanguis:is_crimson_threshold", "#sanguis:is_echoing_ossuary", "minecraft:plains", "minecraft:desert"));
+        assertEquals(3, sets.size());
+        assertTrue(sets.get(0).isJsonPrimitive());
+        assertEquals("#sanguis:is_crimson_threshold", sets.get(0).getAsString());
+        assertTrue(sets.get(1).isJsonPrimitive());
+        assertEquals("#sanguis:is_echoing_ossuary", sets.get(1).getAsString());
+        assertTrue(sets.get(2).isJsonArray());
+        assertEquals(2, sets.get(2).getAsJsonArray().size());
+
+        // 2. StructureCompiler with multi-#tag biomes generates composite biome tag + pool + structure + structure_set!
+        StructureCompiler.StructureDef sDef = new StructureCompiler.StructureDef(
+                "my_pack:blood_altar", null, null,
+                List.of(List.of("###", "#A#", "###")),
+                Map.of("#", "minecraft:stone_bricks", "A", "minecraft:oak_stairs[facing=north,half=bottom]"),
+                false, true,
+                List.of("#sanguis:is_crimson_threshold", "#sanguis:is_echoing_ossuary"),
+                "surface_structures", "beard_thin", "rigid", "WORLD_SURFACE_WG", 0, 24, 8, 0, 1, 80
+        );
+        Map<String, JsonObject> files = StructureCompiler.compileWorldgenDatapack(sDef);
+        assertTrue(files.containsKey("data/my_pack/tags/worldgen/biome/has_structure_blood_altar.json"));
+        assertTrue(files.containsKey("data/my_pack/worldgen/template_pool/blood_altar.json"));
+        assertTrue(files.containsKey("data/my_pack/worldgen/structure/blood_altar.json"));
+        assertTrue(files.containsKey("data/my_pack/worldgen/structure_set/blood_altar.json"));
+        assertEquals("#my_pack:has_structure_blood_altar",
+                files.get("data/my_pack/worldgen/structure/blood_altar.json").get("biomes").getAsString());
+
+        var parsedState = StructureCompiler.parseBlockStateSpec("minecraft:oak_stairs[facing=north,half=bottom]");
+        assertEquals("minecraft:oak_stairs", parsedState.blockId());
+        assertEquals("north", parsedState.properties().get("facing"));
+        assertEquals("bottom", parsedState.properties().get("half"));
+
+        // 3. Procedural tinted MobEffect/Curios icon generator
+        byte[] icon = TextureDecoder.generateTintedIconPng(0xCC2244, 18);
+        assertTrue(icon.length > 50);
+        assertEquals((byte) 0x89, icon[0]);
+
+        // 4. StageStore persistence hooks & ClassFilter NeoForge event allowlist
+        StageStore store = new StageStore();
+        int[] dirtyCount = {0};
+        store.setOnChange(() -> dirtyCount[0]++);
+        UUID u = UUID.randomUUID();
+        assertTrue(store.add(u, "act_one"));
+        assertEquals(1, dirtyCount[0]);
+        Map<UUID, Set<String>> snap = store.snapshotAll();
+        StageStore restored = new StageStore();
+        restored.loadAllWithoutNotify(new LinkedHashMap<>(snap));
+        assertTrue(restored.has(u, "act_one"));
+
+        ClassFilter cf = new ClassFilter();
+        assertTrue(cf.isAllowed("net.neoforged.neoforge.event.entity.living.LivingHealEvent"));
+        assertFalse(cf.isAllowed("java.lang.Runtime"));
     }
 }

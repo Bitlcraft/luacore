@@ -3,12 +3,15 @@ package com.luacore.mc.bridge;
 import com.luacore.mc.LuaCoreConstants;
 import com.luacore.mc.LuaCoreMod;
 import com.luacore.mc.content.LuaCoreDataComponents;
+import com.luacore.mc.data.LuaCoreSavedData;
 import com.luacore.mc.entity.LuaCoreEntityBase;
 import com.luacore.mc.entity.LuaCoreProjectileEntity;
 import com.luacore.mc.platform.PlatformServices;
 import com.luacore.runtime.dsl.ContentDefinition;
 import com.luacore.runtime.dsl.HudWidgetSpec;
+import com.luacore.runtime.dsl.IngredientSpec;
 import com.luacore.runtime.dsl.ItemSpec;
+import com.luacore.runtime.vm.LuaUtf8;
 import com.luacore.runtime.vm.LuaValueCodec;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -43,22 +46,52 @@ import java.util.concurrent.ConcurrentHashMap;
  * Lightweight zero-wrapper Lua metatables for Minecraft Server, Level, BlockPos, BlockState, Entity, and Player.
  */
 public final class WorldBridge {
-    private static final Map<UUID, CompoundTag> PLAYER_PERSISTENT_DATA = new ConcurrentHashMap<>();
-    private static final Map<String, CompoundTag> LEVEL_PERSISTENT_DATA = new ConcurrentHashMap<>();
-    private static final CompoundTag SERVER_PERSISTENT_DATA = new CompoundTag();
+    private static final Map<UUID, CompoundTag> FALLBACK_PLAYER_DATA = new ConcurrentHashMap<>();
+    private static final Map<String, CompoundTag> FALLBACK_LEVEL_DATA = new ConcurrentHashMap<>();
+    private static final CompoundTag FALLBACK_SERVER_DATA = new CompoundTag();
+    private static volatile @Nullable LuaCoreSavedData activeSavedData;
 
     private WorldBridge() {}
 
+    public static void attachSavedData(@Nullable LuaCoreSavedData savedData) {
+        activeSavedData = savedData;
+    }
+
+    public static void detachSavedData() {
+        LuaCoreSavedData cur = activeSavedData;
+        if (cur != null) {
+            cur.detach();
+            activeSavedData = null;
+        }
+        FALLBACK_PLAYER_DATA.clear();
+        FALLBACK_LEVEL_DATA.clear();
+        FALLBACK_SERVER_DATA.getAllKeys().stream().toList().forEach(FALLBACK_SERVER_DATA::remove);
+    }
+
+    private static void markPersistentDirty() {
+        LuaCoreSavedData cur = activeSavedData;
+        if (cur != null) {
+            cur.setDirty();
+        }
+    }
+
     public static CompoundTag playerData(UUID uuid) {
-        return PLAYER_PERSISTENT_DATA.computeIfAbsent(uuid, ignored -> new CompoundTag());
+        LuaCoreSavedData cur = activeSavedData;
+        if (cur != null) return cur.getOrCreatePlayerData(uuid);
+        return FALLBACK_PLAYER_DATA.computeIfAbsent(uuid, ignored -> new CompoundTag());
     }
 
     public static CompoundTag levelData(Level level) {
-        return LEVEL_PERSISTENT_DATA.computeIfAbsent(level.dimension().location().toString(), ignored -> new CompoundTag());
+        String dim = level.dimension().location().toString();
+        LuaCoreSavedData cur = activeSavedData;
+        if (cur != null) return cur.getOrCreateLevelData(dim);
+        return FALLBACK_LEVEL_DATA.computeIfAbsent(dim, ignored -> new CompoundTag());
     }
 
     public static CompoundTag serverData() {
-        return SERVER_PERSISTENT_DATA;
+        LuaCoreSavedData cur = activeSavedData;
+        if (cur != null) return cur.getServerData();
+        return FALLBACK_SERVER_DATA;
     }
 
     public static LuaUserdata wrapPos(BlockPos pos) {
@@ -114,14 +147,14 @@ public final class WorldBridge {
         LuaTable mt = new LuaTable();
         mt.rawset("__index", LibFunction.create((s, self, keyVal) -> {
             Level lvl = (Level) ((LuaUserdata) self).toUserdata();
-            return switch (keyVal.checkString()) {
-                case "dimension" -> ValueFactory.valueOf(lvl.dimension().location().toString());
+            return switch (LuaUtf8.checkString(keyVal)) {
+                case "dimension" -> LuaUtf8.toLua(lvl.dimension().location().toString());
                 case "is_client" -> ValueFactory.valueOf(lvl.isClientSide());
                 case "day_time" -> ValueFactory.valueOf((double) lvl.getDayTime());
                 case "game_time" -> ValueFactory.valueOf((double) lvl.getGameTime());
                 case "is_raining" -> ValueFactory.valueOf(lvl.isRaining());
                 case "is_thundering" -> ValueFactory.valueOf(lvl.isThundering());
-                case "data" -> NbtBridge.wrapCompound(levelData(lvl));
+                case "data" -> NbtBridge.wrapCompound(levelData(lvl), WorldBridge::markPersistentDirty);
                 case "get_block" -> LibFunction.createV((st, args) -> {
                     BlockPos p = extractPos(args, 2);
                     return wrapBlock(lvl, p);
@@ -131,10 +164,10 @@ public final class WorldBridge {
                     String blockId;
                     if (args.arg(2) instanceof LuaUserdata ud && ud.toUserdata() instanceof BlockPos bp) {
                         p = bp;
-                        blockId = args.arg(3).checkString();
+                        blockId = LuaUtf8.checkString(args.arg(3));
                     } else {
                         p = new BlockPos(args.arg(2).checkInteger(), args.arg(3).checkInteger(), args.arg(4).checkInteger());
-                        blockId = args.arg(5).checkString();
+                        blockId = LuaUtf8.checkString(args.arg(5));
                     }
                     ResourceLocation rl = LuaCoreConstants.parseId(blockId);
                     if (BuiltInRegistries.BLOCK.containsKey(rl)) {
@@ -142,6 +175,44 @@ public final class WorldBridge {
                         return Constants.TRUE;
                     }
                     return Constants.FALSE;
+                });
+                case "place_structure", "place_template" -> LibFunction.createV((st, args) -> {
+                    if (!(lvl instanceof ServerLevel sl)) return Constants.FALSE;
+                    String structId = LuaUtf8.checkString(args.arg(2));
+                    BlockPos p;
+                    int nextArg;
+                    if (args.arg(3) instanceof LuaUserdata ud && ud.toUserdata() instanceof BlockPos bp) {
+                        p = bp;
+                        nextArg = 4;
+                    } else {
+                        p = new BlockPos(args.arg(3).checkInteger(), args.arg(4).checkInteger(), args.arg(5).checkInteger());
+                        nextArg = 6;
+                    }
+                    int rot = 0;
+                    String mirror = "none";
+                    boolean ignoreEntities = false;
+                    boolean centered = false;
+                    if (args.count() >= nextArg && !args.arg(nextArg).isNil()) {
+                        LuaValue opt = args.arg(nextArg);
+                        if (opt instanceof LuaTable ot) {
+                            rot = LuaValueCodec.optInt(ot, "rotation", 0);
+                            mirror = LuaValueCodec.optString(ot, "mirror", "none");
+                            ignoreEntities = LuaValueCodec.optBool(ot, "ignore_entities", false);
+                            centered = LuaValueCodec.optBool(ot, "centered", false);
+                        } else {
+                            if (opt.isNumber()) rot = opt.toInteger();
+                            if (args.count() >= nextArg + 1 && args.arg(nextArg + 1).isString()) {
+                                mirror = LuaUtf8.toJava(args.arg(nextArg + 1));
+                            }
+                            if (args.count() >= nextArg + 2 && !args.arg(nextArg + 2).isNil()) {
+                                centered = args.arg(nextArg + 2).toBoolean();
+                            }
+                        }
+                    }
+                    LuaCoreMod mod = LuaCoreMod.getOrNull();
+                    if (mod == null) return Constants.FALSE;
+                    return ValueFactory.valueOf(mod.structureEngine().placeStructure(
+                            sl, structId, p, rot, mirror, ignoreEntities, centered));
                 });
                 case "explode" -> LibFunction.createV((st, args) -> {
                     double x = args.arg(2).checkDouble();
@@ -154,7 +225,7 @@ public final class WorldBridge {
                 });
                 case "spawn_entity" -> LibFunction.createV((st, args) -> {
                     if (!(lvl instanceof ServerLevel sl)) return Constants.NIL;
-                    String id = args.arg(2).checkString();
+                    String id = LuaUtf8.checkString(args.arg(2));
                     double x = args.arg(3).checkDouble();
                     double y = args.arg(4).checkDouble();
                     double z = args.arg(5).checkDouble();
@@ -163,7 +234,7 @@ public final class WorldBridge {
                 });
                 case "spawn_projectile" -> LibFunction.createV((st, args) -> {
                     if (!(lvl instanceof ServerLevel sl)) return Constants.NIL;
-                    String projId = args.arg(2).checkString();
+                    String projId = LuaUtf8.checkString(args.arg(2));
                     double x = args.arg(3).checkDouble();
                     double y = args.arg(4).checkDouble();
                     double z = args.arg(5).checkDouble();
@@ -176,7 +247,7 @@ public final class WorldBridge {
                     return proj != null ? wrapEntity(proj) : Constants.NIL;
                 });
                 case "play_sound" -> LibFunction.createV((st, args) -> {
-                    ResourceLocation rl = LuaCoreConstants.parseId(args.arg(2).checkString());
+                    ResourceLocation rl = LuaCoreConstants.parseId(LuaUtf8.checkString(args.arg(2)));
                     double x = args.arg(3).checkDouble();
                     double y = args.arg(4).checkDouble();
                     double z = args.arg(5).checkDouble();
@@ -282,12 +353,8 @@ public final class WorldBridge {
                             e.level(), e, projId, e.getEyePosition(), e.getLookAngle(), speed);
                     return proj != null ? wrapEntity(proj) : Constants.NIL;
                 });
-                case "distance_to" -> LibFunction.create((st, s2, otherVal) -> {
-                    if (otherVal instanceof LuaUserdata ud && ud.toUserdata() instanceof Entity other) {
-                        return ValueFactory.valueOf(e.distanceTo(other));
-                    }
-                    return ValueFactory.valueOf(-1.0);
-                });
+                case "distance_to" -> LibFunction.createV((st, args) ->
+                        ValueFactory.valueOf(computeDistanceTo(e, args)));
                 case "set_on_fire" -> LibFunction.create((st, s2, sec) -> {
                     e.igniteForSeconds((float) sec.checkDouble());
                     return Constants.NIL;
@@ -343,10 +410,12 @@ public final class WorldBridge {
         LuaTable mt = new LuaTable();
         mt.rawset("__index", LibFunction.create((s, self, keyVal) -> {
             Player p = (Player) ((LuaUserdata) self).toUserdata();
-            return switch (keyVal.checkString()) {
-                case "name" -> ValueFactory.valueOf(p.getGameProfile().getName());
-                case "uuid" -> ValueFactory.valueOf(p.getStringUUID());
+            return switch (LuaUtf8.checkString(keyVal)) {
+                case "name" -> LuaUtf8.toLua(p.getGameProfile().getName());
+                case "uuid" -> LuaUtf8.toLua(p.getStringUUID());
+                case "type" -> LuaUtf8.toLua("minecraft:player");
                 case "is_player" -> Constants.TRUE;
+                case "is_alive" -> ValueFactory.valueOf(p.isAlive());
                 case "is_creative" -> ValueFactory.valueOf(p.isCreative());
                 case "is_crouching", "is_shifting" -> ValueFactory.valueOf(p.isShiftKeyDown());
                 case "x" -> ValueFactory.valueOf(p.getX());
@@ -354,14 +423,15 @@ public final class WorldBridge {
                 case "z" -> ValueFactory.valueOf(p.getZ());
                 case "pos" -> wrapPos(p.blockPosition());
                 case "level" -> wrapLevel(p.level());
-                case "dimension" -> ValueFactory.valueOf(p.level().dimension().location().toString());
+                case "dimension" -> LuaUtf8.toLua(p.level().dimension().location().toString());
                 case "health" -> ValueFactory.valueOf(p.getHealth());
                 case "max_health" -> ValueFactory.valueOf(p.getMaxHealth());
                 case "food_level" -> ValueFactory.valueOf(p.getFoodData().getFoodLevel());
                 case "xp_level" -> ValueFactory.valueOf(p.experienceLevel);
                 case "main_hand" -> ItemBridge.wrapItemStack(p.getMainHandItem());
                 case "off_hand" -> ItemBridge.wrapItemStack(p.getOffhandItem());
-                case "data" -> NbtBridge.wrapCompound(playerData(p.getUUID()));
+                case "inventory" -> wrapPlayerInventory(p);
+                case "data" -> NbtBridge.wrapCompound(playerData(p.getUUID()), WorldBridge::markPersistentDirty);
                 case "tell" -> LibFunction.create((st, s2, msg) -> {
                     p.sendSystemMessage(TextBridge.fromLua(msg));
                     return Constants.NIL;
@@ -370,7 +440,7 @@ public final class WorldBridge {
                     p.displayClientMessage(TextBridge.fromLua(msg), true);
                     return Constants.NIL;
                 });
-                case "give" -> LibFunction.create((st, s2, itemVal) -> {
+                case "give", "give_or_drop" -> LibFunction.create((st, s2, itemVal) -> {
                     ItemStack stack = ItemBridge.toItemStack(itemVal);
                     if (!stack.isEmpty()) {
                         if (!p.getInventory().add(stack)) {
@@ -380,45 +450,85 @@ public final class WorldBridge {
                     }
                     return Constants.FALSE;
                 });
+                case "has_item" -> LibFunction.createV((st, args) -> {
+                    IngredientSpec spec = IngredientSpec.parse(LuaUtf8.checkString(args.arg(2)));
+                    int minCount = args.count() >= 3 ? Math.max(1, args.arg(3).optInteger(1)) : 1;
+                    return ValueFactory.valueOf(countPlayerItems(p, spec) >= minCount);
+                });
+                case "count_item" -> LibFunction.create((st, s2, specVal) -> {
+                    IngredientSpec spec = IngredientSpec.parse(LuaUtf8.checkString(specVal));
+                    return ValueFactory.valueOf(countPlayerItems(p, spec));
+                });
+                case "remove_item" -> LibFunction.createV((st, args) -> {
+                    IngredientSpec spec = IngredientSpec.parse(LuaUtf8.checkString(args.arg(2)));
+                    int maxRemove = args.count() >= 3 ? Math.max(1, args.arg(3).optInteger(1)) : 1;
+                    return ValueFactory.valueOf(removePlayerItems(p, spec, maxRemove));
+                });
                 case "heal" -> LibFunction.create((st, s2, amt) -> {
                     p.heal((float) amt.optDouble(p.getMaxHealth()));
                     return Constants.NIL;
                 });
+                case "set_health" -> LibFunction.create((st, s2, hp) -> {
+                    p.setHealth((float) hp.checkDouble());
+                    return Constants.NIL;
+                });
+                case "hurt" -> LibFunction.create((st, s2, amt) -> {
+                    p.hurt(p.damageSources().generic(), (float) amt.checkDouble());
+                    return Constants.NIL;
+                });
+                case "kill" -> LibFunction.create((st, s2) -> {
+                    p.kill();
+                    return Constants.NIL;
+                });
+                case "teleport" -> LibFunction.createV((st, args) -> {
+                    if (args.arg(2) instanceof LuaUserdata ud && ud.toUserdata() instanceof BlockPos bp) {
+                        p.teleportTo(bp.getX() + 0.5, bp.getY(), bp.getZ() + 0.5);
+                    } else {
+                        p.teleportTo(args.arg(2).checkDouble(), args.arg(3).checkDouble(), args.arg(4).checkDouble());
+                    }
+                    return Constants.NIL;
+                });
+                case "distance_to" -> LibFunction.createV((st, args) ->
+                        ValueFactory.valueOf(computeDistanceTo(p, args)));
                 case "set_on_fire" -> LibFunction.create((st, s2, sec) -> {
                     p.igniteForSeconds((float) sec.checkDouble());
                     return Constants.NIL;
                 });
+                case "clear_effects" -> LibFunction.create((st, s2) -> {
+                    p.removeAllEffects();
+                    return Constants.NIL;
+                });
                 case "add_stage" -> LibFunction.create((st, s2, stageVal) -> {
-                    String stage = stageVal.checkString();
+                    String stage = LuaUtf8.checkString(stageVal);
                     boolean added = LuaCoreMod.get().runtime().stageStore().add(p.getUUID(), stage);
                     if (added && p instanceof ServerPlayer sp) {
                         PlatformServices.INSTANCE.syncStagesToPlayer(sp, LuaCoreMod.get().runtime().stageStore().getAll(sp.getUUID()));
                         LuaTable payload = new LuaTable();
                         payload.rawset("player", wrapPlayer(sp));
-                        payload.rawset("stage", ValueFactory.valueOf(stage));
+                        payload.rawset("stage", LuaUtf8.toLua(stage));
                         LuaCoreMod.get().runtime().dispatchLuaEvent("player.stage_added", stage, false, payload);
                     }
                     return ValueFactory.valueOf(added);
                 });
                 case "remove_stage" -> LibFunction.create((st, s2, stageVal) -> {
-                    String stage = stageVal.checkString();
+                    String stage = LuaUtf8.checkString(stageVal);
                     boolean removed = LuaCoreMod.get().runtime().stageStore().remove(p.getUUID(), stage);
                     if (removed && p instanceof ServerPlayer sp) {
                         PlatformServices.INSTANCE.syncStagesToPlayer(sp, LuaCoreMod.get().runtime().stageStore().getAll(sp.getUUID()));
                         LuaTable payload = new LuaTable();
                         payload.rawset("player", wrapPlayer(sp));
-                        payload.rawset("stage", ValueFactory.valueOf(stage));
+                        payload.rawset("stage", LuaUtf8.toLua(stage));
                         LuaCoreMod.get().runtime().dispatchLuaEvent("player.stage_removed", stage, false, payload);
                     }
                     return ValueFactory.valueOf(removed);
                 });
                 case "has_curio", "has_trinket" -> LibFunction.create((st, s2, idVal) ->
-                        ValueFactory.valueOf(PlatformServices.INSTANCE.hasEquippedAccessory(p, idVal.checkString())));
+                        ValueFactory.valueOf(PlatformServices.INSTANCE.hasEquippedAccessory(p, LuaUtf8.checkString(idVal))));
                 case "count_curio", "count_trinket" -> LibFunction.create((st, s2, idVal) ->
-                        ValueFactory.valueOf(PlatformServices.INSTANCE.countEquippedAccessory(p, idVal.checkString())));
+                        ValueFactory.valueOf(PlatformServices.INSTANCE.countEquippedAccessory(p, LuaUtf8.checkString(idVal))));
                 case "get_curios", "get_trinkets" -> LibFunction.createV((st, args) -> {
                     LuaTable out = new LuaTable();
-                    String slot = args.count() >= 2 && !args.arg(2).isNil() ? args.arg(2).checkString() : null;
+                    String slot = args.count() >= 2 && !args.arg(2).isNil() ? LuaUtf8.checkString(args.arg(2)) : null;
                     int idx = 1;
                     for (ItemStack acc : PlatformServices.INSTANCE.getEquippedAccessories(p, slot)) {
                         out.rawset(idx++, ItemBridge.wrapItemStack(acc));
@@ -426,9 +536,9 @@ public final class WorldBridge {
                     return out;
                 });
                 case "has_stage" -> LibFunction.create((st, s2, stageVal) ->
-                        ValueFactory.valueOf(LuaCoreMod.get().runtime().stageStore().has(p.getUUID(), stageVal.checkString())));
+                        ValueFactory.valueOf(LuaCoreMod.get().runtime().stageStore().has(p.getUUID(), LuaUtf8.checkString(stageVal))));
                 case "send_data" -> LibFunction.create((st, s2, channelVal, dataVal) -> {
-                    String ch = channelVal.checkString();
+                    String ch = LuaUtf8.checkString(channelVal);
                     CompoundTag tag = NbtBridge.luaTableToCompound(dataVal);
                     if (p instanceof ServerPlayer sp) {
                         PlatformServices.INSTANCE.sendCustomDataToPlayer(sp, ch, tag);
@@ -439,7 +549,7 @@ public final class WorldBridge {
                 });
                 case "hud_set" -> LibFunction.create((st, s2, idVal, specVal) -> {
                     if (p instanceof ServerPlayer sp) {
-                        HudWidgetSpec widget = parseHudWidget(idVal.checkString(), specVal.checkTable());
+                        HudWidgetSpec widget = parseHudWidget(LuaUtf8.checkString(idVal), specVal.checkTable());
                         PlatformServices.INSTANCE.syncHudToPlayer(sp, List.of(widget), false);
                     }
                     return Constants.NIL;
@@ -452,7 +562,7 @@ public final class WorldBridge {
                 });
                 case "open_menu" -> LibFunction.createV((st, args) -> {
                     if (p instanceof ServerPlayer sp) {
-                        String menuId = args.arg(2).checkString();
+                        String menuId = LuaUtf8.checkString(args.arg(2));
                         BlockPos bp = args.count() >= 3 && args.arg(3) instanceof LuaUserdata ud && ud.toUserdata() instanceof BlockPos pos
                                 ? pos : sp.blockPosition();
                         PlatformServices.INSTANCE.openDynamicMenu(sp, menuId, bp);
@@ -461,12 +571,12 @@ public final class WorldBridge {
                 });
                 case "run_command" -> LibFunction.create((st, s2, cmdVal) -> {
                     if (p instanceof ServerPlayer sp && sp.getServer() != null) {
-                        sp.getServer().getCommands().performPrefixedCommand(sp.createCommandSourceStack(), cmdVal.checkString());
+                        sp.getServer().getCommands().performPrefixedCommand(sp.createCommandSourceStack(), LuaUtf8.checkString(cmdVal));
                     }
                     return Constants.NIL;
                 });
                 case "play_sound" -> LibFunction.createV((st, args) -> {
-                    ResourceLocation rl = LuaCoreConstants.parseId(args.arg(2).checkString());
+                    ResourceLocation rl = LuaCoreConstants.parseId(LuaUtf8.checkString(args.arg(2)));
                     SoundEvent sound = BuiltInRegistries.SOUND_EVENT.get(rl);
                     if (sound != null) {
                         p.playSound(sound, (float) args.arg(3).optDouble(1.0), (float) args.arg(4).optDouble(1.0));
@@ -481,14 +591,14 @@ public final class WorldBridge {
                     return Constants.FALSE;
                 });
                 case "shoot_projectile" -> LibFunction.createV((st, args) -> {
-                    String projId = args.arg(2).checkString();
+                    String projId = LuaUtf8.checkString(args.arg(2));
                     float speed = (float) args.arg(3).optDouble(0.0);
                     LuaCoreProjectileEntity proj = LuaCoreProjectileEntity.launch(
                             p.level(), p, projId, p.getEyePosition(), p.getLookAngle(), speed);
                     return proj != null ? wrapEntity(proj) : Constants.NIL;
                 });
                 case "add_effect" -> LibFunction.createV((st, args) -> {
-                    ResourceLocation rl = LuaCoreConstants.parseId(args.arg(2).checkString());
+                    ResourceLocation rl = LuaCoreConstants.parseId(LuaUtf8.checkString(args.arg(2)));
                     int dur = args.arg(3).optInteger(100);
                     int amp = args.arg(4).optInteger(0);
                     BuiltInRegistries.MOB_EFFECT.getHolder(rl).ifPresent(h ->
@@ -510,23 +620,27 @@ public final class WorldBridge {
         LuaTable mt = new LuaTable();
         mt.rawset("__index", LibFunction.create((s, self, keyVal) -> {
             MinecraftServer srv = (MinecraftServer) ((LuaUserdata) self).toUserdata();
-            return switch (keyVal.checkString()) {
+            return switch (LuaUtf8.checkString(keyVal)) {
                 case "tick_count" -> ValueFactory.valueOf(srv.getTickCount());
-                case "data" -> NbtBridge.wrapCompound(serverData());
-                case "players" -> LibFunction.create((st, s2) -> {
+                case "data" -> NbtBridge.wrapCompound(serverData(), WorldBridge::markPersistentDirty);
+                case "players" -> {
+                    // Callable 1-indexed table: supports BOTH `server:players()` / `server.players()` AND `#server.players` / `ipairs(server.players)`!
                     LuaTable out = new LuaTable();
                     int i = 1;
                     for (ServerPlayer sp : srv.getPlayerList().getPlayers()) {
                         out.rawset(i++, wrapPlayer(sp));
                     }
-                    return out;
-                });
+                    LuaTable listMt = new LuaTable();
+                    listMt.rawset("__call", LibFunction.createV((st, args) -> out));
+                    out.setMetatable(s, listMt);
+                    yield out;
+                }
                 case "tell_all" -> LibFunction.create((st, s2, msg) -> {
                     srv.getPlayerList().broadcastSystemMessage(TextBridge.fromLua(msg), false);
                     return Constants.NIL;
                 });
                 case "run_command" -> LibFunction.create((st, s2, cmd) -> {
-                    srv.getCommands().performPrefixedCommand(srv.createCommandSourceStack(), cmd.checkString());
+                    srv.getCommands().performPrefixedCommand(srv.createCommandSourceStack(), LuaUtf8.checkString(cmd));
                     return Constants.NIL;
                 });
                 case "schedule_ticks" -> LibFunction.create((st, s2, ticksVal, fnVal) -> {
@@ -550,6 +664,12 @@ public final class WorldBridge {
     }
 
     public static HudWidgetSpec parseHudWidget(String id, LuaTable tbl) throws LuaError {
+        float w = LuaValueCodec.optFloat(tbl, "w", LuaValueCodec.optFloat(tbl, "width", 64f));
+        float h = LuaValueCodec.optFloat(tbl, "h", LuaValueCodec.optFloat(tbl, "height", 16f));
+        int maxW = LuaValueCodec.optInt(tbl, "max_width", 0);
+        if (maxW <= 0 && LuaValueCodec.optBool(tbl, "word_wrap", false)) {
+            maxW = Math.max(40, Math.round(w));
+        }
         return new HudWidgetSpec(
                 id,
                 LuaValueCodec.optString(tbl, "type", "rect"),
@@ -557,11 +677,11 @@ public final class WorldBridge {
                 LuaValueCodec.optFloat(tbl, "x", 0f),
                 LuaValueCodec.optFloat(tbl, "y", 0f),
                 LuaValueCodec.optFloat(tbl, "z", 0f),
-                LuaValueCodec.optFloat(tbl, "w", LuaValueCodec.optFloat(tbl, "width", 64f)),
-                LuaValueCodec.optFloat(tbl, "h", LuaValueCodec.optFloat(tbl, "height", 16f)),
+                w,
+                h,
                 LuaValueCodec.optString(tbl, "align_x", "left"),
                 LuaValueCodec.optString(tbl, "align_y", "top"),
-                LuaValueCodec.optString(tbl, "draw", "ingame"),
+                LuaValueCodec.optString(tbl, "draw", LuaValueCodec.optString(tbl, "layer", "ingame")),
                 TextBridge.parseColorInt(LuaValueCodec.optString(tbl, "color", "#FFFFFFFF"), 0xFFFFFFFF),
                 TextBridge.parseColorInt(LuaValueCodec.optString(tbl, "color_bottom", "#FF000000"), 0xFF000000),
                 LuaValueCodec.optString(tbl, "text", ""),
@@ -570,8 +690,110 @@ public final class WorldBridge {
                 LuaValueCodec.optBool(tbl, "centered", false),
                 LuaValueCodec.optString(tbl, "item", ""),
                 LuaValueCodec.optString(tbl, "texture", ""),
-                LuaValueCodec.optFloat(tbl, "progress", 1.0f)
+                LuaValueCodec.optFloat(tbl, "progress", 1.0f),
+                maxW
         );
+    }
+
+    private static LuaUserdata wrapPlayerInventory(Player player) {
+        LuaTable mt = new LuaTable();
+        mt.rawset("__index", LibFunction.create((s, self, keyVal) -> {
+            Player p = (Player) ((LuaUserdata) self).toUserdata();
+            var inv = p.getInventory();
+            return switch (LuaUtf8.checkString(keyVal)) {
+                case "size" -> ValueFactory.valueOf(inv.getContainerSize());
+                case "selected_slot" -> ValueFactory.valueOf(inv.selected);
+                case "get_item" -> LibFunction.create((st, s2, slotVal) -> {
+                    int idx = slotVal.checkInteger();
+                    if (idx < 0 || idx >= inv.getContainerSize()) return Constants.NIL;
+                    return ItemBridge.wrapItemStack(inv.getItem(idx));
+                });
+                case "set_item" -> LibFunction.create((st, s2, slotVal, itemVal) -> {
+                    int idx = slotVal.checkInteger();
+                    if (idx >= 0 && idx < inv.getContainerSize()) {
+                        inv.setItem(idx, ItemBridge.toItemStack(itemVal));
+                        inv.setChanged();
+                        return Constants.TRUE;
+                    }
+                    return Constants.FALSE;
+                });
+                case "has", "has_item" -> LibFunction.createV((st, args) -> {
+                    IngredientSpec spec = IngredientSpec.parse(LuaUtf8.checkString(args.arg(2)));
+                    int minCount = args.count() >= 3 ? Math.max(1, args.arg(3).optInteger(1)) : 1;
+                    return ValueFactory.valueOf(countPlayerItems(p, spec) >= minCount);
+                });
+                case "count", "count_item" -> LibFunction.create((st, s2, specVal) ->
+                        ValueFactory.valueOf(countPlayerItems(p, IngredientSpec.parse(LuaUtf8.checkString(specVal)))));
+                case "remove", "remove_item" -> LibFunction.createV((st, args) -> {
+                    IngredientSpec spec = IngredientSpec.parse(LuaUtf8.checkString(args.arg(2)));
+                    int maxRemove = args.count() >= 3 ? Math.max(1, args.arg(3).optInteger(1)) : 1;
+                    return ValueFactory.valueOf(removePlayerItems(p, spec, maxRemove));
+                });
+                case "items" -> LibFunction.create((st, s2) -> {
+                    LuaTable out = new LuaTable();
+                    int k = 1;
+                    for (int i = 0; i < inv.getContainerSize(); i++) {
+                        ItemStack stack = inv.getItem(i);
+                        if (!stack.isEmpty()) out.rawset(k++, ItemBridge.wrapItemStack(stack));
+                    }
+                    return out;
+                });
+                default -> Constants.NIL;
+            };
+        }));
+        return ValueFactory.userdataOf(player, mt);
+    }
+
+    private static int countPlayerItems(Player player, IngredientSpec spec) {
+        int total = 0;
+        var inv = player.getInventory();
+        for (int i = 0; i < inv.getContainerSize(); i++) {
+            ItemStack st = inv.getItem(i);
+            if (!st.isEmpty() && ItemBridge.matchesIngredient(spec, st)) {
+                total += st.getCount();
+            }
+        }
+        return total;
+    }
+
+    private static int removePlayerItems(Player player, IngredientSpec spec, int maxRemove) {
+        int remaining = maxRemove;
+        int removed = 0;
+        var inv = player.getInventory();
+        for (int i = 0; i < inv.getContainerSize() && remaining > 0; i++) {
+            ItemStack st = inv.getItem(i);
+            if (!st.isEmpty() && ItemBridge.matchesIngredient(spec, st)) {
+                int take = Math.min(remaining, st.getCount());
+                st.shrink(take);
+                if (st.isEmpty()) inv.setItem(i, ItemStack.EMPTY);
+                remaining -= take;
+                removed += take;
+            }
+        }
+        if (removed > 0) inv.setChanged();
+        return removed;
+    }
+
+    private static double computeDistanceTo(Entity e, Varargs args) throws LuaError {
+        if (args.count() >= 4 && args.arg(2).isNumber() && args.arg(3).isNumber() && args.arg(4).isNumber()) {
+            double dx = e.getX() - args.arg(2).checkDouble();
+            double dy = e.getY() - args.arg(3).checkDouble();
+            double dz = e.getZ() - args.arg(4).checkDouble();
+            return Math.sqrt(dx * dx + dy * dy + dz * dz);
+        }
+        if (args.count() >= 2 && args.arg(2) instanceof LuaUserdata ud) {
+            Object raw = ud.toUserdata();
+            if (raw instanceof Entity other) {
+                return e.distanceTo(other);
+            }
+            if (raw instanceof BlockPos bp) {
+                double dx = e.getX() - (bp.getX() + 0.5);
+                double dy = e.getY() - (bp.getY() + 0.5);
+                double dz = e.getZ() - (bp.getZ() + 0.5);
+                return Math.sqrt(dx * dx + dy * dy + dz * dz);
+            }
+        }
+        return -1.0;
     }
 
     @Nullable

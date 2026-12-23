@@ -28,7 +28,7 @@ luacore.fluids.register("my_pack:liquid_starlight", {
 
 ## Пользовательские эффекты мобов (`luacore.effects.register`)
 
-Включает встроенный параметр `tick_interval`, чтобы вам больше не пришлось вручную писать `entity.age % 20 == 0`:
+Включает встроенный `tick_interval`, **модификаторы атрибутов (`attributes`)**, автолокализацию `effect.<ns>.<path>` из `name` и **автоматическую генерацию тонированной иконки 18×18** (или кастомные `icon`, `texture_base64`, `texture_pixels` — никаких чёрно-розовых квадратов!):
 
 ```lua
 luacore.effects.register("my_pack:radiance", {
@@ -37,6 +37,10 @@ luacore.effects.register("my_pack:radiance", {
     color = "#FFDD55",
     instant = false,
     tick_interval = 20,         -- срабатывает раз в секунду
+    -- Опционально: icon = "...", texture_base64 = "...", texture_pixels = { ... }
+    attributes = {
+        { attribute = "minecraft:generic.armor", amount = 4.0, operation = "add_value" },
+    },
     on_tick = function(ctx)
         -- ctx: { entity, level, amplifier }
         if not ctx.level.is_client then

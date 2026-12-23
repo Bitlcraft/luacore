@@ -7,7 +7,15 @@ LuaCore нативно интегрируется с **Curios API (NeoForge 1.21
 Добавьте секцию `curio = { ... }` (или алиас `trinket = { ... }`) прямо внутри `luacore.items.register(...)`:
 
 ```lua
--- Опционально: добавить/расширить слот на игроке (поддерживаются и кастомные ID слотов!)
+-- Создать свой или расширить существующий слот Curios / Trinkets (с авто-переводом и inline-иконкой!)
+luacore.curios.register_slot("artifact", {
+    name = "Артефакт",             -- автогенерация `curios.identifier.artifact` и ключа Trinkets!
+    size = 2,
+    order = 100,
+    group = "chest",               -- группа Trinkets на Fabric
+    -- icon = "my_pack:slot/empty_artifact_slot", -- ИЛИ inline `icon_base64` / `icon_pixels`!
+    entities = { "minecraft:player" },
+})
 luacore.curios.register_slot("necklace", { size = 1 })
 
 luacore.items.register("my_pack:ember_amulet", {

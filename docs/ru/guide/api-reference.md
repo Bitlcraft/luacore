@@ -16,10 +16,14 @@
 | `.x`, `.y`, `.z`, `.pos`, `.level`, `.dimension` | `number / BlockPos / Level / string` | Координаты и измерение |
 | `.health`, `.max_health`, `.food_level`, `.xp_level` | `number / integer` | Здоровье, голод, уровень опыта |
 | `.main_hand`, `.off_hand` | `ItemStack` | Предметы в руках |
-| `.data` | `CompoundTag` | Постоянные NBT-данные игрока (`player.data.k = v`) |
-| `:tell(msg)` / `:actionbar(msg)` | `nil` | Сообщение в чат / actionbar (поддержка MiniMessage) |
-| `:give(item_spec)` | `boolean` | Выдаёт предмет (`"2x id"`, таблица или `ItemStack`) |
-| `:heal(amount?)` / `:set_on_fire(seconds)` | `nil` | Лечение / поджог |
+| `.inventory` | `PlayerInventory` | Живой инвентарь (`.size`, `.selected_slot`, `:get_item(i)`, `:set_item(i, spec)`, `:has(spec, n?)`, `:count(spec)`, `:remove(spec, n?)`, `:items()`) |
+| `.data` | `CompoundTag` | Постоянные NBT-данные игрока (сохраняются на диск через `SavedData`!) |
+| `:tell(msg)` / `:actionbar(msg)` | `nil` | Сообщение в чат / actionbar (полный UTF-8 + MiniMessage) |
+| `:give(item_spec)` / `:give_or_drop(spec)` | `boolean` | Выдаёт предмет (`"2x id"`, таблица или `ItemStack`) |
+| `:has_item(spec, n?)` / `:count_item(spec)` / `:remove_item(spec, n?)` | `bool / int / int` | Поиск, подсчёт и изъятие предметов/тегов/динамических предметов из инвентаря |
+| `:heal(amount?)` / `:set_health(hp)` / `:hurt(amt)` / `:kill()` | `nil` | Управление здоровьем и уроном |
+| `:teleport(x, y, z \| pos)` / `:distance_to(ent \| pos \| x,y,z)` | `nil / number` | Телепорт и расстояние до сущности или координат |
+| `:set_on_fire(seconds)` / `:clear_effects()` | `nil` | Поджог / снятие эффектов |
 | `:add_stage(s)` / `:remove_stage(s)` / `:has_stage(s)` | `boolean` | Встроенные стадии прогрессии |
 | `:has_curio(id)` / `:count_curio(id)` / `:get_curios(slot?)` | `bool / int / ItemStack[]` | Запросы к Curios / Trinkets (алиасы `*_trinket(s)`) |
 | `:send_data(channel, table)` | `nil` | Двусторонняя отправка NBT-пакета |
@@ -37,8 +41,8 @@
 - **Методы:** `:set_health(hp)`, `:set_custom_name(text)`, `:set_velocity(vx, vy, vz)`, `:add_effect(id, ticks?, amp?)`, `:clear_effects()`, `:set_target(entity|nil)`, `:play_animation(clip, loop?, blend_sec?)`, `:stop_animation()`, `:shoot_projectile(proj_id, speed?)`, `:set_on_fire(sec)`, `:heal(amt)`, `:hurt(amt)`, `:kill()`, `:teleport(x, y, z)`, `:play_sound(id, vol?, pitch?)`, `:has_curio(id)`, `:count_curio(id)`, `:get_curios(slot?)`.
 
 ### `Level` (`ctx.level`, `e.level`), `Server` (`e.server`), `BlockPos`, `Block`, `BlockEntity` (`ctx.be`)
-- **`Level`**: `.dimension`, `.is_client`, `.day_time`, `.game_time`, `.is_raining`, `.is_thundering`, `.data`, `:get_block(pos | x,y,z)`, `:set_block(pos,id | x,y,z,id)`, `:explode(x,y,z, radius?, fire?)`, `:spawn_entity(entity_id, x,y,z)`, `:spawn_projectile(proj_id, x,y,z, vx?,vy?,vz?, speed?)`, `:play_sound(id, x,y,z, vol?, pitch?)`.
-- **`Server`**: `.tick_count`, `.data`, `:players()`, `:tell_all(msg)`, `:run_command(cmd)`, **`:schedule_ticks(ticks, fn)`** (точное имя метода!), `:reload_client_textures(player?)`.
+- **`Level`**: `.dimension`, `.is_client`, `.day_time`, `.game_time`, `.is_raining`, `.is_thundering`, `.data` (персистентный `SavedData`), `:get_block(pos | x,y,z)`, `:set_block(pos,id | x,y,z,id)`, **`:place_structure(id, pos|x,y,z, opts?)`** (алиас `:place_template`), `:explode(x,y,z, radius?, fire?)`, `:spawn_entity(entity_id, x,y,z)`, `:spawn_projectile(proj_id, x,y,z, vx?,vy?,vz?, speed?)`, `:play_sound(id, x,y,z, vol?, pitch?)`.
+- **`Server`**: `.tick_count`, `.data` (`SavedData`), **`.players` / `:players()`** (работают оба стиля!), `:tell_all(msg)`, `:run_command(cmd)`, **`:schedule_ticks(ticks, fn)`**, `:reload_client_textures(player?)`.
 - **`BlockPos`**: `.x`, `.y`, `.z`, `:above(n?)`, `:below(n?)`, `:offset(dx, dy, dz)`.
 - **`Block`**: `.id`, `.pos`, `.x`, `.y`, `.z`, `.is_air`, `:set(block_id)`.
 - **`BlockEntity`**: `.id`, `.data`, `.energy`, `.energy_capacity`, `.fluid_id`, `.fluid_amount`, `.fluid_capacity`, `.slots`, `:receive_energy(amt)`, `:extract_energy(amt)`, `:fill_fluid(id, mb)`, `:drain_fluid(mb)`, `:set_fluid(id, mb)`, `:get_item(slot0)`, `:set_item(slot0, spec)`, `:insert_item(spec)`, `:extract_item(slot0, count?)`, `:play_animation(clip, speed?)`, `:stop_animation()`, `:mark_dirty()`.
@@ -70,8 +74,9 @@
 | Сущность `on_spawn`/`on_tick`/`on_death`/`on_hurt`/`on_attack` | `{ entity, level, amount?, attacker?, target? }` | `on_hurt` с `return false` отменяет урон |
 | Снаряд `on_hit_entity` / `on_hit_block` | `{ entity, target, owner?, level }` / `{ entity, pos, block, owner?, level }` | Игнорируется |
 | Способность босса `on_windup` / `on_cast` | `{ entity, target?, level, ability_id }` | Игнорируется |
-| Портал `before_teleport` / `after_teleport` | `{ portal_id, entity, from_dimension, to_dimension }` | `before_teleport` с `return false` отменяет телепорт |
-| Динамический тултип `tooltips.dynamic` | `{ item, player?, shift, ctrl, alt, add(line), clear() }` | Опционально: строка или массив строк |
+| Портал `before_teleport` / `after_teleport` | `{ portal, entity, from_dimension, to_dimension, cancel() }` | `before_teleport` с `return false` или `ctx:cancel()` отменяет телепорт |
+| Динамический тултип `tooltips.dynamic` | `{ item, player?, shift, ctrl, alt, advanced, lines, add(line), clear() }` | Принимает единую таблицу `ctx` (только главный клиентский поток) |
+| Нативное событие `luacore.native.on` (NeoForge) | `{ class_name, is_cancellable, is_canceled(), cancel(), get(method), player?, entity?, level?, pos?, item?, raw }` | `return false` или `ev:cancel()` отменяет `ICancellableEvent`, автоотписка при reload |
 | Кейбинд `on_press` | `{ key, player }` | Игнорируется |
 
 ---

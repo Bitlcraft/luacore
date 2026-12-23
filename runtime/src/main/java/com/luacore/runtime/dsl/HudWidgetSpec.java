@@ -27,8 +27,19 @@ public record HudWidgetSpec(
         boolean centered,
         String itemId,
         String texture,
-        float progress // 0..1 for "bar" widgets
+        float progress, // 0..1 for "bar" widgets
+        int maxWidth    // > 0 enables word wrapping for "text" widgets!
 ) {
+    public HudWidgetSpec(
+            String id, String type, boolean visible, float x, float y, float z,
+            float width, float height, String alignX, String alignY, String drawLayer,
+            int color, int colorBottom, String text, float scale, boolean shadow,
+            boolean centered, String itemId, String texture, float progress
+    ) {
+        this(id, type, visible, x, y, z, width, height, alignX, alignY, drawLayer,
+                color, colorBottom, text, scale, shadow, centered, itemId, texture, progress, 0);
+    }
+
     public HudWidgetSpec {
         type = type == null || type.isBlank() ? "rect" : type.trim().toLowerCase(Locale.ROOT);
         alignX = alignX == null || alignX.isBlank() ? "left" : alignX.trim().toLowerCase(Locale.ROOT);
@@ -36,5 +47,6 @@ public record HudWidgetSpec(
         drawLayer = drawLayer == null || drawLayer.isBlank() ? "ingame" : drawLayer.trim().toLowerCase(Locale.ROOT);
         scale = scale <= 0f ? 1.0f : scale;
         progress = Math.max(0f, Math.min(1f, progress));
+        maxWidth = Math.max(0, maxWidth);
     }
 }

@@ -51,3 +51,37 @@ luacore.worldgen.remove_features({
     step = "underground_ores",
 })
 ```
+
+> **多 `#tag` 安全保障（`1.0.0-beta.1`+）：** 传入多个生物群系标签（如 `biomes = { "#my_pack:crimson", "#my_pack:ossuary" }`）会自动拆分为合法的 NeoForge 生物群系修改器，并为结构自动生成组合生物群系标签，彻底杜绝 `HolderSet` 解析崩溃！
+
+## 原生结构 DSL（`luacore.structures.register` 与 `level:place_structure`）
+
+LuaCore 同时支持外部 `.nbt` 模板（`luacore/data/<ns>/structure/<path>.nbt`）以及**内联 Lua ASCII 分层矩阵**（自动编译为标准 MC 1.21.1 `.nbt` `StructureTemplate`，同时适用于世界生成与动态放置！）：
+
+```lua
+luacore.structures.register("my_pack:blood_altar", {
+    biomes = { "#minecraft:is_overworld", "#minecraft:is_forest" },
+    step = "surface_structures",
+    terrain_adaptation = "beard_thin",
+    spacing = 24,
+    separation = 8,
+    layers = {
+        { "#####", "#SSS#", "#SGS#", "#SSS#", "#####" },
+        { "P...P", ".....", "..A..", ".....", "P...P" },
+    },
+    palette = {
+        ["#"] = "minecraft:deepslate_bricks",
+        ["S"] = "minecraft:polished_deepslate",
+        ["G"] = "minecraft:gold_block",
+        ["P"] = "minecraft:deepslate_brick_wall",
+        ["A"] = "minecraft:oak_stairs[facing=north,half=bottom]",
+    },
+})
+
+-- 从 Lua 动态放置结构（仪式、Boss 竞技场、命令）：
+level:place_structure("my_pack:blood_altar", player.pos, {
+    rotation = 90,
+    mirror = "none",
+    centered = true,
+})
+```

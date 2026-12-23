@@ -392,12 +392,19 @@ This page is the **authoritative, exact runtime specification** matching LuaCore
 | `.health`, `.max_health` | `number` | Current / max HP |
 | `.food_level`, `.xp_level` | `integer` | Hunger (0..20) & XP levels |
 | `.main_hand`, `.off_hand` | `ItemStack` | Held stacks |
-| `.data` | `CompoundTag` | Persistent per-player NBT table (`player.data.key = value`) |
-| `:tell(msg)` | `nil` | Chat message (accepts MiniMessage tags `<red><bold>...</bold></red>`) |
+| `.inventory` | `PlayerInventory` | Live inventory handle (`.size`, `.selected_slot`, `:get_item(slot)`, `:set_item(slot, spec)`, `:has(spec, count?)`, `:count(spec)`, `:remove(spec, count?)`, `:items()`) |
+| `.data` | `CompoundTag` | Persistent per-player NBT table saved to disk via `SavedData` (`player.data.key = value`) |
+| `:tell(msg)` | `nil` | Chat message (full UTF-8 + MiniMessage `<red><bold>...</bold></red>`) |
 | `:actionbar(msg)` | `nil` | Overlay actionbar message (MiniMessage supported) |
-| `:give(item_spec)` | `boolean` | Gives item (drops on ground if full); accepts `"2x id"`, table, or `ItemStack` |
-| `:heal(amount?)` | `nil` | Heals by `amount` (defaults to `max_health`) |
-| `:set_on_fire(seconds)` | `nil` | Ignites player |
+| `:give(item_spec)` / `:give_or_drop(item_spec)` | `boolean` | Gives item (drops on ground if full); accepts `"2x id"`, table, or `ItemStack` |
+| `:has_item(spec, count?)` | `boolean` | Component-aware inventory check (supports items, `#tags`, `@mods`, dynamic items!) |
+| `:count_item(spec)` | `integer` | Counts matching items across entire player inventory |
+| `:remove_item(spec, count?)` | `integer` | Removes up to `count` matching items; returns actual count removed |
+| `:heal(amount?)` / `:set_health(hp)` | `nil` | Heals (`amount` defaults to `max_health`) / sets exact health |
+| `:hurt(amount)` / `:kill()` | `nil` | Deals generic damage / kills player |
+| `:teleport(x, y, z)` or `:teleport(pos)` | `nil` | Teleports player to coordinates or `BlockPos` |
+| `:distance_to(entity \| pos \| x, y, z)` | `number` | Euclidean distance to another entity, `BlockPos`, or `(x, y, z)` |
+| `:set_on_fire(seconds)` / `:clear_effects()` | `nil` | Ignites player / clears active MobEffects |
 | `:add_stage(stage)` / `:remove_stage(stage)` / `:has_stage(stage)` | `boolean` | Built-in synced progression stages |
 | `:has_curio(item_id)` / `:has_trinket(item_id)` | `boolean` | Checks equipped Curios (NeoForge) or Trinkets (Fabric) |
 | `:count_curio(item_id)` / `:count_trinket(item_id)` | `integer` | Counts total equipped matching accessories |
@@ -447,6 +454,7 @@ This page is the **authoritative, exact runtime specification** matching LuaCore
 | `.data` | `CompoundTag` | Persistent per-dimension NBT table |
 | `:get_block(pos)` or `:get_block(x, y, z)` | `Block` | Returns `Block` handle |
 | `:set_block(pos, block_id)` or `:set_block(x, y, z, block_id)` | `boolean` | Sets native block |
+| `:place_structure(id, pos \| x,y,z, opts?)` | `boolean` | Places any registered `luacore.structures`, `.nbt`, inline ASCII, or vanilla template (`opts = { rotation, mirror, centered, ignore_entities }`; alias `:place_template`) |
 | `:explode(x, y, z, radius?, fire?)` | `boolean` | Triggers TNT-style explosion (`radius=3.0`, `fire=false`) |
 | `:spawn_entity(entity_id, x, y, z)` | `Entity\|nil` | Spawns **any** vanilla OR custom Dual-Engine LuaCore entity (server only!) |
 | `:spawn_projectile(proj_id, x, y, z, vx?, vy?, vz?, speed?)` | `Entity\|nil` | Launches custom projectile from arbitrary coordinates (server only!) |
@@ -456,8 +464,8 @@ This page is the **authoritative, exact runtime specification** matching LuaCore
 | Member | Type / Signature | Notes |
 | :--- | :--- | :--- |
 | `.tick_count` | `integer` | Server uptime in ticks |
-| `.data` | `CompoundTag` | Global server persistent NBT table |
-| `:players()` | `Player[]` | Array (1-based) of online `Player` handles |
+| `.data` | `CompoundTag` | Global server persistent NBT table (auto-saved to `luacore_persistent_data.dat` via `SavedData`) |
+| `.players` / `:players()` | `Player[]` | **Both styles work!** Callable 1-based table (`server:players()`, `server.players()`, `#server.players`, `ipairs(server.players)`) |
 | `:tell_all(msg)` | `nil` | Broadcasts MiniMessage chat to all players |
 | `:run_command(cmd)` | `nil` | Executes console command (no leading `/`) |
 | `:schedule_ticks(ticks, fn)` | `nil` | **Exact method name** (`ticks >= 1`) — executes `fn()` after `ticks` server ticks |
@@ -472,10 +480,10 @@ This page is the **authoritative, exact runtime specification** matching LuaCore
 
 ### `ItemStack` (`item`) & `CompoundTag` (`.data`)
 - **`ItemStack`**:
-  - Read properties: `.id` (logical ID — returns custom ID even for Dynamic Carriers!), `.raw_id`, `.mod`, `.count` (**read/write**), `.max_stack_size`, `.damage` (**read/write**), `.max_damage`, `.is_empty`, `.is_dynamic`, `.display_name`, `.tags` (`string[]`), `.data` (copy of `minecraft:custom_data`).
+  - Read properties: `.id` (logical ID — returns custom ID even for Dynamic Carriers!), `.raw_id`, `.mod`, `.count` (**read/write**), `.max_stack_size`, `.damage` (**read/write**), `.max_damage`, `.is_empty`, `.is_dynamic`, `.display_name`, `.tags` (`string[]`), `.data` (live write-back proxy for `minecraft:custom_data` — mutating `item.data.charges = 5` writes back automatically!).
   - Methods: `:has_tag(tag)`, `:with_count(n)`, `:shrink(n?)`, `:grow(n?)`, `:copy()`, `:with_name(text)`, `:with_lore(lines_or_str)`, `:set_data(tbl)`, `:has_enchantment(ench_id)`, `:to_lua_spec()`.
 - **`CompoundTag` (`.data`)**:
-  - Direct property read/write: `player.data.kills = (player.data.kills or 0) + 1`, set `nil` to remove!
+  - Direct property read/write: `player.data.kills = (player.data.kills or 0) + 1`, set `nil` to remove! All `player.data`, `level.data`, `server.data`, and `StageStore` mutations auto-mark `SavedData` dirty and persist across server restarts.
   - Methods: `:has(key)`, `:remove(key)`, `:keys()`, `:size()`, `:is_empty()`, `:copy()`, `:to_table()`, `:to_snbt()`.
   - Typed constructors: `luacore.nbt.byte(n)`, `.short(n)`, `.int(n)`, `.long(n)`, `.float(n)`, `.double(n)`, `.byte_array(t)`, `.int_array(t)`, `.long_array(t)`, `.uuid(str)`.
 
@@ -500,7 +508,7 @@ This page is the **authoritative, exact runtime specification** matching LuaCore
 | Block `on_neighbor_change` | `{ level, pos, neighbor_pos, powered, be? }` | Ignored (for `type="detector"`, set `ctx.be.data.redstone_power = 0..15`) |
 | Menu `on_open` / `on_close` | `{ menu_id, player, pos, be? }` | Ignored |
 | Menu `on_slot_changed` | `{ menu_id, slot, item, player, pos, be? }` | Ignored |
-| Menu `on_button` | `{ menu_id, button_id, player, pos, be? }` | Ignored |
+| Menu `on_button` | `{ menu_id, button_id, is_zone, player, pos, be? }` | Fires for both `buttons` and `click_zones` |
 | Entity `on_spawn` / `on_tick` / `on_client_tick` / `on_death` | `{ entity, level }` | Ignored |
 | Entity `on_hurt` | `{ entity, level, amount, attacker? }` | Return `false` to cancel damage |
 | Entity `on_attack` | `{ entity, target, level }` | Ignored |
@@ -511,8 +519,9 @@ This page is the **authoritative, exact runtime specification** matching LuaCore
 | Projectile `on_hit_block` | `{ entity, pos, block, owner?, level }` | Ignored |
 | Boss Ability `on_windup` / `on_cast` | `{ entity, target?, level, ability_id }` | Ignored |
 | Custom AI Goal `can_use/can_continue/start/tick/stop` | `{ entity, target?, level }` | `can_use`/`can_continue` return `boolean` |
-| Portal `before_teleport` / `after_teleport` | `{ portal_id, entity, from_dimension, to_dimension }` | `before_teleport` returning `false` cancels teleport |
-| Dynamic Tooltip (`luacore.tooltips.dynamic`) | `{ item, player?, shift, ctrl, alt, add(line), clear() }` | Optional string or string[] returned is also appended |
+| Portal `before_teleport` / `after_teleport` | `{ portal, entity, from_dimension, to_dimension, cancel() }` | `before_teleport` returning `false` OR calling `ctx:cancel()` cancels teleport |
+| Dynamic Tooltip (`luacore.tooltips.dynamic`) | `{ item, player?, shift, ctrl, alt, advanced, lines, add(line), clear() }` | Single `ctx` table (main client thread only); optional string/string[] return also appended |
+| Native NeoForge Event (`luacore.native.on`) | `{ class_name, is_cancellable, is_canceled(), cancel(), get(method), player?, entity?, level?, pos?, item?, raw }` | Returning `false` or calling `ev:cancel()` cancels `ICancellableEvent`; auto-unregistered on reload |
 | Keybind `on_press` | `{ key, player }` | Ignored |
 
 ---
@@ -616,7 +625,8 @@ If you (or an AI assistant) generate `.bbmodel` files directly, `BlockbenchParse
 - **Box UV vs Per-Face UV:**
   - Set `"box_uv": true` and `"uv_offset": [u, v]` (uses standard Minecraft Bedrock box-UV unfolding sized by `resolution.width × height`), **OR**
   - Set `"box_uv": false` and provide `"faces": { "north": { "uv": [u0, v0, u1, v1], "rotation": 0, "texture": 0 }, ... }` for `"north"`, `"south"`, `"east"`, `"west"`, `"up"`, `"down"` (`"texture": null` culls a face).
-- **Embedded Textures:** `textures[0].source` accepts `"data:image/png;base64,..."` or raw Base64 PNG; LuaCore decodes and uploads it to OpenGL automatically as a `DynamicTexture` — no separate `.png` required!
+- **Embedded Textures:** `textures[i].source` accepts `"data:image/png;base64,..."` or raw Base64 PNG for **multiple textures per `.bbmodel`**; `BlockbenchMeshRenderer` routes each face using its `texture` index (`face.textureIndex`).
+- **UTF-8 & VM Resilience (`1.0.0-beta.1`+):** All Lua ↔ Java string boundaries use lossless UTF-8 (`LuaUtf8` — full Cyrillic, CJK, `—`, `«»`, `•`, chat matching). Uncaught Lua errors unwind Cobalt's `DebugState` cleanly in `finally` (zero `stack overflow` VM poisoning), and `LuaEventBus` auto-mutes listeners throwing 25 consecutive errors until `/luacore reload`.
 - **Animation Loop Values:** `"loop"` (`LOOP`), `"hold"` / `"hold_on_last_frame"` (`HOLD_ON_LAST_FRAME`), `"once"` (`ONCE`).
 - **Animation Channels:** `"position"`, `"rotation"`, `"scale"` (all in degrees/pixels; `data_points[0]` is `pre`, optional `data_points[1]` is `post` for discontinuous keyframes).
 - **Interpolation Values:** `"linear"`, `"smooth"` / `"catmullrom"`, `"step"`, `"bezier"`.
@@ -1289,7 +1299,15 @@ LuaCore natively bridges **Curios API (NeoForge 1.21.1)** and **Trinkets (Fabric
 Add a `curio = { ... }` (or alias `trinket = { ... }`) block directly inside `luacore.items.register(...)`:
 
 ```lua
--- Optional: ensure or expand a slot on players (also supports custom slot IDs like "artifact"!)
+-- Register or expand any Curios / Trinkets slot (including custom slot IDs with auto-translation & inline pixel/base64 icons!)
+luacore.curios.register_slot("artifact", {
+    name = "Artifact",             -- auto-generates `curios.identifier.artifact` & Trinkets lang key!
+    size = 2,
+    order = 100,
+    group = "chest",               -- Trinkets group on Fabric
+    -- icon = "my_pack:slot/empty_artifact_slot", -- OR inline `icon_base64` / `icon_pixels`!
+    entities = { "minecraft:player" },
+})
 luacore.curios.register_slot("necklace", { size = 1 })
 
 luacore.items.register("my_pack:ember_amulet", {
@@ -1424,7 +1442,7 @@ luacore.fluids.register("my_pack:liquid_starlight", {
 
 ## Custom Mob Effects (`luacore.effects.register`)
 
-Includes built-in `tick_interval` so you never have to write `entity.age % 20 == 0` manually:
+Includes built-in `tick_interval`, **attribute modifiers (`attributes`)**, automatic localization (`effect.<ns>.<path>` from `name`), and **automatic 18×18 tinted fallback icons** (plus optional `icon`, `texture_base64`, or `texture_pixels` — zero black/purple missing textures!):
 
 ```lua
 luacore.effects.register("my_pack:radiance", {
@@ -1433,6 +1451,10 @@ luacore.effects.register("my_pack:radiance", {
     color = "#FFDD55",
     instant = false,
     tick_interval = 20,         -- fires once per second
+    -- Optional: icon = "my_pack:mob_effect/radiance", texture_base64 = "...", or texture_pixels = { ... }
+    attributes = {
+        { attribute = "minecraft:generic.armor", amount = 4.0, operation = "add_value" },
+    },
     on_tick = function(ctx)
         -- ctx: { entity, level, amplifier }
         if not ctx.level.is_client then
@@ -1818,6 +1840,80 @@ luacore.worldgen.remove_features({
 })
 ```
 
+> **Multi-`#tag` Safety (`1.0.0-beta.1`+):** Passing multiple biome tags (e.g., `biomes = { "#my_pack:crimson", "#my_pack:ossuary" }`) automatically splits NeoForge biome modifiers and emits composite biome tags for structures so MC 1.21.1 `HolderSet` codecs NEVER fail!
+
+## Native Structures DSL (`luacore.structures.register` & `level:place_structure`)
+
+LuaCore supports **both** external `.nbt` templates (`luacore/data/<ns>/structure/<path>.nbt`) **and** inline Lua ASCII-layer builders (automatically compiled into real gzipped MC 1.21.1 `.nbt` `StructureTemplate`s inside the virtual datapack!).
+
+### 1. Inline ASCII Structure (Zero `.nbt` Files Needed!)
+
+```lua
+-- Alias `luacore.worldgen.add_structure(...)` also works identically!
+luacore.structures.register("my_pack:blood_altar", {
+    biomes = { "#minecraft:is_overworld", "#minecraft:is_forest" }, -- omit `biomes` for dynamic-only structures!
+    step = "surface_structures",
+    terrain_adaptation = "beard_thin", -- none, beard_thin, beard_box, bury, encapsulate
+    projection = "rigid",              -- rigid, terrain_matching
+    heightmap = "WORLD_SURFACE_WG",    -- or "none" to use exact `start_height`
+    spacing = 24,
+    separation = 8,
+    layers = {
+        -- Layer 0 (bottom, y = 0)
+        {
+            "#####",
+            "#SSS#",
+            "#SGS#",
+            "#SSS#",
+            "#####",
+        },
+        -- Layer 1 (y = 1)
+        {
+            "P...P",
+            ".....",
+            "..A..",
+            ".....",
+            "P...P",
+        },
+    },
+    palette = {
+        ["#"] = "minecraft:deepslate_bricks",
+        ["S"] = "minecraft:polished_deepslate",
+        ["G"] = "minecraft:gold_block",
+        ["P"] = "minecraft:deepslate_brick_wall",
+        ["A"] = "minecraft:oak_stairs[facing=north,half=bottom]", -- full blockstate properties supported!
+    },
+})
+```
+
+### 2. External `.nbt` Template Structure
+
+Drop `my_temple.nbt` into `luacore/data/my_pack/structure/my_temple.nbt`:
+
+```lua
+luacore.structures.register("my_pack:blood_temple", {
+    template = "my_pack:my_temple",
+    biomes = { "#minecraft:is_overworld" },
+    spacing = 32,
+    separation = 12,
+    terrain_adaptation = "beard_box",
+})
+```
+
+### 3. Dynamic Runtime Placement (`level:place_structure`)
+
+Spawn any registered structure (`.nbt`, inline ASCII — even with Dynamic Carrier blocks! — or vanilla structure template) from rituals, commands, or boss fights:
+
+```lua
+level:place_structure("my_pack:blood_altar", player.pos, {
+    rotation = 90,        -- 0, 90, 180, 270
+    mirror = "none",      -- "none", "left_right", "front_back"
+    centered = true,      -- centers X/Z on the target position
+    ignore_entities = false,
+})
+-- Alias: level:place_template("minecraft:igloo/top", x, y, z, { rotation = 180 })
+```
+
 
 ---
 <!-- source: data/vanilla-gameplay.md -->
@@ -2120,11 +2216,15 @@ player:hud_set("mana_bar", {
 
 player:hud_set("mana_label", {
     type = "text",
+    draw = "ingame",         -- "ingame" (default), "screen", or "always" (alias: `layer`)
     x = 14,
     y = -44,
     align_x = "left",
     align_y = "bottom",
-    text = "<aqua><bold>Mana: 75 / 100</bold></aqua>",
+    text = "<aqua><bold>Mana: 75 / 100</bold></aqua>\nLine 2 wraps cleanly!",
+    scale = 0.9,             -- text/item/texture scale factor!
+    word_wrap = true,        -- enables automatic wrapping
+    max_width = 180,         -- wrap width in pixels
     shadow = true,
 })
 
@@ -2132,37 +2232,40 @@ player:hud_set("mana_label", {
 -- player:hud_clear()
 ```
 
-Client scripts can also call `luacore.hud.set(id, spec)`, `luacore.hud.remove(id)`, and `luacore.hud.clear()`.
+Client scripts can also call `luacore.hud.set(id, spec)`, `luacore.hud.remove(id)`, and `luacore.hud.clear()`. Both `w`/`width`, `h`/`height`, and `draw`/`layer` are accepted interchangeably.
 
 ## 2. Zero-Restart Interactive Container Menus (`luacore.menus`)
 
-Define full interactive GUIs with input/output slots, live energy/fluid/progress bars, and clickable buttons — then open them with `player:open_menu(menu_id)` or bind `menu = "..."` on a `block_entity`!
+Define full interactive GUIs — both machine containers AND non-inventory Almanac/Codex screens (`player_inventory = false` automatically hides the vanilla `Inventory` header!) — with `slots`, live `bars`, `buttons`, `panels`, scaled/word-wrapped `labels`, and `click_zones`:
 
 ```lua
-luacore.menus.register("my_pack:alloy_menu", {
-    title = "Arcane Alloy Smelter",
-    width = 176,
-    height = 166,
-    -- background = "my_pack:textures/gui/alloy_smelter.png", -- optional custom texture!
-    player_inventory = true,
-    slots = {
-        { index = 0, x = 38, y = 35, kind = "input", filter = "#c:ingots" },
-        { index = 1, x = 58, y = 35, kind = "input" },
-        { index = 2, x = 120, y = 35, kind = "output" },
+luacore.menus.register("my_pack:almanac_menu", {
+    title = "<gold>Almanac of Veins</gold>",
+    width = 240,                -- alias: w
+    height = 166,               -- alias: h
+    -- background = "my_pack:textures/gui/almanac.png", -- optional custom texture!
+    show_title = true,          -- set false to hide the default top-left title
+    player_inventory = false,   -- automatically hides the vanilla `Inventory` title!
+    -- show_inventory_title = false, -- explicit override when player_inventory = true
+    panels = {
+        { id = "card", x = 10, y = 22, w = 220, h = 110, color = "#CC10131C", border_color = "#FF4F7CFF" },
     },
-    bars = {
-        { id = "energy", kind = "energy", x = 12, y = 18, w = 12, h = 52, color = "#FF4455" },
-        { id = "progress", kind = "progress", x = 82, y = 39, w = 30, h = 8, color = "#44FF88", data_key = "progress", max_value = 100 },
+    labels = {
+        { id = "chapter", x = 18, y = 28, text = "<gold><bold>Chapter I</bold></gold>\nLong lore text wraps automatically inside max_width!", scale = 0.9, max_width = 204, word_wrap = true },
+    },
+    click_zones = {
+        { id = "tab_lore", x = 10, y = 138, w = 60, h = 18, hover_color = "#33FFFFFF", tooltip = "<aqua>Open Lore Tab</aqua>" },
     },
     buttons = {
-        { id = "smelt", x = 76, y = 56, w = 44, h = 16, label = "Craft" },
+        { id = "next_page", x = 176, y = 138, w = 54, h = 18, label = "Next >" },
     },
     on_open = function(ctx) end,
     on_close = function(ctx) end,
     on_slot_changed = function(ctx) end,
     on_button = function(ctx)
-        if ctx.button_id == "smelt" then
-            ctx.player:actionbar("<gold>Smelting triggered!</gold>")
+        -- Fires for BOTH `buttons` and `click_zones` (`ctx.is_zone == true` for zones!)
+        if ctx.button_id == "next_page" or ctx.button_id == "tab_lore" then
+            ctx.player:actionbar("<gold>Clicked: " .. ctx.button_id .. "</gold>")
         end
     end,
 })
@@ -2172,12 +2275,33 @@ luacore.menus.register("my_pack:alloy_menu", {
 
 ```lua
 -- luacore/client_scripts/keys.lua
-luacore.keybinds.register("my_pack:open_Codex", {
+luacore.keybinds.register("my_pack:open_codex", {
     category = "key.categories.luacore",
     key = 75, -- GLFW_KEY_K
     on_press = function(ctx)
         luacore.network.send_to_server("my_pack:open_codex", {})
     end,
+})
+```
+
+## 4. Optional GuideME Virtual Books (`luacore.guides.register`)
+
+When **GuideME** is installed, register complete localized Markdown guidebooks directly from Lua (zero external files needed, inert when GuideME is absent!):
+
+```lua
+luacore.guides.register("my_pack:guide", {
+    name = "My Modpack Compendium",
+    model = "my_pack:item/almanac", -- optional item model for the book
+    tooltip = { "Complete LuaCore GuideME Book" },
+    pages = {
+        index = "# Welcome\n\nEverything is generated straight from Lua!",
+        machines = "# Machines\n\nHow to build the Ruby Infuser.",
+    },
+    locales = {
+        ru_ru = {
+            index = "# Добро пожаловать\n\nПолная поддержка UTF-8 и кириллицы!",
+        },
+    },
 })
 ```
 
@@ -2374,13 +2498,19 @@ Ready-to-use declarative Lua Recipe Schemas for:
 - **Mekanism** (`mekanism:enriching`)
 - **Powah** (`powah:energizing`)
 
+## Downloadable "Working" Full-Mod Example — Sanguis Arcana (`.zip`)
+
+Want to inspect a real, large-scale 0-Java-line mod built entirely in Lua on LuaCore? Download the ready-to-extract prototype archive directly:
+
+- 📦 **[Download `sanguis-arcana-example.zip` (~600 KB)](/luacore/examples/sanguis-arcana-example.zip){target="_blank" download}**
+
+> **Prototype Caveat:** This archive is a real stress-test **"working" prototype** (~189 files: 58 items, 26 blocks, 13 entities, 2 fluids, 4 portals, 5 menus, 2 custom dimensions, 104 recipes, and a GuideME book). Its custom GUI layout still has rough edges/bugs and the 3D models are early prototype drafts — use it as a live architectural reference for how large multi-file LuaCore packs are structured!
+>
+> **How to try it:** Extract the `.zip` into your Minecraft instance root (so its `luacore/` folder sits next to `mods/` and `config/`), install LuaCore `1.0.0-beta.1+`, and launch once.
+
 ## Offline AI & Full Single-File Reference (`llms-full.txt`)
 
-Want to build an entire modpack or showcase mod with an AI assistant using this exact Wiki? Download the auto-generated single-file reference at [`/llms-full.txt`](/llms-full.txt)!
-
-## Community Showcase Slot
-
-> **Coming in v1.0 Release:** Our full-scale showcase modpack `.zip` and screenshot gallery built directly from this Wiki will be featured right here ahead of the Modrinth & CurseForge launch!
+Want to build an entire modpack or showcase mod with an AI assistant using this exact Wiki? Download the auto-generated single-file reference at [`/luacore/llms-full.txt`](/luacore/llms-full.txt){target="_blank"}!
 
 
 ---

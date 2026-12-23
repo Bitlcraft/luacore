@@ -38,7 +38,9 @@ public final class ClassFilter {
     private static final List<String> DEFAULT_ALLOW_PREFIXES = List.of(
             "net.minecraft.",
             "com.mojang.",
-            "com.luacore.api."
+            "com.luacore.api.",
+            "net.neoforged.neoforge.event.",
+            "net.neoforged.fml.event."
     );
 
     private final List<Rule> customRules = new ArrayList<>();

@@ -21,10 +21,16 @@
 - **通用机械（Mekanism）**（`mekanism:enriching`）
 - **能量（Powah）**（`powah:energizing`）
 
+## 下载「可运行」完整大型模组示例 — Sanguis Arcana（`.zip`）
+
+想亲自查看一个完全使用 Lua 编写、**0 行 Java 代码**的大型 LuaCore 模组示例？直接从本站下载压缩包即可：
+
+- 📦 **[下载 `sanguis-arcana-example.zip`（约 600 KB）](/luacore/examples/sanguis-arcana-example.zip){target="_blank" download}**
+
+> **原型提示：** 此示例包是引擎压力测试用的原型作品（共 189 个文件：58 个物品、26 个方块、13 个实体、2 种流体、4 个传送门、5 个菜单、2 个自定义维度、104 条配方及 GuideME 手册）。其中的 GUI 排版较为粗糙、包含部分脚本原型 Bug，且 3D 模型仍在打磨阶段——但它非常直观地展示了大型多文件 LuaCore 模组的完整目录组织方式！
+>
+> **安装方式：** 将 `.zip` 解压到 Minecraft 实例根目录（使 `luacore/` 与 `mods/`、`config/` 同级），安装 LuaCore `1.0.0-beta.1+` 后启动即可。
+
 ## 离线 AI 与单文件完整参考（`llms-full.txt`）
 
-想借助 AI 助手、基于本 Wiki 直接构建完整的整合包或演示内容？可直接下载自动生成的单文件完整参考：[`/llms-full.txt`](/llms-full.txt)！
-
-## 社区作品展示位
-
-> **v1.0 正式版即将上线：** 直接基于本 Wiki 构建的完整演示整合包 `.zip` 与截图画廊，将在 Modrinth 与 CurseForge 发布前于此处亮相！
+想借助 AI 助手、基于本 Wiki 直接构建完整的整合包或演示内容？可直接下载自动生成的单文件完整参考：[`/luacore/llms-full.txt`](/luacore/llms-full.txt){target="_blank"}！

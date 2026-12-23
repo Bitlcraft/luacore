@@ -46,17 +46,20 @@ public final class BlockbenchMeshRenderer {
         float g = ((tintArgb >>> 8) & 0xFF) / 255.0f;
         float b = (tintArgb & 0xFF) / 255.0f;
 
-        ResourceLocation primaryTex = textures.get(0);
-        RenderType rt = translucent
-                ? RenderType.entityTranslucent(primaryTex)
-                : RenderType.entityCutoutNoCull(primaryTex);
-        VertexConsumer consumer = bufferSource.getBuffer(rt);
+        VertexConsumer[] consumers = new VertexConsumer[textures.size()];
+        for (int i = 0; i < textures.size(); i++) {
+            ResourceLocation tex = textures.get(i);
+            RenderType rt = translucent
+                    ? RenderType.entityTranslucent(tex)
+                    : RenderType.entityCutoutNoCull(tex);
+            consumers[i] = bufferSource.getBuffer(rt);
+        }
 
-        renderBoneList(model, model.rootBones(), poses, poseStack, consumer, packedLight, packedOverlay, r, g, b, a);
+        renderBoneList(model, model.rootBones(), poses, poseStack, consumers, packedLight, packedOverlay, r, g, b, a);
 
         // Optional emissive glow pass (eyes, lava cores, runes)
         if (loaded.emissiveTexture() != null) {
-            VertexConsumer emissive = bufferSource.getBuffer(RenderType.eyes(loaded.emissiveTexture()));
+            VertexConsumer[] emissive = new VertexConsumer[]{bufferSource.getBuffer(RenderType.eyes(loaded.emissiveTexture()))};
             renderBoneList(model, model.rootBones(), poses, poseStack, emissive,
                     LightTexture.FULL_BRIGHT, packedOverlay, 1f, 1f, 1f, 1f);
         }
@@ -88,8 +91,11 @@ public final class BlockbenchMeshRenderer {
         float g = ((tintArgb >>> 8) & 0xFF) / 255.0f;
         float b = (tintArgb & 0xFF) / 255.0f;
 
-        VertexConsumer consumer = bufferSource.getBuffer(RenderType.entityCutoutNoCull(textures.get(0)));
-        renderBone(model, found, poses, poseStack, consumer, packedLight, packedOverlay, r, g, b, a);
+        VertexConsumer[] consumers = new VertexConsumer[textures.size()];
+        for (int i = 0; i < textures.size(); i++) {
+            consumers[i] = bufferSource.getBuffer(RenderType.entityCutoutNoCull(textures.get(i)));
+        }
+        renderBone(model, found, poses, poseStack, consumers, packedLight, packedOverlay, r, g, b, a);
     }
 
     @Nullable
@@ -107,13 +113,13 @@ public final class BlockbenchMeshRenderer {
             List<BlockbenchModel.Bone> bones,
             @Nullable Map<String, AnimationController.BonePose> poses,
             PoseStack poseStack,
-            VertexConsumer consumer,
+            VertexConsumer[] consumers,
             int light,
             int overlay,
             float r, float g, float b, float a
     ) {
         for (BlockbenchModel.Bone bone : bones) {
-            renderBone(model, bone, poses, poseStack, consumer, light, overlay, r, g, b, a);
+            renderBone(model, bone, poses, poseStack, consumers, light, overlay, r, g, b, a);
         }
     }
 
@@ -122,7 +128,7 @@ public final class BlockbenchMeshRenderer {
             BlockbenchModel.Bone bone,
             @Nullable Map<String, AnimationController.BonePose> poses,
             PoseStack poseStack,
-            VertexConsumer consumer,
+            VertexConsumer[] consumers,
             int light,
             int overlay,
             float r, float g, float b, float a
@@ -152,10 +158,10 @@ public final class BlockbenchMeshRenderer {
         poseStack.translate(-px, -py, -pz);
 
         for (BlockbenchModel.Cube cube : bone.cubes()) {
-            renderCube(model, cube, poseStack, consumer, light, overlay, r, g, b, a);
+            renderCube(model, cube, poseStack, consumers, light, overlay, r, g, b, a);
         }
 
-        renderBoneList(model, bone.children(), poses, poseStack, consumer, light, overlay, r, g, b, a);
+        renderBoneList(model, bone.children(), poses, poseStack, consumers, light, overlay, r, g, b, a);
         poseStack.popPose();
     }
 
@@ -163,7 +169,7 @@ public final class BlockbenchMeshRenderer {
             BlockbenchModel model,
             BlockbenchModel.Cube cube,
             PoseStack poseStack,
-            VertexConsumer consumer,
+            VertexConsumer[] consumers,
             int light,
             int overlay,
             float r, float g, float b, float a
@@ -201,42 +207,42 @@ public final class BlockbenchMeshRenderer {
         PoseStack.Pose pose = poseStack.last();
 
         // North (-Z)
-        emitFace(pose, consumer, cube, "north",
+        emitFace(pose, consumers, cube, "north",
                 x1, y1, z0, x0, y1, z0, x0, y0, z0, x1, y0, z0,
                 0, 0, -1,
                 m ? u + d + w : u + d, v + d, m ? u + d : u + d + w, v + d + h,
                 tw, th, light, overlay, r, g, b, a);
 
         // South (+Z)
-        emitFace(pose, consumer, cube, "south",
+        emitFace(pose, consumers, cube, "south",
                 x0, y1, z1, x1, y1, z1, x1, y0, z1, x0, y0, z1,
                 0, 0, 1,
                 m ? u + 2 * d + 2 * w : u + 2 * d + w, v + d, m ? u + 2 * d + w : u + 2 * d + 2 * w, v + d + h,
                 tw, th, light, overlay, r, g, b, a);
 
         // West (-X)
-        emitFace(pose, consumer, cube, "west",
+        emitFace(pose, consumers, cube, "west",
                 x0, y1, z0, x0, y1, z1, x0, y0, z1, x0, y0, z0,
                 -1, 0, 0,
                 m ? u + d + w + d : u, v + d, m ? u + d + w : u + d, v + d + h,
                 tw, th, light, overlay, r, g, b, a);
 
         // East (+X)
-        emitFace(pose, consumer, cube, "east",
+        emitFace(pose, consumers, cube, "east",
                 x1, y1, z1, x1, y1, z0, x1, y0, z0, x1, y0, z1,
                 1, 0, 0,
                 m ? u + d : u + d + w, v + d, m ? u : u + 2 * d + w, v + d + h,
                 tw, th, light, overlay, r, g, b, a);
 
         // Up (+Y)
-        emitFace(pose, consumer, cube, "up",
+        emitFace(pose, consumers, cube, "up",
                 x0, y1, z0, x1, y1, z0, x1, y1, z1, x0, y1, z1,
                 0, 1, 0,
                 m ? u + d + w : u + d, v, m ? u + d : u + d + w, v + d,
                 tw, th, light, overlay, r, g, b, a);
 
         // Down (-Y)
-        emitFace(pose, consumer, cube, "down",
+        emitFace(pose, consumers, cube, "down",
                 x0, y0, z1, x1, y0, z1, x1, y0, z0, x0, y0, z0,
                 0, -1, 0,
                 m ? u + d + 2 * w : u + d + w, v, m ? u + d + w : u + d + 2 * w, v + d,
@@ -249,7 +255,7 @@ public final class BlockbenchMeshRenderer {
 
     private static void emitFace(
             PoseStack.Pose pose,
-            VertexConsumer consumer,
+            VertexConsumer[] consumers,
             BlockbenchModel.Cube cube,
             String faceName,
             float x0, float y0, float z0,
@@ -264,6 +270,7 @@ public final class BlockbenchMeshRenderer {
     ) {
         float u0, v0, u1, v1;
         int rot = 0;
+        int texIdx = cube.textureIndex();
         if (cube.perFaceUv()) {
             BlockbenchModel.FaceUv fuv = cube.faces().get(faceName);
             if (fuv == null) return;
@@ -272,12 +279,17 @@ public final class BlockbenchMeshRenderer {
             u1 = fuv.u1() / tw;
             v1 = fuv.v1() / th;
             rot = fuv.rotationDeg();
+            if (fuv.textureIndex() >= 0) {
+                texIdx = fuv.textureIndex();
+            }
         } else {
             u0 = defU0 / tw;
             v0 = defV0 / th;
             u1 = defU1 / tw;
             v1 = defV1 / th;
         }
+        int clampedIdx = (texIdx >= 0 && texIdx < consumers.length) ? texIdx : 0;
+        VertexConsumer consumer = consumers[clampedIdx];
 
         float[] us = new float[]{u0, u1, u1, u0};
         float[] vs = new float[]{v0, v0, v1, v1};

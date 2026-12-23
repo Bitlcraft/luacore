@@ -25,6 +25,8 @@ import org.slf4j.LoggerFactory;
 import org.squiddev.cobalt.*;
 import org.squiddev.cobalt.compiler.CompileException;
 import org.squiddev.cobalt.compiler.LoadState;
+import org.squiddev.cobalt.debug.DebugFrame;
+import org.squiddev.cobalt.debug.DebugState;
 import org.squiddev.cobalt.function.Dispatch;
 import org.squiddev.cobalt.function.LibFunction;
 import org.squiddev.cobalt.function.LuaClosure;
@@ -133,7 +135,7 @@ public final class LuaCoreRuntime {
 
         // Clean sandboxed require()
         globals.rawset("require", LibFunction.create((LuaState s, LuaValue arg) ->
-                moduleLoader.require(s, globals, arg.checkString())));
+                moduleLoader.require(s, globals, LuaUtf8.checkString(arg))));
 
         // print(...) -> LuaCore logger
         globals.rawset("print", LibFunction.createV((LuaState s, Varargs args) -> {
@@ -168,7 +170,7 @@ public final class LuaCoreRuntime {
 
         // luacore.shared (cross-script constants)
         luacoreTable.rawset("shared", sharedTable);
-        luacoreTable.rawset("version", ValueFactory.valueOf("1.0.0-alpha.1"));
+        luacoreTable.rawset("version", LuaUtf8.toLua("1.0.0-beta.1"));
 
         // luacore.fluid_amounts
         LuaTable fa = new LuaTable();
@@ -186,14 +188,14 @@ public final class LuaCoreRuntime {
         // luacore.id helpers (Locale.ROOT safe!)
         LuaTable idTbl = new LuaTable();
         idTbl.rawset("normalize", LibFunction.create((s, v) ->
-                ValueFactory.valueOf(ItemSpec.normalizeId(v.checkString()))));
+                LuaUtf8.toLua(ItemSpec.normalizeId(LuaUtf8.checkString(v)))));
         idTbl.rawset("namespace", LibFunction.create((s, v) -> {
-            String norm = ItemSpec.normalizeId(v.checkString());
-            return ValueFactory.valueOf(norm.substring(0, norm.indexOf(':')));
+            String norm = ItemSpec.normalizeId(LuaUtf8.checkString(v));
+            return LuaUtf8.toLua(norm.substring(0, norm.indexOf(':')));
         }));
         idTbl.rawset("path", LibFunction.create((s, v) -> {
-            String norm = ItemSpec.normalizeId(v.checkString());
-            return ValueFactory.valueOf(norm.substring(norm.indexOf(':') + 1));
+            String norm = ItemSpec.normalizeId(LuaUtf8.checkString(v));
+            return LuaUtf8.toLua(norm.substring(norm.indexOf(':') + 1));
         }));
         luacoreTable.rawset("id", idTbl);
 
@@ -237,13 +239,13 @@ public final class LuaCoreRuntime {
         // luacore.json (encode, decode, sandboxed read/write in config/)
         LuaTable jsonTbl = new LuaTable();
         jsonTbl.rawset("encode", LibFunction.create((s, v) ->
-                ValueFactory.valueOf(PRETTY_GSON.toJson(LuaValueCodec.toJson(v)))));
+                LuaUtf8.toLua(PRETTY_GSON.toJson(LuaValueCodec.toJson(v)))));
         jsonTbl.rawset("decode", LibFunction.create((s, v) -> {
-            JsonElement parsed = JsonParser.parseString(v.checkString());
+            JsonElement parsed = JsonParser.parseString(LuaUtf8.checkString(v));
             return LuaValueCodec.jsonToLua(parsed);
         }));
         jsonTbl.rawset("read", LibFunction.create((s, v) -> {
-            Path target = resolveConfigPath(v.checkString());
+            Path target = resolveConfigPath(LuaUtf8.checkString(v));
             if (!Files.isRegularFile(target)) return Constants.NIL;
             try {
                 String text = Files.readString(target, StandardCharsets.UTF_8);
@@ -253,7 +255,7 @@ public final class LuaCoreRuntime {
             }
         }));
         jsonTbl.rawset("write", LibFunction.create((s, pathVal, dataVal) -> {
-            Path target = resolveConfigPath(pathVal.checkString());
+            Path target = resolveConfigPath(LuaUtf8.checkString(pathVal));
             try {
                 Files.createDirectories(target.getParent());
                 Files.writeString(target, PRETTY_GSON.toJson(LuaValueCodec.toJson(dataVal)), StandardCharsets.UTF_8);
@@ -267,26 +269,26 @@ public final class LuaCoreRuntime {
         // luacore.io (strictly sandboxed to configRoot)
         LuaTable ioTbl = new LuaTable();
         ioTbl.rawset("read", LibFunction.create((s, pathVal) -> {
-            Path target = resolveConfigPath(pathVal.checkString());
+            Path target = resolveConfigPath(LuaUtf8.checkString(pathVal));
             if (!Files.isRegularFile(target)) return Constants.NIL;
             try {
-                return ValueFactory.valueOf(Files.readString(target, StandardCharsets.UTF_8));
+                return LuaUtf8.toLua(Files.readString(target, StandardCharsets.UTF_8));
             } catch (IOException e) {
                 throw new LuaError("io.read failed: " + e.getMessage());
             }
         }));
         ioTbl.rawset("write", LibFunction.create((s, pathVal, contentVal) -> {
-            Path target = resolveConfigPath(pathVal.checkString());
+            Path target = resolveConfigPath(LuaUtf8.checkString(pathVal));
             try {
                 Files.createDirectories(target.getParent());
-                Files.writeString(target, contentVal.checkString(), StandardCharsets.UTF_8);
+                Files.writeString(target, LuaUtf8.checkString(contentVal), StandardCharsets.UTF_8);
                 return Constants.TRUE;
             } catch (IOException e) {
                 throw new LuaError("io.write failed: " + e.getMessage());
             }
         }));
         ioTbl.rawset("exists", LibFunction.create((s, pathVal) ->
-                ValueFactory.valueOf(Files.exists(resolveConfigPath(pathVal.checkString())))));
+                ValueFactory.valueOf(Files.exists(resolveConfigPath(LuaUtf8.checkString(pathVal))))));
         luacoreTable.rawset("io", ioTbl);
 
         // luacore.events — core event registration API
@@ -296,7 +298,7 @@ public final class LuaCoreRuntime {
         //   luacore.events.on("block.right_clicked", { target = "minecraft:chest", priority = "high" }, fn)
         LuaTable eventsTbl = new LuaTable();
         eventsTbl.rawset("on", LibFunction.createV((s, args) -> {
-            String eventId = args.arg(1).checkString();
+            String eventId = LuaUtf8.checkString(args.arg(1));
             String target = null;
             int priority = EventPriority.NORMAL.weight();
             LuaFunction fn;
@@ -306,14 +308,14 @@ public final class LuaCoreRuntime {
             } else if (args.count() >= 3) {
                 LuaValue second = args.arg(2);
                 if (second.isString()) {
-                    target = second.toString();
+                    target = LuaUtf8.toJava(second);
                 } else if (second instanceof LuaTable opts) {
                     target = LuaValueCodec.optString(opts, "target", null);
                     LuaValue pVal = opts.rawget("priority");
                     if (pVal.isNumber()) {
                         priority = pVal.toInteger();
                     } else if (pVal.isString()) {
-                        priority = EventPriority.parseWeight(pVal.toString(), EventPriority.NORMAL.weight());
+                        priority = EventPriority.parseWeight(LuaUtf8.toJava(pVal), EventPriority.NORMAL.weight());
                     }
                 }
                 fn = args.arg(3).checkFunction();
@@ -329,7 +331,7 @@ public final class LuaCoreRuntime {
         // luacore.ingredient helper (pure-JVM parse verification)
         LuaTable ingTbl = new LuaTable();
         ingTbl.rawset("parse", LibFunction.create((s, v) ->
-                ValueFactory.userdataOf(IngredientSpec.parse(v.checkString()))));
+                ValueFactory.userdataOf(IngredientSpec.parse(LuaUtf8.checkString(v)))));
         luacoreTable.rawset("ingredient", ingTbl);
 
         globals.rawset("luacore", luacoreTable);
@@ -374,11 +376,15 @@ public final class LuaCoreRuntime {
         String prevChunk = this.activeChunkName;
         this.activeLoadingSide = side;
         this.activeChunkName = chunkName;
+        String cleanSource = (source != null && source.startsWith("\uFEFF")) ? source.substring(1) : source;
+        DebugState ds = DebugState.get(state);
+        DebugFrame savedTop = ds.getStack();
+        boolean savedInhook = ds.inhook;
         watchdog.beginExecution();
         try {
             LuaClosure closure = LoadState.load(
                     state,
-                    new ByteArrayInputStream(source.getBytes(StandardCharsets.UTF_8)),
+                    new ByteArrayInputStream(cleanSource.getBytes(StandardCharsets.UTF_8)),
                     chunkName,
                     globals
             );
@@ -388,6 +394,7 @@ public final class LuaCoreRuntime {
         } catch (UnwindThrowable e) {
             throw new LuaError("Unexpected coroutine yield at top level in " + chunkName);
         } finally {
+            unwindDebugState(ds, savedTop, savedInhook);
             watchdog.endExecution();
             this.activeLoadingSide = prevSide;
             this.activeChunkName = prevChunk;
@@ -395,6 +402,9 @@ public final class LuaCoreRuntime {
     }
 
     public synchronized LuaValue invokeFunction(LuaFunction fn, LuaValue... args) throws LuaError {
+        DebugState ds = DebugState.get(state);
+        DebugFrame savedTop = ds.getStack();
+        boolean savedInhook = ds.inhook;
         watchdog.beginExecution();
         try {
             return switch (args.length) {
@@ -407,8 +417,23 @@ public final class LuaCoreRuntime {
         } catch (UnwindThrowable e) {
             throw new LuaError("Unexpected coroutine yield inside callback");
         } finally {
+            unwindDebugState(ds, savedTop, savedInhook);
             watchdog.endExecution();
         }
+    }
+
+    /**
+     * Unwinds Cobalt's {@link DebugState} stack & {@code javaCount} after any uncaught {@link LuaError}
+     * (preventing permanent VM poisoning / {@code stack overflow} after 198 errors!).
+     */
+    static void unwindDebugState(DebugState ds, DebugFrame savedTop, boolean savedInhook) {
+        if (ds == null) return;
+        int guard = 0;
+        while (ds.getStack() != savedTop && ds.getStack() != null && guard++ < 4096) {
+            ds.popInfo();
+        }
+        ds.inhook = savedInhook;
+        ds.shrinkStackIfError();
     }
 
     public synchronized ScriptLoadResult loadScriptsForSide(
@@ -467,7 +492,7 @@ public final class LuaCoreRuntime {
         int n = args.count();
         for (int i = 1; i <= n; i++) {
             if (i > 1) sb.append('\t');
-            sb.append(args.arg(i).toString());
+            sb.append(LuaUtf8.formatValue(args.arg(i)));
         }
         return sb.toString();
     }

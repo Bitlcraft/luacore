@@ -28,7 +28,7 @@ luacore.fluids.register("my_pack:liquid_starlight", {
 
 ## 自定义状态效果（`luacore.effects.register`）
 
-内置 `tick_interval` 选项，让你再也不用手动写 `entity.age % 20 == 0`：
+内置 `tick_interval`、**属性修改器（`attributes`）**、基于 `name` 的自动本地化（`effect.<ns>.<path>`）以及 **自动生成的 18×18 着色图标**（也支持 `icon`、`texture_base64`、`texture_pixels`，彻底告别紫黑缺失贴图！）：
 
 ```lua
 luacore.effects.register("my_pack:radiance", {
@@ -37,6 +37,9 @@ luacore.effects.register("my_pack:radiance", {
     color = "#FFDD55",
     instant = false,
     tick_interval = 20,         -- 每秒触发一次
+    attributes = {
+        { attribute = "minecraft:generic.armor", amount = 4.0, operation = "add_value" },
+    },
     on_tick = function(ctx)
         -- ctx: { entity, level, amplifier }
         if not ctx.level.is_client then

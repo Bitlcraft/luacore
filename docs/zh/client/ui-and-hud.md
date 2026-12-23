@@ -33,11 +33,15 @@ player:hud_set("mana_bar", {
 
 player:hud_set("mana_label", {
     type = "text",
+    draw = "ingame",         -- "ingame" / "screen" / "always"（别名 `layer`）
     x = 14,
     y = -44,
     align_x = "left",
     align_y = "bottom",
-    text = "<aqua><bold>魔力值: 75 / 100</bold></aqua>",
+    text = "<aqua><bold>魔力值: 75 / 100</bold></aqua>\n支持自动换行与缩放！",
+    scale = 0.9,
+    word_wrap = true,
+    max_width = 180,
     shadow = true,
 })
 
@@ -45,34 +49,33 @@ player:hud_set("mana_label", {
 -- player:hud_clear()
 ```
 
-客户端脚本也可以直接调用 `luacore.hud.set(id, spec)`、`luacore.hud.remove(id)` 以及 `luacore.hud.clear()`。
+客户端脚本也可以直接调用 `luacore.hud.set(id, spec)`、`luacore.hud.remove(id)` 以及 `luacore.hud.clear()`。字段同时兼容 `w`/`width`、`h`/`height` 与 `draw`/`layer`。
 
-## 2. 零重启交互式容器菜单（`luacore.menus`）
+## 2. 零重启交互式容器菜单与自定义界面（`luacore.menus`）
 
-定义包含输入/输出槽位、实时能量/流体/进度条以及可点击按钮的完整交互式 GUI——随后只需调用 `player:open_menu(menu_id)` 或在 `block_entity` 上绑定 `menu = "..."` 即可打开！
+不仅支持机械容器（槽位、能量/流体/进度条），也支持无背包栏的典籍/手册界面（设置 `player_inventory = false` 会**自动隐藏**原版 `Inventory` 标题！），并内置 `show_title`、`panels`、`labels`（支持 `scale` 与 `word_wrap`）和 `click_zones`：
 
 ```lua
-luacore.menus.register("my_pack:alloy_menu", {
-    title = "奥术合金熔炉",
-    width = 176,
+luacore.menus.register("my_pack:almanac_menu", {
+    title = "<gold>秘术典籍</gold>",
+    width = 240,
     height = 166,
-    player_inventory = true,
-    slots = {
-        { index = 0, x = 38, y = 35, kind = "input" },
-        { index = 1, x = 58, y = 35, kind = "input" },
-        { index = 2, x = 120, y = 35, kind = "output" },
+    show_title = true,
+    player_inventory = false,   -- 自动隐藏原版 Inventory 标题！
+    panels = {
+        { id = "card", x = 10, y = 22, w = 220, h = 110, color = "#CC10131C", border_color = "#FF4F7CFF" },
     },
-    bars = {
-        { id = "energy", kind = "energy", x = 12, y = 18, w = 12, h = 52, color = "#FF4455" },
-        { id = "progress", kind = "progress", x = 82, y = 39, w = 30, h = 8, color = "#44FF88", data_key = "progress", max_value = 100 },
+    labels = {
+        { id = "chapter", x = 18, y = 28, text = "<gold><bold>第一章</bold></gold>\n长段中文文本会自动按 max_width 换行！", scale = 0.9, max_width = 204, word_wrap = true },
+    },
+    click_zones = {
+        { id = "tab_lore", x = 10, y = 138, w = 60, h = 18, hover_color = "#33FFFFFF", tooltip = "<aqua>打开章节</aqua>" },
     },
     buttons = {
-        { id = "smelt", x = 76, y = 56, w = 44, h = 16, label = "冶炼" },
+        { id = "next_page", x = 176, y = 138, w = 54, h = 18, label = "下一页" },
     },
     on_button = function(ctx)
-        if ctx.button_id == "smelt" then
-            ctx.player:actionbar("<gold>已启动冶炼！</gold>")
-        end
+        ctx.player:actionbar("<gold>点击: " .. ctx.button_id .. "</gold>")
     end,
 })
 ```
@@ -81,11 +84,31 @@ luacore.menus.register("my_pack:alloy_menu", {
 
 ```lua
 -- luacore/client_scripts/keys.lua
-luacore.keybinds.register("my_pack:open_Codex", {
+luacore.keybinds.register("my_pack:open_codex", {
     category = "key.categories.luacore",
     key = 75, -- GLFW_KEY_K
     on_press = function(ctx)
         luacore.network.send_to_server("my_pack:open_codex", {})
     end,
+})
+```
+
+## 4. 可选 GuideME 虚拟手册（`luacore.guides.register`）
+
+安装 **GuideME** 时，可直接从 Lua 生成多语言 Markdown 指南手册（未安装 GuideME 时安全静默跳过）：
+
+```lua
+luacore.guides.register("my_pack:guide", {
+    name = "整合包百科手册",
+    model = "my_pack:item/almanac",
+    tooltip = { "由 LuaCore 自动生成的 GuideME 手册" },
+    pages = {
+        index = "# Welcome\n\nGenerated directly from LuaCore!",
+    },
+    locales = {
+        zh_cn = {
+            index = "# 欢迎使用\n\n完整支持 UTF-8 中文内容！",
+        },
+    },
 })
 ```

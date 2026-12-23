@@ -16,7 +16,10 @@ import com.luacore.mc.portal.PortalManager;
 import com.luacore.runtime.dsl.ContentDefinition;
 import com.luacore.runtime.dsl.ItemSpec;
 import com.luacore.runtime.event.EventResult;
+import com.luacore.runtime.vm.LuaUtf8;
 import net.fabricmc.api.ModInitializer;
+import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
+import net.fabricmc.fabric.api.event.player.AttackBlockCallback;
 import net.fabricmc.loader.api.FabricLoader;
 import net.fabricmc.fabric.api.biome.v1.BiomeModifications;
 import net.fabricmc.fabric.api.biome.v1.BiomeSelectors;
@@ -418,7 +421,7 @@ public final class LuaCoreFabric implements ModInitializer {
             if (!mod.runtime().eventBus().hasListeners("player.chat")) return true;
             LuaTable payload = new LuaTable();
             payload.rawset("player", WorldBridge.wrapPlayer(sender));
-            payload.rawset("message", ValueFactory.valueOf(message.signedContent()));
+            payload.rawset("message", LuaUtf8.toLua(message.signedContent()));
             return !mod.runtime().dispatchLuaEvent("player.chat", null, true, payload).isCancelled();
         });
         ServerMessageEvents.CHAT_MESSAGE.register((message, sender, params) -> {
@@ -427,9 +430,30 @@ public final class LuaCoreFabric implements ModInitializer {
             sender.getServer().execute(() -> {
                 LuaTable after = new LuaTable();
                 after.rawset("player", WorldBridge.wrapPlayer(sender));
-                after.rawset("message", ValueFactory.valueOf(raw));
+                after.rawset("message", LuaUtf8.toLua(raw));
                 mod.runtime().dispatchLuaEvent("player.after_chat", null, false, after);
             });
+        });
+
+        ServerPlayerEvents.AFTER_RESPAWN.register((oldPlayer, newPlayer, alive) -> {
+            if (!mod.runtime().eventBus().hasListeners("player.respawned")) return;
+            LuaTable payload = new LuaTable();
+            payload.rawset("player", WorldBridge.wrapPlayer(newPlayer));
+            payload.rawset("end_conquered", ValueFactory.valueOf(alive));
+            mod.runtime().dispatchLuaEvent("player.respawned", null, false, payload);
+        });
+
+        AttackBlockCallback.EVENT.register((player, world, hand, pos, direction) -> {
+            String blockId = BuiltInRegistries.BLOCK.getKey(world.getBlockState(pos).getBlock()).toString();
+            if (!mod.runtime().eventBus().hasListeners("block.left_clicked", blockId)) return InteractionResult.PASS;
+            LuaTable payload = new LuaTable();
+            payload.rawset("block", WorldBridge.wrapBlock(world, pos));
+            payload.rawset("player", WorldBridge.wrapPlayer(player));
+            payload.rawset("pos", WorldBridge.wrapPos(pos));
+            payload.rawset("item", ItemBridge.wrapItemStack(player.getItemInHand(hand)));
+            payload.rawset("hand", LuaUtf8.toLua(hand == InteractionHand.MAIN_HAND ? "main" : "off"));
+            EventResult res = mod.runtime().dispatchLuaEvent("block.left_clicked", blockId, true, payload);
+            return res.isCancelled() ? InteractionResult.FAIL : InteractionResult.PASS;
         });
 
         PlayerBlockBreakEvents.BEFORE.register((world, player, pos, state, be) -> {
@@ -511,13 +535,13 @@ public final class LuaCoreFabric implements ModInitializer {
             TradeOfferHelper.registerVillagerOffers(prof, spec.level(), factories -> factories.add((entity, rand) -> {
                 ItemStack costA = ItemBridge.fromItemSpec(ItemSpec.parse(spec.costA()));
                 ItemStack result = ItemBridge.fromItemSpec(ItemSpec.parse(spec.result()));
-                var optB = spec.costB() != null && !spec.costB().isBlank()
-                        ? Optional.of(new net.minecraft.world.item.trading.ItemCost(
-                                ItemBridge.fromItemSpec(ItemSpec.parse(spec.costB())).getItem(),
-                                ItemBridge.fromItemSpec(ItemSpec.parse(spec.costB())).getCount()))
-                        : Optional.<net.minecraft.world.item.trading.ItemCost>empty();
+                Optional<net.minecraft.world.item.trading.ItemCost> optB = Optional.empty();
+                if (spec.costB() != null && !spec.costB().isBlank()) {
+                    ItemStack cb = ItemBridge.fromItemSpec(ItemSpec.parse(spec.costB()));
+                    if (!cb.isEmpty()) optB = Optional.of(ItemBridge.toItemCost(cb));
+                }
                 return new net.minecraft.world.item.trading.MerchantOffer(
-                        new net.minecraft.world.item.trading.ItemCost(costA.getItem(), costA.getCount()),
+                        ItemBridge.toItemCost(costA),
                         optB, result, spec.maxUses(), spec.villagerXp(), spec.priceMultiplier());
             }));
         }
@@ -526,7 +550,7 @@ public final class LuaCoreFabric implements ModInitializer {
                 ItemStack costA = ItemBridge.fromItemSpec(ItemSpec.parse(spec.costA()));
                 ItemStack result = ItemBridge.fromItemSpec(ItemSpec.parse(spec.result()));
                 return new net.minecraft.world.item.trading.MerchantOffer(
-                        new net.minecraft.world.item.trading.ItemCost(costA.getItem(), costA.getCount()),
+                        ItemBridge.toItemCost(costA),
                         result, spec.maxUses(), spec.villagerXp(), spec.priceMultiplier());
             }));
         }

@@ -28,7 +28,7 @@ luacore.fluids.register("my_pack:liquid_starlight", {
 
 ## Custom Mob Effects (`luacore.effects.register`)
 
-Includes built-in `tick_interval` so you never have to write `entity.age % 20 == 0` manually:
+Includes built-in `tick_interval`, **attribute modifiers (`attributes`)**, automatic localization (`effect.<ns>.<path>` from `name`), and **automatic 18×18 tinted fallback icons** (plus optional `icon`, `texture_base64`, or `texture_pixels` — zero black/purple missing textures!):
 
 ```lua
 luacore.effects.register("my_pack:radiance", {
@@ -37,6 +37,10 @@ luacore.effects.register("my_pack:radiance", {
     color = "#FFDD55",
     instant = false,
     tick_interval = 20,         -- fires once per second
+    -- Optional: icon = "my_pack:mob_effect/radiance", texture_base64 = "...", or texture_pixels = { ... }
+    attributes = {
+        { attribute = "minecraft:generic.armor", amount = 4.0, operation = "add_value" },
+    },
     on_tick = function(ctx)
         -- ctx: { entity, level, amplifier }
         if not ctx.level.is_client then

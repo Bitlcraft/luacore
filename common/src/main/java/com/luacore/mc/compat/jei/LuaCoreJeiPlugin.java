@@ -26,6 +26,7 @@ import mezz.jei.api.registration.IRecipeRegistration;
 import mezz.jei.api.registration.ISubtypeRegistration;
 import mezz.jei.api.runtime.IIngredientManager;
 import mezz.jei.api.runtime.IJeiRuntime;
+import net.minecraft.client.Minecraft;
 import net.minecraft.core.component.DataComponentType;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.FormattedText;
@@ -180,7 +181,16 @@ public final class LuaCoreJeiPlugin implements IModPlugin {
 
     static void refreshLive() {
         IJeiRuntime rt = activeRuntime;
-        if (rt != null) {
+        if (rt == null) return;
+        Minecraft mc = Minecraft.getInstance();
+        if (mc != null && !mc.isSameThread()) {
+            mc.execute(() -> {
+                IJeiRuntime latest = activeRuntime;
+                if (latest != null) {
+                    applyRuntimeRules(latest);
+                }
+            });
+        } else {
             applyRuntimeRules(rt);
         }
     }

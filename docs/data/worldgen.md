@@ -51,3 +51,77 @@ luacore.worldgen.remove_features({
     step = "underground_ores",
 })
 ```
+
+> **Multi-`#tag` Safety (`1.0.0-beta.1`+):** Passing multiple biome tags (e.g., `biomes = { "#my_pack:crimson", "#my_pack:ossuary" }`) automatically splits NeoForge biome modifiers and emits composite biome tags for structures so MC 1.21.1 `HolderSet` codecs NEVER fail!
+
+## Native Structures DSL (`luacore.structures.register` & `level:place_structure`)
+
+LuaCore supports **both** external `.nbt` templates (`luacore/data/<ns>/structure/<path>.nbt`) **and** inline Lua ASCII-layer builders (automatically compiled into real gzipped MC 1.21.1 `.nbt` `StructureTemplate`s inside the virtual datapack!).
+
+### 1. Inline ASCII Structure (Zero `.nbt` Files Needed!)
+
+```lua
+-- Alias `luacore.worldgen.add_structure(...)` also works identically!
+luacore.structures.register("my_pack:blood_altar", {
+    biomes = { "#minecraft:is_overworld", "#minecraft:is_forest" }, -- omit `biomes` for dynamic-only structures!
+    step = "surface_structures",
+    terrain_adaptation = "beard_thin", -- none, beard_thin, beard_box, bury, encapsulate
+    projection = "rigid",              -- rigid, terrain_matching
+    heightmap = "WORLD_SURFACE_WG",    -- or "none" to use exact `start_height`
+    spacing = 24,
+    separation = 8,
+    layers = {
+        -- Layer 0 (bottom, y = 0)
+        {
+            "#####",
+            "#SSS#",
+            "#SGS#",
+            "#SSS#",
+            "#####",
+        },
+        -- Layer 1 (y = 1)
+        {
+            "P...P",
+            ".....",
+            "..A..",
+            ".....",
+            "P...P",
+        },
+    },
+    palette = {
+        ["#"] = "minecraft:deepslate_bricks",
+        ["S"] = "minecraft:polished_deepslate",
+        ["G"] = "minecraft:gold_block",
+        ["P"] = "minecraft:deepslate_brick_wall",
+        ["A"] = "minecraft:oak_stairs[facing=north,half=bottom]", -- full blockstate properties supported!
+    },
+})
+```
+
+### 2. External `.nbt` Template Structure
+
+Drop `my_temple.nbt` into `luacore/data/my_pack/structure/my_temple.nbt`:
+
+```lua
+luacore.structures.register("my_pack:blood_temple", {
+    template = "my_pack:my_temple",
+    biomes = { "#minecraft:is_overworld" },
+    spacing = 32,
+    separation = 12,
+    terrain_adaptation = "beard_box",
+})
+```
+
+### 3. Dynamic Runtime Placement (`level:place_structure`)
+
+Spawn any registered structure (`.nbt`, inline ASCII — even with Dynamic Carrier blocks! — or vanilla structure template) from rituals, commands, or boss fights:
+
+```lua
+level:place_structure("my_pack:blood_altar", player.pos, {
+    rotation = 90,        -- 0, 90, 180, 270
+    mirror = "none",      -- "none", "left_right", "front_back"
+    centered = true,      -- centers X/Z on the target position
+    ignore_entities = false,
+})
+-- Alias: level:place_template("minecraft:igloo/top", x, y, z, { rotation = 180 })
+```

@@ -1,5 +1,6 @@
 package com.luacore.mc.bridge;
 
+import com.luacore.runtime.vm.LuaUtf8;
 import com.luacore.runtime.vm.LuaValueCodec;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.*;
@@ -27,7 +28,7 @@ public final class TextBridge {
             return Component.empty();
         }
         if (value.isString()) {
-            return parseMiniString(value.toString());
+            return parseMiniString(LuaUtf8.toJava(value));
         }
         if (value instanceof LuaTable tbl) {
             if (LuaValueCodec.isSequentialArray(tbl)) {
@@ -84,7 +85,7 @@ public final class TextBridge {
             }
             return comp;
         }
-        return Component.literal(value.toString());
+        return Component.literal(LuaUtf8.formatValue(value));
     }
 
     public static MutableComponent parseMiniString(String input) {

@@ -13,6 +13,9 @@ hero:
       text: 零重启双引擎
       link: /zh/content/dual-engine
     - theme: alt
+      text: 示例模组 (.zip)
+      link: /zh/examples/
+    - theme: alt
       text: GitHub 仓库
       link: https://github.com/Bitlcraft/luacore
 

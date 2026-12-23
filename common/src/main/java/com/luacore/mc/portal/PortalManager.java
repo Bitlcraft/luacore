@@ -10,6 +10,7 @@ import com.luacore.mc.content.LuaCoreDataComponents;
 import com.luacore.runtime.callback.LiveCallbackRegistry;
 import com.luacore.runtime.dsl.ContentDefinition;
 import com.luacore.runtime.dsl.ItemSpec;
+import com.luacore.runtime.vm.LuaUtf8;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -30,8 +31,10 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.portal.DimensionTransition;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
+import org.squiddev.cobalt.Constants;
 import org.squiddev.cobalt.LuaTable;
-import org.squiddev.cobalt.ValueFactory;
+import org.squiddev.cobalt.LuaValue;
+import org.squiddev.cobalt.function.LibFunction;
 import org.squiddev.cobalt.function.LuaFunction;
 
 import java.util.*;
@@ -149,15 +152,22 @@ public final class PortalManager {
         if (mod != null) {
             Optional<LiveCallbackRegistry.CallbackEntry> beforeCb = mod.runtime().callbackRegistry().get(def.id(), "before_teleport");
             if (beforeCb.isPresent() && beforeCb.get().callable() instanceof LuaFunction fn) {
+                final boolean[] cancelled = {false};
                 LuaTable ctx = new LuaTable();
                 ctx.rawset("entity", WorldBridge.wrapEntity(entity));
-                ctx.rawset("portal", ValueFactory.valueOf(def.id()));
-                ctx.rawset("from_dimension", ValueFactory.valueOf(curDim));
-                ctx.rawset("to_dimension", ValueFactory.valueOf(targetDimStr));
+                ctx.rawset("portal", LuaUtf8.toLua(def.id()));
+                ctx.rawset("from_dimension", LuaUtf8.toLua(curDim));
+                ctx.rawset("to_dimension", LuaUtf8.toLua(targetDimStr));
+                ctx.rawset("cancel", LibFunction.create(st -> {
+                    cancelled[0] = true;
+                    return Constants.FALSE;
+                }));
                 try {
-                    if (mod.runtime().invokeFunction(fn, ctx).toBoolean()) {
+                    LuaValue res = mod.runtime().invokeFunction(fn, ctx);
+                    // Unified LuaCore cancel standard: explicit `return false` OR `ctx:cancel()` cancels teleport!
+                    if (cancelled[0] || res == Constants.FALSE) {
                         TELEPORT_COOLDOWN_MS.put(entity.getUUID(), now);
-                        return; // Cancelled by script
+                        return;
                     }
                 } catch (Exception e) {
                     mod.reportScriptError("Portal " + def.id() + " before_teleport", e);
@@ -182,8 +192,8 @@ public final class PortalManager {
                 if (afterCb.isPresent() && afterCb.get().callable() instanceof LuaFunction fn) {
                     LuaTable ctx = new LuaTable();
                     ctx.rawset("entity", WorldBridge.wrapEntity(moved));
-                    ctx.rawset("portal", ValueFactory.valueOf(def.id()));
-                    ctx.rawset("to_dimension", ValueFactory.valueOf(targetDimStr));
+                    ctx.rawset("portal", LuaUtf8.toLua(def.id()));
+                    ctx.rawset("to_dimension", LuaUtf8.toLua(targetDimStr));
                     try {
                         mod.runtime().invokeFunction(fn, ctx);
                     } catch (Exception e) {

@@ -23,12 +23,19 @@ This page is the **authoritative, exact runtime specification** matching LuaCore
 | `.health`, `.max_health` | `number` | Current / max HP |
 | `.food_level`, `.xp_level` | `integer` | Hunger (0..20) & XP levels |
 | `.main_hand`, `.off_hand` | `ItemStack` | Held stacks |
-| `.data` | `CompoundTag` | Persistent per-player NBT table (`player.data.key = value`) |
-| `:tell(msg)` | `nil` | Chat message (accepts MiniMessage tags `<red><bold>...</bold></red>`) |
+| `.inventory` | `PlayerInventory` | Live inventory handle (`.size`, `.selected_slot`, `:get_item(slot)`, `:set_item(slot, spec)`, `:has(spec, count?)`, `:count(spec)`, `:remove(spec, count?)`, `:items()`) |
+| `.data` | `CompoundTag` | Persistent per-player NBT table saved to disk via `SavedData` (`player.data.key = value`) |
+| `:tell(msg)` | `nil` | Chat message (full UTF-8 + MiniMessage `<red><bold>...</bold></red>`) |
 | `:actionbar(msg)` | `nil` | Overlay actionbar message (MiniMessage supported) |
-| `:give(item_spec)` | `boolean` | Gives item (drops on ground if full); accepts `"2x id"`, table, or `ItemStack` |
-| `:heal(amount?)` | `nil` | Heals by `amount` (defaults to `max_health`) |
-| `:set_on_fire(seconds)` | `nil` | Ignites player |
+| `:give(item_spec)` / `:give_or_drop(item_spec)` | `boolean` | Gives item (drops on ground if full); accepts `"2x id"`, table, or `ItemStack` |
+| `:has_item(spec, count?)` | `boolean` | Component-aware inventory check (supports items, `#tags`, `@mods`, dynamic items!) |
+| `:count_item(spec)` | `integer` | Counts matching items across entire player inventory |
+| `:remove_item(spec, count?)` | `integer` | Removes up to `count` matching items; returns actual count removed |
+| `:heal(amount?)` / `:set_health(hp)` | `nil` | Heals (`amount` defaults to `max_health`) / sets exact health |
+| `:hurt(amount)` / `:kill()` | `nil` | Deals generic damage / kills player |
+| `:teleport(x, y, z)` or `:teleport(pos)` | `nil` | Teleports player to coordinates or `BlockPos` |
+| `:distance_to(entity \| pos \| x, y, z)` | `number` | Euclidean distance to another entity, `BlockPos`, or `(x, y, z)` |
+| `:set_on_fire(seconds)` / `:clear_effects()` | `nil` | Ignites player / clears active MobEffects |
 | `:add_stage(stage)` / `:remove_stage(stage)` / `:has_stage(stage)` | `boolean` | Built-in synced progression stages |
 | `:has_curio(item_id)` / `:has_trinket(item_id)` | `boolean` | Checks equipped Curios (NeoForge) or Trinkets (Fabric) |
 | `:count_curio(item_id)` / `:count_trinket(item_id)` | `integer` | Counts total equipped matching accessories |
@@ -78,6 +85,7 @@ This page is the **authoritative, exact runtime specification** matching LuaCore
 | `.data` | `CompoundTag` | Persistent per-dimension NBT table |
 | `:get_block(pos)` or `:get_block(x, y, z)` | `Block` | Returns `Block` handle |
 | `:set_block(pos, block_id)` or `:set_block(x, y, z, block_id)` | `boolean` | Sets native block |
+| `:place_structure(id, pos \| x,y,z, opts?)` | `boolean` | Places any registered `luacore.structures`, `.nbt`, inline ASCII, or vanilla template (`opts = { rotation, mirror, centered, ignore_entities }`; alias `:place_template`) |
 | `:explode(x, y, z, radius?, fire?)` | `boolean` | Triggers TNT-style explosion (`radius=3.0`, `fire=false`) |
 | `:spawn_entity(entity_id, x, y, z)` | `Entity\|nil` | Spawns **any** vanilla OR custom Dual-Engine LuaCore entity (server only!) |
 | `:spawn_projectile(proj_id, x, y, z, vx?, vy?, vz?, speed?)` | `Entity\|nil` | Launches custom projectile from arbitrary coordinates (server only!) |
@@ -87,8 +95,8 @@ This page is the **authoritative, exact runtime specification** matching LuaCore
 | Member | Type / Signature | Notes |
 | :--- | :--- | :--- |
 | `.tick_count` | `integer` | Server uptime in ticks |
-| `.data` | `CompoundTag` | Global server persistent NBT table |
-| `:players()` | `Player[]` | Array (1-based) of online `Player` handles |
+| `.data` | `CompoundTag` | Global server persistent NBT table (auto-saved to `luacore_persistent_data.dat` via `SavedData`) |
+| `.players` / `:players()` | `Player[]` | **Both styles work!** Callable 1-based table (`server:players()`, `server.players()`, `#server.players`, `ipairs(server.players)`) |
 | `:tell_all(msg)` | `nil` | Broadcasts MiniMessage chat to all players |
 | `:run_command(cmd)` | `nil` | Executes console command (no leading `/`) |
 | `:schedule_ticks(ticks, fn)` | `nil` | **Exact method name** (`ticks >= 1`) — executes `fn()` after `ticks` server ticks |
@@ -103,10 +111,10 @@ This page is the **authoritative, exact runtime specification** matching LuaCore
 
 ### `ItemStack` (`item`) & `CompoundTag` (`.data`)
 - **`ItemStack`**:
-  - Read properties: `.id` (logical ID — returns custom ID even for Dynamic Carriers!), `.raw_id`, `.mod`, `.count` (**read/write**), `.max_stack_size`, `.damage` (**read/write**), `.max_damage`, `.is_empty`, `.is_dynamic`, `.display_name`, `.tags` (`string[]`), `.data` (copy of `minecraft:custom_data`).
+  - Read properties: `.id` (logical ID — returns custom ID even for Dynamic Carriers!), `.raw_id`, `.mod`, `.count` (**read/write**), `.max_stack_size`, `.damage` (**read/write**), `.max_damage`, `.is_empty`, `.is_dynamic`, `.display_name`, `.tags` (`string[]`), `.data` (live write-back proxy for `minecraft:custom_data` — mutating `item.data.charges = 5` writes back automatically!).
   - Methods: `:has_tag(tag)`, `:with_count(n)`, `:shrink(n?)`, `:grow(n?)`, `:copy()`, `:with_name(text)`, `:with_lore(lines_or_str)`, `:set_data(tbl)`, `:has_enchantment(ench_id)`, `:to_lua_spec()`.
 - **`CompoundTag` (`.data`)**:
-  - Direct property read/write: `player.data.kills = (player.data.kills or 0) + 1`, set `nil` to remove!
+  - Direct property read/write: `player.data.kills = (player.data.kills or 0) + 1`, set `nil` to remove! All `player.data`, `level.data`, `server.data`, and `StageStore` mutations auto-mark `SavedData` dirty and persist across server restarts.
   - Methods: `:has(key)`, `:remove(key)`, `:keys()`, `:size()`, `:is_empty()`, `:copy()`, `:to_table()`, `:to_snbt()`.
   - Typed constructors: `luacore.nbt.byte(n)`, `.short(n)`, `.int(n)`, `.long(n)`, `.float(n)`, `.double(n)`, `.byte_array(t)`, `.int_array(t)`, `.long_array(t)`, `.uuid(str)`.
 
@@ -131,7 +139,7 @@ This page is the **authoritative, exact runtime specification** matching LuaCore
 | Block `on_neighbor_change` | `{ level, pos, neighbor_pos, powered, be? }` | Ignored (for `type="detector"`, set `ctx.be.data.redstone_power = 0..15`) |
 | Menu `on_open` / `on_close` | `{ menu_id, player, pos, be? }` | Ignored |
 | Menu `on_slot_changed` | `{ menu_id, slot, item, player, pos, be? }` | Ignored |
-| Menu `on_button` | `{ menu_id, button_id, player, pos, be? }` | Ignored |
+| Menu `on_button` | `{ menu_id, button_id, is_zone, player, pos, be? }` | Fires for both `buttons` and `click_zones` |
 | Entity `on_spawn` / `on_tick` / `on_client_tick` / `on_death` | `{ entity, level }` | Ignored |
 | Entity `on_hurt` | `{ entity, level, amount, attacker? }` | Return `false` to cancel damage |
 | Entity `on_attack` | `{ entity, target, level }` | Ignored |
@@ -142,8 +150,9 @@ This page is the **authoritative, exact runtime specification** matching LuaCore
 | Projectile `on_hit_block` | `{ entity, pos, block, owner?, level }` | Ignored |
 | Boss Ability `on_windup` / `on_cast` | `{ entity, target?, level, ability_id }` | Ignored |
 | Custom AI Goal `can_use/can_continue/start/tick/stop` | `{ entity, target?, level }` | `can_use`/`can_continue` return `boolean` |
-| Portal `before_teleport` / `after_teleport` | `{ portal_id, entity, from_dimension, to_dimension }` | `before_teleport` returning `false` cancels teleport |
-| Dynamic Tooltip (`luacore.tooltips.dynamic`) | `{ item, player?, shift, ctrl, alt, add(line), clear() }` | Optional string or string[] returned is also appended |
+| Portal `before_teleport` / `after_teleport` | `{ portal, entity, from_dimension, to_dimension, cancel() }` | `before_teleport` returning `false` OR calling `ctx:cancel()` cancels teleport |
+| Dynamic Tooltip (`luacore.tooltips.dynamic`) | `{ item, player?, shift, ctrl, alt, advanced, lines, add(line), clear() }` | Single `ctx` table (main client thread only); optional string/string[] return also appended |
+| Native NeoForge Event (`luacore.native.on`) | `{ class_name, is_cancellable, is_canceled(), cancel(), get(method), player?, entity?, level?, pos?, item?, raw }` | Returning `false` or calling `ev:cancel()` cancels `ICancellableEvent`; auto-unregistered on reload |
 | Keybind `on_press` | `{ key, player }` | Ignored |
 
 ---
@@ -247,7 +256,8 @@ If you (or an AI assistant) generate `.bbmodel` files directly, `BlockbenchParse
 - **Box UV vs Per-Face UV:**
   - Set `"box_uv": true` and `"uv_offset": [u, v]` (uses standard Minecraft Bedrock box-UV unfolding sized by `resolution.width × height`), **OR**
   - Set `"box_uv": false` and provide `"faces": { "north": { "uv": [u0, v0, u1, v1], "rotation": 0, "texture": 0 }, ... }` for `"north"`, `"south"`, `"east"`, `"west"`, `"up"`, `"down"` (`"texture": null` culls a face).
-- **Embedded Textures:** `textures[0].source` accepts `"data:image/png;base64,..."` or raw Base64 PNG; LuaCore decodes and uploads it to OpenGL automatically as a `DynamicTexture` — no separate `.png` required!
+- **Embedded Textures:** `textures[i].source` accepts `"data:image/png;base64,..."` or raw Base64 PNG for **multiple textures per `.bbmodel`**; `BlockbenchMeshRenderer` routes each face using its `texture` index (`face.textureIndex`).
+- **UTF-8 & VM Resilience (`1.0.0-beta.1`+):** All Lua ↔ Java string boundaries use lossless UTF-8 (`LuaUtf8` — full Cyrillic, CJK, `—`, `«»`, `•`, chat matching). Uncaught Lua errors unwind Cobalt's `DebugState` cleanly in `finally` (zero `stack overflow` VM poisoning), and `LuaEventBus` auto-mutes listeners throwing 25 consecutive errors until `/luacore reload`.
 - **Animation Loop Values:** `"loop"` (`LOOP`), `"hold"` / `"hold_on_last_frame"` (`HOLD_ON_LAST_FRAME`), `"once"` (`ONCE`).
 - **Animation Channels:** `"position"`, `"rotation"`, `"scale"` (all in degrees/pixels; `data_points[0]` is `pre`, optional `data_points[1]` is `post` for discontinuous keyframes).
 - **Interpolation Values:** `"linear"`, `"smooth"` / `"catmullrom"`, `"step"`, `"bezier"`.

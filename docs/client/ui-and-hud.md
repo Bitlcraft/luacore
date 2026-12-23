@@ -34,11 +34,15 @@ player:hud_set("mana_bar", {
 
 player:hud_set("mana_label", {
     type = "text",
+    draw = "ingame",         -- "ingame" (default), "screen", or "always" (alias: `layer`)
     x = 14,
     y = -44,
     align_x = "left",
     align_y = "bottom",
-    text = "<aqua><bold>Mana: 75 / 100</bold></aqua>",
+    text = "<aqua><bold>Mana: 75 / 100</bold></aqua>\nLine 2 wraps cleanly!",
+    scale = 0.9,             -- text/item/texture scale factor!
+    word_wrap = true,        -- enables automatic wrapping
+    max_width = 180,         -- wrap width in pixels
     shadow = true,
 })
 
@@ -46,37 +50,40 @@ player:hud_set("mana_label", {
 -- player:hud_clear()
 ```
 
-Client scripts can also call `luacore.hud.set(id, spec)`, `luacore.hud.remove(id)`, and `luacore.hud.clear()`.
+Client scripts can also call `luacore.hud.set(id, spec)`, `luacore.hud.remove(id)`, and `luacore.hud.clear()`. Both `w`/`width`, `h`/`height`, and `draw`/`layer` are accepted interchangeably.
 
 ## 2. Zero-Restart Interactive Container Menus (`luacore.menus`)
 
-Define full interactive GUIs with input/output slots, live energy/fluid/progress bars, and clickable buttons — then open them with `player:open_menu(menu_id)` or bind `menu = "..."` on a `block_entity`!
+Define full interactive GUIs — both machine containers AND non-inventory Almanac/Codex screens (`player_inventory = false` automatically hides the vanilla `Inventory` header!) — with `slots`, live `bars`, `buttons`, `panels`, scaled/word-wrapped `labels`, and `click_zones`:
 
 ```lua
-luacore.menus.register("my_pack:alloy_menu", {
-    title = "Arcane Alloy Smelter",
-    width = 176,
-    height = 166,
-    -- background = "my_pack:textures/gui/alloy_smelter.png", -- optional custom texture!
-    player_inventory = true,
-    slots = {
-        { index = 0, x = 38, y = 35, kind = "input", filter = "#c:ingots" },
-        { index = 1, x = 58, y = 35, kind = "input" },
-        { index = 2, x = 120, y = 35, kind = "output" },
+luacore.menus.register("my_pack:almanac_menu", {
+    title = "<gold>Almanac of Veins</gold>",
+    width = 240,                -- alias: w
+    height = 166,               -- alias: h
+    -- background = "my_pack:textures/gui/almanac.png", -- optional custom texture!
+    show_title = true,          -- set false to hide the default top-left title
+    player_inventory = false,   -- automatically hides the vanilla `Inventory` title!
+    -- show_inventory_title = false, -- explicit override when player_inventory = true
+    panels = {
+        { id = "card", x = 10, y = 22, w = 220, h = 110, color = "#CC10131C", border_color = "#FF4F7CFF" },
     },
-    bars = {
-        { id = "energy", kind = "energy", x = 12, y = 18, w = 12, h = 52, color = "#FF4455" },
-        { id = "progress", kind = "progress", x = 82, y = 39, w = 30, h = 8, color = "#44FF88", data_key = "progress", max_value = 100 },
+    labels = {
+        { id = "chapter", x = 18, y = 28, text = "<gold><bold>Chapter I</bold></gold>\nLong lore text wraps automatically inside max_width!", scale = 0.9, max_width = 204, word_wrap = true },
+    },
+    click_zones = {
+        { id = "tab_lore", x = 10, y = 138, w = 60, h = 18, hover_color = "#33FFFFFF", tooltip = "<aqua>Open Lore Tab</aqua>" },
     },
     buttons = {
-        { id = "smelt", x = 76, y = 56, w = 44, h = 16, label = "Craft" },
+        { id = "next_page", x = 176, y = 138, w = 54, h = 18, label = "Next >" },
     },
     on_open = function(ctx) end,
     on_close = function(ctx) end,
     on_slot_changed = function(ctx) end,
     on_button = function(ctx)
-        if ctx.button_id == "smelt" then
-            ctx.player:actionbar("<gold>Smelting triggered!</gold>")
+        -- Fires for BOTH `buttons` and `click_zones` (`ctx.is_zone == true` for zones!)
+        if ctx.button_id == "next_page" or ctx.button_id == "tab_lore" then
+            ctx.player:actionbar("<gold>Clicked: " .. ctx.button_id .. "</gold>")
         end
     end,
 })
@@ -86,11 +93,32 @@ luacore.menus.register("my_pack:alloy_menu", {
 
 ```lua
 -- luacore/client_scripts/keys.lua
-luacore.keybinds.register("my_pack:open_Codex", {
+luacore.keybinds.register("my_pack:open_codex", {
     category = "key.categories.luacore",
     key = 75, -- GLFW_KEY_K
     on_press = function(ctx)
         luacore.network.send_to_server("my_pack:open_codex", {})
     end,
+})
+```
+
+## 4. Optional GuideME Virtual Books (`luacore.guides.register`)
+
+When **GuideME** is installed, register complete localized Markdown guidebooks directly from Lua (zero external files needed, inert when GuideME is absent!):
+
+```lua
+luacore.guides.register("my_pack:guide", {
+    name = "My Modpack Compendium",
+    model = "my_pack:item/almanac", -- optional item model for the book
+    tooltip = { "Complete LuaCore GuideME Book" },
+    pages = {
+        index = "# Welcome\n\nEverything is generated straight from Lua!",
+        machines = "# Machines\n\nHow to build the Ruby Infuser.",
+    },
+    locales = {
+        ru_ru = {
+            index = "# Добро пожаловать\n\nПолная поддержка UTF-8 и кириллицы!",
+        },
+    },
 })
 ```

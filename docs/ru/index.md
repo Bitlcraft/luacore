@@ -13,6 +13,9 @@ hero:
       text: Dual-Engine без перезапуска
       link: /ru/content/dual-engine
     - theme: alt
+      text: Пример мода (.zip)
+      link: /ru/examples/
+    - theme: alt
       text: Репозиторий GitHub
       link: https://github.com/Bitlcraft/luacore
 

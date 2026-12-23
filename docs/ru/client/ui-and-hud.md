@@ -33,11 +33,15 @@ player:hud_set("mana_bar", {
 
 player:hud_set("mana_label", {
     type = "text",
+    draw = "ingame",         -- "ingame" (по умолчанию), "screen" или "always" (алиас: `layer`)
     x = 14,
     y = -44,
     align_x = "left",
     align_y = "bottom",
-    text = "<aqua><bold>Мана: 75 / 100</bold></aqua>",
+    text = "<aqua><bold>Мана: 75 / 100</bold></aqua>\nПоддерживаются переносы строк и scale!",
+    scale = 0.9,
+    word_wrap = true,
+    max_width = 180,
     shadow = true,
 })
 
@@ -45,34 +49,34 @@ player:hud_set("mana_label", {
 -- player:hud_clear()
 ```
 
-Клиентские скрипты также могут вызывать `luacore.hud.set(id, spec)`, `luacore.hud.remove(id)` и `luacore.hud.clear()`.
+Клиентские скрипты также могут вызывать `luacore.hud.set(id, spec)`, `luacore.hud.remove(id)` и `luacore.hud.clear()`. Поддерживаются алиасы `w`/`width`, `h`/`height` и `draw`/`layer`.
 
-## 2. Интерактивные меню-контейнеры без перезапуска (`luacore.menus`)
+## 2. Интерактивные меню-контейнеры и экраны без перезапуска (`luacore.menus`)
 
-Описывайте полноценные интерактивные GUI со слотами входа/выхода, живыми полосами энергии/жидкости/прогресса и кликабельными кнопками — а затем открывайте их через `player:open_menu(menu_id)` или привязывайте `menu = "..."` к `block_entity`!
+Поддерживаются как контейнеры механизмов со слотами/полосами энергии, так и чистые неинвентарные экраны вроде Альманахов/Кодексов (`player_inventory = false` **автоматически скрывает** ванильный заголовок `Inventory`!), плюс `show_title`, `panels`, `labels` (с `scale` и `word_wrap`) и `click_zones`:
 
 ```lua
-luacore.menus.register("my_pack:alloy_menu", {
-    title = "Арканная плавильня сплавов",
-    width = 176,
-    height = 166,
-    player_inventory = true,
-    slots = {
-        { index = 0, x = 38, y = 35, kind = "input" },
-        { index = 1, x = 58, y = 35, kind = "input" },
-        { index = 2, x = 120, y = 35, kind = "output" },
+luacore.menus.register("my_pack:almanac_menu", {
+    title = "<gold>Альманах Жилы</gold>",
+    width = 240,                -- алиас: w
+    height = 166,               -- алиас: h
+    show_title = true,          -- false скрывает стандартный заголовок
+    player_inventory = false,   -- автоматически скрывает заголовок `Inventory`!
+    panels = {
+        { id = "card", x = 10, y = 22, w = 220, h = 110, color = "#CC10131C", border_color = "#FF4F7CFF" },
     },
-    bars = {
-        { id = "energy", kind = "energy", x = 12, y = 18, w = 12, h = 52, color = "#FF4455" },
-        { id = "progress", kind = "progress", x = 82, y = 39, w = 30, h = 8, color = "#44FF88", data_key = "progress", max_value = 100 },
+    labels = {
+        { id = "chapter", x = 18, y = 28, text = "<gold><bold>Глава I</bold></gold>\nДлинный русский текст сам переносится по ширине max_width!", scale = 0.9, max_width = 204, word_wrap = true },
+    },
+    click_zones = {
+        { id = "tab_lore", x = 10, y = 138, w = 60, h = 18, hover_color = "#33FFFFFF", tooltip = "<aqua>Открыть главу</aqua>" },
     },
     buttons = {
-        { id = "smelt", x = 76, y = 56, w = 44, h = 16, label = "Создать" },
+        { id = "next_page", x = 176, y = 138, w = 54, h = 18, label = "Далее >" },
     },
     on_button = function(ctx)
-        if ctx.button_id == "smelt" then
-            ctx.player:actionbar("<gold>Запущена плавка!</gold>")
-        end
+        -- Срабатывает и на `buttons`, и на `click_zones` (`ctx.is_zone == true` для зон!)
+        ctx.player:actionbar("<gold>Нажато: " .. ctx.button_id .. "</gold>")
     end,
 })
 ```
@@ -81,11 +85,31 @@ luacore.menus.register("my_pack:alloy_menu", {
 
 ```lua
 -- luacore/client_scripts/keys.lua
-luacore.keybinds.register("my_pack:open_Codex", {
+luacore.keybinds.register("my_pack:open_codex", {
     category = "key.categories.luacore",
     key = 75, -- GLFW_KEY_K
     on_press = function(ctx)
         luacore.network.send_to_server("my_pack:open_codex", {})
     end,
+})
+```
+
+## 4. Опциональные книги GuideME (`luacore.guides.register`)
+
+Если установлен мод **GuideME**, генерируйте многоязычные Markdown-книги прямо из Lua (без внешних файлов; безопасно игнорируется, если GuideME не установлен):
+
+```lua
+luacore.guides.register("my_pack:guide", {
+    name = "Справочник модпака",
+    model = "my_pack:item/almanac",
+    tooltip = { "Книга GuideME, сгенерированная из LuaCore" },
+    pages = {
+        index = "# Welcome\n\nGenerated directly from LuaCore!",
+    },
+    locales = {
+        ru_ru = {
+            index = "# Добро пожаловать\n\nПолная поддержка UTF-8 и кириллицы!",
+        },
+    },
 })
 ```

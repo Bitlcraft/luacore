@@ -51,3 +51,55 @@ luacore.worldgen.remove_features({
     step = "underground_ores",
 })
 ```
+
+> **Безопасность нескольких `#tag` (`1.0.0-beta.1`+):** передача нескольких тегов биомов (например `biomes = { "#my_pack:crimson", "#my_pack:ossuary" }`) автоматически разбивает NeoForge `biome_modifier` и создаёт составные теги биомов для структур — краш `HolderSet` полностью исключён!
+
+## Нативный DSL структур (`luacore.structures.register` и `level:place_structure`)
+
+LuaCore поддерживает **оба** формата: внешние `.nbt`-шаблоны (`luacore/data/<ns>/structure/<path>.nbt`) **и** inline ASCII-слои прямо в Lua (движок сам компилирует их в настоящий сжатый `.nbt` `StructureTemplate` внутри виртуального датапака!).
+
+### 1. Inline ASCII-структура (без `.nbt`-файлов!)
+
+```lua
+-- Алиас `luacore.worldgen.add_structure(...)` работает точно так же!
+luacore.structures.register("my_pack:blood_altar", {
+    biomes = { "#minecraft:is_overworld", "#minecraft:is_forest" }, -- уберите `biomes`, если структура нужна только для ручного спавна
+    step = "surface_structures",
+    terrain_adaptation = "beard_thin", -- none, beard_thin, beard_box, bury, encapsulate
+    projection = "rigid",              -- rigid, terrain_matching
+    heightmap = "WORLD_SURFACE_WG",
+    spacing = 24,
+    separation = 8,
+    layers = {
+        { "#####", "#SSS#", "#SGS#", "#SSS#", "#####" }, -- слой Y=0
+        { "P...P", ".....", "..A..", ".....", "P...P" }, -- слой Y=1
+    },
+    palette = {
+        ["#"] = "minecraft:deepslate_bricks",
+        ["S"] = "minecraft:polished_deepslate",
+        ["G"] = "minecraft:gold_block",
+        ["P"] = "minecraft:deepslate_brick_wall",
+        ["A"] = "minecraft:oak_stairs[facing=north,half=bottom]", -- поддерживаются свойства BlockState!
+    },
+})
+```
+
+### 2. Внешний `.nbt`-шаблон и динамический спавн (`level:place_structure`)
+
+```lua
+-- Положите файл в luacore/data/my_pack/structure/my_temple.nbt:
+luacore.structures.register("my_pack:blood_temple", {
+    template = "my_pack:my_temple",
+    biomes = { "#minecraft:is_overworld" },
+    spacing = 32,
+    separation = 12,
+})
+
+-- Спавн из Lua в любой точке мира (ритуалы, босс-арены, команды):
+level:place_structure("my_pack:blood_altar", player.pos, {
+    rotation = 90,        -- 0, 90, 180, 270
+    mirror = "none",      -- "none", "left_right", "front_back"
+    centered = true,
+    ignore_entities = false,
+})
+```

@@ -7,6 +7,14 @@ LuaCore 原生桥接 **Curios API (NeoForge 1.21.1)** 与 **Trinkets (Fabric 1.2
 在 `luacore.items.register(...)` 中直接添加 `curio = { ... }`（或别名 `trinket = { ... }`）：
 
 ```lua
+-- 注册自定义或扩展现有 Curios / Trinkets 槽位（支持自动本地化与内联 icon_base64 / icon_pixels 图标！）
+luacore.curios.register_slot("artifact", {
+    name = "圣物",
+    size = 2,
+    order = 100,
+    group = "chest",
+    entities = { "minecraft:player" },
+})
 luacore.curios.register_slot("necklace", { size = 1 })
 
 luacore.items.register("my_pack:ember_amulet", {

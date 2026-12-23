@@ -7,6 +7,7 @@ import com.luacore.mc.bridge.WorldBridge;
 import com.luacore.runtime.callback.LiveCallbackRegistry;
 import com.luacore.runtime.dsl.ContentDefinition;
 import com.luacore.runtime.model.AnimationController;
+import com.luacore.runtime.vm.LuaUtf8;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.HolderLookup;
@@ -237,12 +238,12 @@ public class LuaCoreBlockEntity extends BlockEntity implements WorldlyContainer 
 
     public LuaUserdata asLuaUserdata() {
         LuaTable mt = new LuaTable();
-        mt.rawset("__index", LibFunction.create((s, self, keyVal) -> switch (keyVal.checkString()) {
-            case "id" -> ValueFactory.valueOf(logicalBlockId);
-            case "data" -> NbtBridge.wrapCompound(customData);
+        mt.rawset("__index", LibFunction.create((s, self, keyVal) -> switch (LuaUtf8.checkString(keyVal)) {
+            case "id" -> LuaUtf8.toLua(logicalBlockId);
+            case "data" -> NbtBridge.wrapCompound(customData, this::setChanged);
             case "energy" -> ValueFactory.valueOf(energy);
             case "energy_capacity" -> ValueFactory.valueOf(energyCapacity);
-            case "fluid_id" -> ValueFactory.valueOf(fluidId);
+            case "fluid_id" -> LuaUtf8.toLua(fluidId);
             case "fluid_amount" -> ValueFactory.valueOf(fluidAmountMb);
             case "fluid_capacity" -> ValueFactory.valueOf(fluidCapacityMb);
             case "slots" -> ValueFactory.valueOf(inventory.getContainerSize());
@@ -251,11 +252,11 @@ public class LuaCoreBlockEntity extends BlockEntity implements WorldlyContainer 
             case "extract_energy" -> LibFunction.create((st, s2, amt) ->
                     ValueFactory.valueOf(extractEnergy(amt.checkInteger(), false)));
             case "fill_fluid" -> LibFunction.create((st, s2, fId, amt) ->
-                    ValueFactory.valueOf(fillFluid(fId.checkString(), amt.checkInteger(), false)));
+                    ValueFactory.valueOf(fillFluid(LuaUtf8.checkString(fId), amt.checkInteger(), false)));
             case "drain_fluid" -> LibFunction.create((st, s2, amt) ->
                     ValueFactory.valueOf(drainFluid(amt.checkInteger(), false)));
             case "set_fluid" -> LibFunction.create((st, s2, fId, amt) -> {
-                this.fluidId = fId.checkString();
+                this.fluidId = LuaUtf8.checkString(fId);
                 this.fluidAmountMb = Math.max(0, Math.min(fluidCapacityMb > 0 ? fluidCapacityMb : amt.checkInteger(), amt.checkInteger()));
                 setChanged();
                 return Constants.NIL;
@@ -287,7 +288,7 @@ public class LuaCoreBlockEntity extends BlockEntity implements WorldlyContainer 
                 return ItemBridge.wrapItemStack(taken);
             });
             case "play_animation" -> LibFunction.createV((st, args) -> {
-                this.syncedAnimName = args.arg(2).checkString();
+                this.syncedAnimName = LuaUtf8.checkString(args.arg(2));
                 this.syncedAnimSpeed = (float) args.arg(3).optDouble(1.0);
                 syncToClients();
                 return Constants.TRUE;

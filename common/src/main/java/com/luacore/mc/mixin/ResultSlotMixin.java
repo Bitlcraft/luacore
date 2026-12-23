@@ -2,13 +2,16 @@ package com.luacore.mc.mixin;
 
 import com.luacore.mc.LuaCoreMod;
 import com.luacore.mc.bridge.ItemBridge;
+import com.luacore.mc.bridge.WorldBridge;
 import com.luacore.runtime.dsl.IngredientSpec;
+import com.luacore.runtime.vm.LuaUtf8;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.CraftingContainer;
 import net.minecraft.world.inventory.ResultContainer;
 import net.minecraft.world.inventory.ResultSlot;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.RecipeHolder;
+import org.squiddev.cobalt.LuaTable;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -37,6 +40,18 @@ public abstract class ResultSlotMixin {
         LuaCoreMod mod = LuaCoreMod.getOrNull();
         if (mod == null) return;
         String recipeId = used.id().toString();
+
+        // Cross-loader `item.crafted` event (fires identically on NeoForge AND Fabric!)
+        String craftedId = ItemBridge.logicalItemId(takenStack);
+        if (mod.runtime().eventBus().hasListeners("item.crafted", craftedId)) {
+            LuaTable payload = new LuaTable();
+            payload.rawset("player", WorldBridge.wrapPlayer(player));
+            payload.rawset("item", ItemBridge.wrapItemStack(takenStack));
+            payload.rawset("recipe_id", LuaUtf8.toLua(recipeId));
+            payload.rawset("level", WorldBridge.wrapLevel(player.level()));
+            mod.runtime().dispatchLuaEvent("item.crafted", craftedId, false, payload);
+        }
+
         List<String> keepSpecs = mod.recipeEngine().keepIngredientsFor(recipeId);
         List<String> damageSpecs = mod.recipeEngine().damageIngredientsFor(recipeId);
 

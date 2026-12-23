@@ -4,9 +4,13 @@ import com.luacore.mc.LuaCoreMod;
 import com.luacore.mc.bridge.WorldBridge;
 import com.luacore.runtime.callback.LiveCallbackRegistry;
 import com.luacore.runtime.dsl.ContentDefinition;
+import com.luacore.mc.LuaCoreConstants;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.effect.MobEffect;
 import net.minecraft.world.effect.MobEffectCategory;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import org.squiddev.cobalt.LuaTable;
 import org.squiddev.cobalt.ValueFactory;
 import org.squiddev.cobalt.function.LuaFunction;
@@ -15,7 +19,7 @@ import java.util.Optional;
 
 /**
  * Native MobEffect with hot-reloadable interval ticking (`tick_interval` built in so scripts
- * don't have to manually check `age % 20 == 0`!).
+ * don't have to manually check `age % 20 == 0`!) and full attribute modifier support (`attributes`).
  */
 public class LuaCoreMobEffect extends MobEffect {
     private final String logicalId;
@@ -27,6 +31,27 @@ public class LuaCoreMobEffect extends MobEffect {
         this.logicalId = def.id();
         this.instant = def.instant();
         this.tickInterval = Math.max(1, def.tickInterval());
+        applyAttributeModifiers(def);
+    }
+
+    private void applyAttributeModifiers(ContentDefinition.MobEffectDef def) {
+        if (def.attributes() == null || def.attributes().isEmpty()) return;
+        String safeSlug = def.id().replace(':', '_');
+        for (int i = 0; i < def.attributes().size(); i++) {
+            ContentDefinition.AttributeModDef am = def.attributes().get(i);
+            ResourceLocation attrRl = LuaCoreConstants.parseId(am.attributeId());
+            var holderOpt = BuiltInRegistries.ATTRIBUTE.getHolder(attrRl);
+            if (holderOpt.isEmpty()) continue;
+            ResourceLocation modId = (am.modifierId() != null && !am.modifierId().isBlank())
+                    ? LuaCoreConstants.parseId(am.modifierId())
+                    : LuaCoreConstants.id("effect_" + safeSlug + "_" + i);
+            AttributeModifier.Operation op = switch (am.operation()) {
+                case "add_multiplied_base", "multiply_base" -> AttributeModifier.Operation.ADD_MULTIPLIED_BASE;
+                case "add_multiplied_total", "multiply_total" -> AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL;
+                default -> AttributeModifier.Operation.ADD_VALUE;
+            };
+            this.addAttributeModifier(holderOpt.get(), modId, am.amount(), op);
+        }
     }
 
     @Override

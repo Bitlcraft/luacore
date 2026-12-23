@@ -457,10 +457,10 @@ public class LuaCoreMobEntity extends PathfinderMob implements LuaCoreEntityBase
                     Optional<ItemCost> costB = Optional.empty();
                     if (td.costB() != null && !td.costB().isBlank()) {
                         ItemStack cb = ItemBridge.fromItemSpec(ItemSpec.parse(td.costB()));
-                        if (!cb.isEmpty()) costB = Optional.of(new ItemCost(cb.getItem(), cb.getCount()));
+                        if (!cb.isEmpty()) costB = Optional.of(ItemBridge.toItemCost(cb));
                     }
                     cachedOffers.add(new MerchantOffer(
-                            new ItemCost(costA.getItem(), costA.getCount()),
+                            ItemBridge.toItemCost(costA),
                             costB, result, Math.max(1, td.maxUses()), Math.max(0, td.xp()), 0.05f));
                 }
             });

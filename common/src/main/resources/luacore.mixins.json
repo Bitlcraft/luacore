@@ -10,7 +10,8 @@
     "ResultSlotMixin",
     "LivingEntityEventsMixin",
     "ServerLevelEventsMixin",
-    "LevelExplosionMixin"
+    "LevelExplosionMixin",
+    "BlockItemEventsMixin"
   ],
   "client": [
     "ClientLanguageMixin",

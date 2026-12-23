@@ -188,17 +188,27 @@ public class DynamicContainerMenu extends AbstractContainerMenu {
 
     @Override
     public boolean clickMenuButton(Player player, int buttonIndex) {
-        if (buttonIndex < 0 || buttonIndex >= definition.buttons().size()) {
+        int btnCount = definition.buttons().size();
+        int zoneCount = definition.clickZones().size();
+        if (buttonIndex < 0 || buttonIndex >= btnCount + zoneCount) {
             return false;
         }
-        ContentDefinition.MenuButtonDef btn = definition.buttons().get(buttonIndex);
+        String targetId;
+        boolean isZone = false;
+        if (buttonIndex < btnCount) {
+            targetId = definition.buttons().get(buttonIndex).id();
+        } else {
+            targetId = definition.clickZones().get(buttonIndex - btnCount).id();
+            isZone = true;
+        }
         LuaCoreMod mod = LuaCoreMod.getOrNull();
         if (mod != null) {
             Optional<LiveCallbackRegistry.CallbackEntry> cb = mod.runtime().callbackRegistry().get(menuId, "on_button");
             if (cb.isPresent() && cb.get().callable() instanceof LuaFunction fn) {
                 LuaTable ctx = new LuaTable();
-                ctx.rawset("menu_id", ValueFactory.valueOf(menuId));
-                ctx.rawset("button_id", ValueFactory.valueOf(btn.id()));
+                ctx.rawset("menu_id", com.luacore.runtime.vm.LuaUtf8.toLua(menuId));
+                ctx.rawset("button_id", com.luacore.runtime.vm.LuaUtf8.toLua(targetId));
+                ctx.rawset("is_zone", ValueFactory.valueOf(isZone));
                 ctx.rawset("player", WorldBridge.wrapPlayer(player));
                 ctx.rawset("pos", WorldBridge.wrapPos(blockPos));
                 if (blockEntity != null) {

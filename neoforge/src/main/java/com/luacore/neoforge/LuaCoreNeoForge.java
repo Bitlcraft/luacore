@@ -18,6 +18,7 @@ import com.luacore.runtime.dsl.ContentDefinition;
 import com.luacore.runtime.dsl.HudWidgetSpec;
 import com.luacore.runtime.dsl.ItemSpec;
 import com.luacore.runtime.event.EventResult;
+import com.luacore.runtime.vm.LuaUtf8;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
@@ -27,12 +28,16 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.MobCategory;
+import net.minecraft.world.entity.SpawnPlacementType;
+import net.minecraft.world.entity.SpawnPlacementTypes;
 import net.minecraft.world.item.*;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.LiquidBlock;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockBehaviour;
+import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.material.FlowingFluid;
 import net.minecraft.world.level.material.Fluid;
 import net.minecraft.world.level.material.Fluids;
@@ -52,6 +57,7 @@ import net.neoforged.neoforge.event.ServerChatEvent;
 import net.neoforged.neoforge.event.brewing.RegisterBrewingRecipesEvent;
 import net.neoforged.neoforge.event.entity.EntityAttributeCreationEvent;
 import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
+import net.neoforged.neoforge.event.entity.RegisterSpawnPlacementsEvent;
 import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
 import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
@@ -95,6 +101,7 @@ public final class LuaCoreNeoForge {
             }
         }));
         modBus.addListener((EntityAttributeCreationEvent event) -> registerEntityAttributes(event, mod));
+        modBus.addListener((RegisterSpawnPlacementsEvent event) -> registerSpawnPlacements(event, mod));
         modBus.addListener((RegisterCapabilitiesEvent event) -> registerCapabilities(event));
         modBus.addListener((AddPackFindersEvent event) ->
                 event.addRepositorySource(consumer -> mod.virtualPacks().registerPacks(event.getPackType(), consumer)));
@@ -118,6 +125,14 @@ public final class LuaCoreNeoForge {
             mod.runtime().dispatchLuaEvent("player.logged_out", null, false, payload);
         });
 
+        gameBus.addListener((PlayerEvent.PlayerRespawnEvent e) -> {
+            if (!mod.runtime().eventBus().hasListeners("player.respawned")) return;
+            LuaTable payload = new LuaTable();
+            payload.rawset("player", WorldBridge.wrapPlayer(e.getEntity()));
+            payload.rawset("end_conquered", ValueFactory.valueOf(e.isEndConquered()));
+            mod.runtime().dispatchLuaEvent("player.respawned", null, false, payload);
+        });
+
         gameBus.addListener((BlockEvent.BreakEvent e) -> {
             String blockId = BuiltInRegistries.BLOCK.getKey(e.getState().getBlock()).toString();
             if (!mod.runtime().eventBus().hasListeners("block.broken", blockId)) return;
@@ -126,6 +141,38 @@ public final class LuaCoreNeoForge {
             payload.rawset("player", WorldBridge.wrapPlayer(e.getPlayer()));
             payload.rawset("pos", WorldBridge.wrapPos(e.getPos()));
             EventResult res = mod.runtime().dispatchLuaEvent("block.broken", blockId, true, payload);
+            if (res.isCancelled()) e.setCanceled(true);
+        });
+
+        gameBus.addListener((BlockEvent.EntityPlaceEvent e) -> {
+            if (e.getLevel().isClientSide()) return;
+            String blockId = BuiltInRegistries.BLOCK.getKey(e.getPlacedBlock().getBlock()).toString();
+            if (!mod.runtime().eventBus().hasListeners("block.placed", blockId)) return;
+            if (!(e.getLevel() instanceof net.minecraft.world.level.Level lvl)) return;
+            LuaTable payload = new LuaTable();
+            payload.rawset("block", WorldBridge.wrapBlock(lvl, e.getPos()));
+            payload.rawset("pos", WorldBridge.wrapPos(e.getPos()));
+            payload.rawset("level", WorldBridge.wrapLevel(lvl));
+            if (e.getEntity() != null) {
+                payload.rawset("entity", WorldBridge.wrapEntity(e.getEntity()));
+                if (e.getEntity() instanceof net.minecraft.world.entity.player.Player p) {
+                    payload.rawset("player", WorldBridge.wrapPlayer(p));
+                }
+            }
+            EventResult res = mod.runtime().dispatchLuaEvent("block.placed", blockId, true, payload);
+            if (res.isCancelled()) e.setCanceled(true);
+        });
+
+        gameBus.addListener((PlayerInteractEvent.LeftClickBlock e) -> {
+            String blockId = BuiltInRegistries.BLOCK.getKey(e.getLevel().getBlockState(e.getPos()).getBlock()).toString();
+            if (!mod.runtime().eventBus().hasListeners("block.left_clicked", blockId)) return;
+            LuaTable payload = new LuaTable();
+            payload.rawset("block", WorldBridge.wrapBlock(e.getLevel(), e.getPos()));
+            payload.rawset("player", WorldBridge.wrapPlayer(e.getEntity()));
+            payload.rawset("pos", WorldBridge.wrapPos(e.getPos()));
+            payload.rawset("item", ItemBridge.wrapItemStack(e.getItemStack()));
+            payload.rawset("hand", LuaUtf8.toLua(e.getHand() == InteractionHand.MAIN_HAND ? "main" : "off"));
+            EventResult res = mod.runtime().dispatchLuaEvent("block.left_clicked", blockId, true, payload);
             if (res.isCancelled()) e.setCanceled(true);
         });
 
@@ -198,7 +245,7 @@ public final class LuaCoreNeoForge {
             if (mod.runtime().eventBus().hasListeners("player.chat")) {
                 LuaTable payload = new LuaTable();
                 payload.rawset("player", WorldBridge.wrapPlayer(e.getPlayer()));
-                payload.rawset("message", ValueFactory.valueOf(e.getRawText()));
+                payload.rawset("message", LuaUtf8.toLua(e.getRawText()));
                 EventResult res = mod.runtime().dispatchLuaEvent("player.chat", null, true, payload);
                 if (res.isCancelled()) {
                     e.setCanceled(true);
@@ -211,7 +258,7 @@ public final class LuaCoreNeoForge {
                 sp.getServer().execute(() -> {
                     LuaTable after = new LuaTable();
                     after.rawset("player", WorldBridge.wrapPlayer(sp));
-                    after.rawset("message", ValueFactory.valueOf(raw));
+                    after.rawset("message", LuaUtf8.toLua(raw));
                     mod.runtime().dispatchLuaEvent("player.after_chat", null, false, after);
                 });
             }
@@ -256,13 +303,13 @@ public final class LuaCoreNeoForge {
                 tierTrades.add((trader, rand) -> {
                     ItemStack costA = ItemBridge.fromItemSpec(ItemSpec.parse(spec.costA()));
                     ItemStack result = ItemBridge.fromItemSpec(ItemSpec.parse(spec.result()));
-                    var optB = spec.costB() != null && !spec.costB().isBlank()
-                            ? Optional.of(new net.minecraft.world.item.trading.ItemCost(
-                                    ItemBridge.fromItemSpec(ItemSpec.parse(spec.costB())).getItem(),
-                                    ItemBridge.fromItemSpec(ItemSpec.parse(spec.costB())).getCount()))
-                            : Optional.<net.minecraft.world.item.trading.ItemCost>empty();
+                    Optional<net.minecraft.world.item.trading.ItemCost> optB = Optional.empty();
+                    if (spec.costB() != null && !spec.costB().isBlank()) {
+                        ItemStack cb = ItemBridge.fromItemSpec(ItemSpec.parse(spec.costB()));
+                        if (!cb.isEmpty()) optB = Optional.of(ItemBridge.toItemCost(cb));
+                    }
                     return new net.minecraft.world.item.trading.MerchantOffer(
-                            new net.minecraft.world.item.trading.ItemCost(costA.getItem(), costA.getCount()),
+                            ItemBridge.toItemCost(costA),
                             optB, result, spec.maxUses(), spec.villagerXp(), spec.priceMultiplier());
                 });
             }
@@ -275,7 +322,7 @@ public final class LuaCoreNeoForge {
                     ItemStack costA = ItemBridge.fromItemSpec(ItemSpec.parse(spec.costA()));
                     ItemStack result = ItemBridge.fromItemSpec(ItemSpec.parse(spec.result()));
                     return new net.minecraft.world.item.trading.MerchantOffer(
-                            new net.minecraft.world.item.trading.ItemCost(costA.getItem(), costA.getCount()),
+                            ItemBridge.toItemCost(costA),
                             result, spec.maxUses(), spec.villagerXp(), spec.priceMultiplier());
                 });
             }
@@ -590,6 +637,30 @@ public final class LuaCoreNeoForge {
             String ck = def.map(ContentDefinition.EntityDef::carrierKey).orElse("monster");
             if ("projectile".equals(ck) || "display".equals(ck)) continue;
             event.put((EntityType<? extends LivingEntity>) e.getValue(), LuaCoreMobEntity.createBaseAttributes().build());
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private void registerSpawnPlacements(RegisterSpawnPlacementsEvent event, LuaCoreMod mod) {
+        for (Map.Entry<String, EntityType<? extends Entity>> e : LuaCoreDataComponents.NATIVE_ENTITIES.entrySet()) {
+            Optional<ContentDefinition.EntityDef> defOpt = mod.contentManager().getEntityDef(e.getKey());
+            if (defOpt.isEmpty()) continue;
+            ContentDefinition.EntityDef def = defOpt.get();
+            if ("projectile".equals(def.carrierKey()) || "display".equals(def.carrierKey()) || "vehicle".equals(def.carrierKey())) {
+                continue;
+            }
+            SpawnPlacementType placement = switch (def.archetype()) {
+                case "aquatic" -> SpawnPlacementTypes.IN_WATER;
+                case "flying" -> SpawnPlacementTypes.NO_RESTRICTIONS;
+                default -> SpawnPlacementTypes.ON_GROUND;
+            };
+            event.register(
+                    (EntityType<Mob>) e.getValue(),
+                    placement,
+                    Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,
+                    Mob::checkMobSpawnRules,
+                    RegisterSpawnPlacementsEvent.Operation.REPLACE
+            );
         }
     }
 

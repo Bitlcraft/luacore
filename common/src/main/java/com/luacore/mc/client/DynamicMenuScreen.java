@@ -1,5 +1,6 @@
 package com.luacore.mc.client;
 
+import com.luacore.mc.bridge.TextBridge;
 import com.luacore.mc.client.model.BlockbenchModelManager;
 import com.luacore.mc.content.DynamicContainerMenu;
 import com.luacore.runtime.dsl.ContentDefinition;
@@ -8,20 +9,22 @@ import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.world.entity.player.Inventory;
 
 import java.util.List;
 
 /**
  * Client-side Screen for LuaCore's 100% zero-restart Dynamic Container Menus.
- * Renders custom background textures (or sleek modern panel), slot frames, live synced progress/energy/fluid/custom bars,
- * and Lua-defined interactive buttons.
+ * Supports custom background textures (or sleek modern panel), slot frames, live synced progress/energy/fluid/custom bars,
+ * Lua-defined buttons, custom panels, word-wrapped/scaled MiniMessage labels, clickable zones,
+ * and automatic hiding of the vanilla `Inventory` label when `player_inventory = false`!
  */
 public class DynamicMenuScreen extends AbstractContainerScreen<DynamicContainerMenu> {
     private final ResourceLocation backgroundTex;
 
     public DynamicMenuScreen(DynamicContainerMenu menu, Inventory playerInv, Component title) {
-        super(menu, playerInv, Component.literal(menu.definition().title()));
+        super(menu, playerInv, TextBridge.parseMiniString(menu.definition().title()));
         this.imageWidth = menu.definition().width();
         this.imageHeight = menu.definition().height();
         String bg = menu.definition().backgroundTexture();
@@ -35,7 +38,7 @@ public class DynamicMenuScreen extends AbstractContainerScreen<DynamicContainerM
         for (int i = 0; i < buttons.size(); i++) {
             int btnIdx = i;
             ContentDefinition.MenuButtonDef b = buttons.get(i);
-            addRenderableWidget(Button.builder(Component.literal(b.label()), btn -> {
+            addRenderableWidget(Button.builder(TextBridge.parseMiniString(b.label()), btn -> {
                 if (minecraft != null && minecraft.gameMode != null) {
                     minecraft.gameMode.handleInventoryButtonClick(menu.containerId, btnIdx);
                 }
@@ -53,6 +56,25 @@ public class DynamicMenuScreen extends AbstractContainerScreen<DynamicContainerM
         } else {
             graphics.fill(x, y, x + imageWidth, y + imageHeight, 0xEE1A1E29);
             graphics.renderOutline(x, y, imageWidth, imageHeight, 0xFF4F7CFF);
+        }
+
+        // Render decorative sub-panels
+        for (ContentDefinition.MenuPanelDef panel : menu.definition().panels()) {
+            int px = x + panel.x();
+            int py = y + panel.y();
+            graphics.fill(px, py, px + panel.width(), py + panel.height(), ensureAlpha(panel.color()));
+            if ((panel.borderColor() & 0xFF000000) != 0 || (panel.borderColor() & 0xFFFFFF) != 0) {
+                graphics.renderOutline(px, py, panel.width(), panel.height(), ensureAlpha(panel.borderColor()));
+            }
+        }
+
+        // Render clickable zones hover highlight
+        for (ContentDefinition.MenuClickableZoneDef zone : menu.definition().clickZones()) {
+            int zx = x + zone.x();
+            int zy = y + zone.y();
+            if (mouseX >= zx && mouseX < zx + zone.width() && mouseY >= zy && mouseY < zy + zone.height()) {
+                graphics.fill(zx, zy, zx + zone.width(), zy + zone.height(), zone.hoverColor());
+            }
         }
 
         // Render slot frames
@@ -97,8 +119,74 @@ public class DynamicMenuScreen extends AbstractContainerScreen<DynamicContainerM
 
     @Override
     protected void renderLabels(GuiGraphics graphics, int mouseX, int mouseY) {
-        graphics.drawString(this.font, this.title, this.titleLabelX, this.titleLabelY, 0xFFE6EBF5, true);
-        graphics.drawString(this.font, this.playerInventoryTitle, this.inventoryLabelX, this.inventoryLabelY, 0xFFB5C2D9, false);
+        ContentDefinition.MenuDef def = menu.definition();
+        if (def.showTitle()) {
+            graphics.drawString(this.font, this.title, this.titleLabelX, this.titleLabelY, 0xFFE6EBF5, true);
+        }
+        if (def.includePlayerInventory() && def.showInventoryTitle()) {
+            graphics.drawString(this.font, this.playerInventoryTitle, this.inventoryLabelX, this.inventoryLabelY, 0xFFB5C2D9, false);
+        }
+        // Render custom Lua-defined labels (supporting MiniMessage, scale, centering, newlines, and word_wrap!)
+        for (ContentDefinition.MenuLabelDef lbl : def.labels()) {
+            renderLabel(graphics, lbl);
+        }
+    }
+
+    private void renderLabel(GuiGraphics graphics, ContentDefinition.MenuLabelDef lbl) {
+        float sc = lbl.scale();
+        int col = ensureAlpha(lbl.color());
+        boolean scaled = Math.abs(sc - 1.0f) > 0.001f;
+        int wrapPx = lbl.maxWidth() > 0 ? Math.max(16, Math.round(lbl.maxWidth() / Math.max(0.1f, sc))) : 0;
+
+        if (scaled) {
+            graphics.pose().pushPose();
+            graphics.pose().translate(lbl.x(), lbl.y(), 0);
+            graphics.pose().scale(sc, sc, 1.0f);
+        }
+        int baseX = scaled ? 0 : lbl.x();
+        int curY = scaled ? 0 : lbl.y();
+        int step = this.font.lineHeight + 2;
+
+        for (String para : lbl.text().split("\\r?\\n", -1)) {
+            Component comp = TextBridge.parseMiniString(para);
+            if (wrapPx > 0) {
+                List<FormattedCharSequence> lines = this.font.split(comp, wrapPx);
+                if (lines.isEmpty()) {
+                    curY += step;
+                } else {
+                    for (FormattedCharSequence line : lines) {
+                        int dx = lbl.centered() ? baseX - (this.font.width(line) / 2) : baseX;
+                        graphics.drawString(this.font, line, dx, curY, col, lbl.shadow());
+                        curY += step;
+                    }
+                }
+            } else {
+                int dx = lbl.centered() ? baseX - (this.font.width(comp) / 2) : baseX;
+                graphics.drawString(this.font, comp, dx, curY, col, lbl.shadow());
+                curY += step;
+            }
+        }
+        if (scaled) {
+            graphics.pose().popPose();
+        }
+    }
+
+    @Override
+    public boolean mouseClicked(double mouseX, double mouseY, int button) {
+        if (button == 0 && minecraft != null && minecraft.gameMode != null) {
+            var zones = menu.definition().clickZones();
+            int baseIdx = menu.definition().buttons().size();
+            for (int i = 0; i < zones.size(); i++) {
+                ContentDefinition.MenuClickableZoneDef z = zones.get(i);
+                int zx = leftPos + z.x();
+                int zy = topPos + z.y();
+                if (mouseX >= zx && mouseX < zx + z.width() && mouseY >= zy && mouseY < zy + z.height()) {
+                    minecraft.gameMode.handleInventoryButtonClick(menu.containerId, baseIdx + i);
+                    return true;
+                }
+            }
+        }
+        return super.mouseClicked(mouseX, mouseY, button);
     }
 
     @Override
@@ -106,5 +194,18 @@ public class DynamicMenuScreen extends AbstractContainerScreen<DynamicContainerM
         renderBackground(graphics, mouseX, mouseY, partialTick);
         super.render(graphics, mouseX, mouseY, partialTick);
         renderTooltip(graphics, mouseX, mouseY);
+        for (ContentDefinition.MenuClickableZoneDef z : menu.definition().clickZones()) {
+            if (z.tooltip() == null || z.tooltip().isBlank()) continue;
+            int zx = leftPos + z.x();
+            int zy = topPos + z.y();
+            if (mouseX >= zx && mouseX < zx + z.width() && mouseY >= zy && mouseY < zy + z.height()) {
+                graphics.renderTooltip(this.font, TextBridge.parseMiniString(z.tooltip()), mouseX, mouseY);
+                break;
+            }
+        }
+    }
+
+    private static int ensureAlpha(int argb) {
+        return (argb & 0xFF000000) == 0 ? (0xFF000000 | argb) : argb;
     }
 }

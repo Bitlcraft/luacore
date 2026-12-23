@@ -13,8 +13,10 @@ import com.luacore.mc.platform.PlatformServices;
 import com.luacore.runtime.dsl.ContentDefinition;
 import com.luacore.runtime.dsl.ItemSpec;
 import com.luacore.runtime.dsl.TextureDecoder;
+import com.luacore.runtime.dsl.WorldgenCompiler;
 import com.luacore.runtime.script.ScriptSide;
 import com.luacore.runtime.vm.LuaCoreRuntime;
+import com.luacore.runtime.vm.LuaUtf8;
 import com.luacore.runtime.vm.LuaValueCodec;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -103,12 +105,12 @@ public final class ContentManager {
         // luacore.items
         LuaTable itemsTbl = new LuaTable();
         itemsTbl.rawset("register", LibFunction.create((s, idVal, specVal) -> {
-            ContentDefinition.ItemDef def = parseItemDef(idVal.checkString(), specVal.checkTable());
+            ContentDefinition.ItemDef def = parseItemDef(LuaUtf8.checkString(idVal), specVal.checkTable());
             registerItemDef(def, specVal.checkTable());
-            return ValueFactory.valueOf(def.id());
+            return LuaUtf8.toLua(def.id());
         }));
         itemsTbl.rawset("modify", LibFunction.create((s, idVal, patchVal) -> {
-            String id = ItemSpec.normalizeId(idVal.checkString());
+            String id = ItemSpec.normalizeId(LuaUtf8.checkString(idVal));
             itemModifications.put(id, LuaValueCodec.tableToMap(patchVal.checkTable()));
             return Constants.TRUE;
         }));
@@ -116,7 +118,7 @@ public final class ContentManager {
             LuaTable out = new LuaTable();
             int i = 1;
             for (String id : items.keySet()) {
-                if (!nativeBootItems.contains(id)) out.rawset(i++, ValueFactory.valueOf(id));
+                if (!nativeBootItems.contains(id)) out.rawset(i++, LuaUtf8.toLua(id));
             }
             return out;
         }));
@@ -125,12 +127,12 @@ public final class ContentManager {
         // luacore.blocks
         LuaTable blocksTbl = new LuaTable();
         blocksTbl.rawset("register", LibFunction.create((s, idVal, specVal) -> {
-            ContentDefinition.BlockDef def = parseBlockDef(idVal.checkString(), specVal.checkTable());
+            ContentDefinition.BlockDef def = parseBlockDef(LuaUtf8.checkString(idVal), specVal.checkTable());
             registerBlockDef(def, specVal.checkTable());
-            return ValueFactory.valueOf(def.id());
+            return LuaUtf8.toLua(def.id());
         }));
         blocksTbl.rawset("modify", LibFunction.create((s, idVal, patchVal) -> {
-            String id = ItemSpec.normalizeId(idVal.checkString());
+            String id = ItemSpec.normalizeId(LuaUtf8.checkString(idVal));
             blockModifications.put(id, LuaValueCodec.tableToMap(patchVal.checkTable()));
             return Constants.TRUE;
         }));
@@ -140,14 +142,14 @@ public final class ContentManager {
         LuaTable entitiesTbl = new LuaTable();
         entitiesTbl.rawset("register", LibFunction.create((s, idVal, specVal) -> {
             LuaTable raw = specVal.checkTable();
-            ContentDefinition.EntityDef def = parseEntityDef(idVal.checkString(), raw);
+            ContentDefinition.EntityDef def = parseEntityDef(LuaUtf8.checkString(idVal), raw);
             registerEntityDef(def, raw);
-            return ValueFactory.valueOf(def.id());
+            return LuaUtf8.toLua(def.id());
         }));
         entitiesTbl.rawset("list", LibFunction.create(s -> {
             LuaTable out = new LuaTable();
             int i = 1;
-            for (var d : allEntities()) out.rawset(i++, ValueFactory.valueOf(d.id()));
+            for (var d : allEntities()) out.rawset(i++, LuaUtf8.toLua(d.id()));
             return out;
         }));
         lc.rawset("entities", entitiesTbl);
@@ -155,38 +157,40 @@ public final class ContentManager {
         // luacore.models (Inline 3D Blockbench `.bbmodel` / `.geo.json` / `.animation.json` / `.json` registration!)
         LuaTable modelsTbl = new LuaTable();
         modelsTbl.rawset("register_bbmodel", LibFunction.create((s, refVal, dataVal) -> {
-            String assetPath = normalizeModelAssetPath(refVal.checkString(), ".bbmodel");
-            String raw = dataVal.checkString().trim();
+            String assetPath = normalizeModelAssetPath(LuaUtf8.checkString(refVal), ".bbmodel");
+            String raw = LuaUtf8.checkString(dataVal).trim();
             byte[] bytes = raw.startsWith("{")
                     ? raw.getBytes(StandardCharsets.UTF_8)
                     : Base64.getDecoder().decode(raw.replaceAll("\\s+", ""));
             virtualPacks.putAssetBytes(assetPath, bytes);
-            return ValueFactory.valueOf(assetPath);
+            return LuaUtf8.toLua(assetPath);
         }));
         modelsTbl.rawset("register_json", LibFunction.create((s, refVal, tblVal) -> {
-            String assetPath = normalizeModelAssetPath(refVal.checkString(), ".json");
+            String assetPath = normalizeModelAssetPath(LuaUtf8.checkString(refVal), ".json");
             virtualPacks.putAssetJson(assetPath, LuaValueCodec.toJson(tblVal));
-            return ValueFactory.valueOf(assetPath);
+            return LuaUtf8.toLua(assetPath);
         }));
         lc.rawset("models", modelsTbl);
 
         // luacore.fluids
         LuaTable fluidsTbl = new LuaTable();
         fluidsTbl.rawset("register", LibFunction.create((s, idVal, specVal) -> {
-            ContentDefinition.FluidDef def = parseFluidDef(idVal.checkString(), specVal.checkTable());
+            ContentDefinition.FluidDef def = parseFluidDef(LuaUtf8.checkString(idVal), specVal.checkTable());
             fluids.put(def.id(), def);
             generateFluidAssets(def);
-            return ValueFactory.valueOf(def.id());
+            return LuaUtf8.toLua(def.id());
         }));
         lc.rawset("fluids", fluidsTbl);
 
-        // luacore.effects
+        // luacore.effects (with attributes, auto-icon generation/base64/pixels & auto-localization!)
         LuaTable effectsTbl = new LuaTable();
         effectsTbl.rawset("register", LibFunction.create((s, idVal, specVal) -> {
-            ContentDefinition.MobEffectDef def = parseMobEffectDef(idVal.checkString(), specVal.checkTable());
+            LuaTable raw = specVal.checkTable();
+            ContentDefinition.MobEffectDef def = parseMobEffectDef(LuaUtf8.checkString(idVal), raw);
             mobEffects.put(def.id(), def);
-            registerCallbacks(def.id(), specVal.checkTable(), List.of("on_tick"));
-            return ValueFactory.valueOf(def.id());
+            registerCallbacks(def.id(), raw, List.of("on_tick"));
+            generateMobEffectAssets(def, raw);
+            return LuaUtf8.toLua(def.id());
         }));
         lc.rawset("effects", effectsTbl);
 
@@ -194,7 +198,7 @@ public final class ContentManager {
         LuaTable toolTiersTbl = new LuaTable();
         toolTiersTbl.rawset("register", LibFunction.create((s, idVal, specVal) -> {
             LuaTable t = specVal.checkTable();
-            String id = ItemSpec.normalizeId(idVal.checkString());
+            String id = ItemSpec.normalizeId(LuaUtf8.checkString(idVal));
             toolTiers.put(id, new ContentDefinition.ToolTierDef(
                     id,
                     LuaValueCodec.optInt(t, "uses", LuaValueCodec.optInt(t, "durability", 500)),
@@ -204,14 +208,14 @@ public final class ContentManager {
                     LuaValueCodec.optString(t, "incorrect_blocks_tag", "minecraft:incorrect_for_iron_tool"),
                     LuaValueCodec.optString(t, "repair_ingredient", "#c:ingots/iron")
             ));
-            return ValueFactory.valueOf(id);
+            return LuaUtf8.toLua(id);
         }));
         lc.rawset("tool_tiers", toolTiersTbl);
 
         LuaTable armorTiersTbl = new LuaTable();
         armorTiersTbl.rawset("register", LibFunction.create((s, idVal, specVal) -> {
             LuaTable t = specVal.checkTable();
-            String id = ItemSpec.normalizeId(idVal.checkString());
+            String id = ItemSpec.normalizeId(LuaUtf8.checkString(idVal));
             int[] prot = new int[]{2, 5, 6, 2};
             LuaValue protVal = t.rawget("slot_protections");
             if (protVal instanceof LuaTable pt && pt.length() >= 4) {
@@ -227,7 +231,7 @@ public final class ContentManager {
                     LuaValueCodec.optFloat(t, "toughness", 0.0f),
                     LuaValueCodec.optFloat(t, "knockback_resistance", 0.0f)
             ));
-            return ValueFactory.valueOf(id);
+            return LuaUtf8.toLua(id);
         }));
         lc.rawset("armor_tiers", armorTiersTbl);
 
@@ -235,24 +239,24 @@ public final class ContentManager {
         LuaTable tabsTbl = new LuaTable();
         tabsTbl.rawset("register", LibFunction.create((s, idVal, specVal) -> {
             LuaTable t = specVal.checkTable();
-            String id = ItemSpec.normalizeId(idVal.checkString());
+            String id = ItemSpec.normalizeId(LuaUtf8.checkString(idVal));
             creativeTabs.put(id, new ContentDefinition.CreativeTabDef(
                     id,
                     LuaValueCodec.optString(t, "name", id),
                     LuaValueCodec.optString(t, "icon", "minecraft:diamond"),
                     LuaValueCodec.toStringList(t.rawget("items"))
             ));
-            return ValueFactory.valueOf(id);
+            return LuaUtf8.toLua(id);
         }));
         lc.rawset("tabs", tabsTbl);
 
         // luacore.menus (100% Zero-Restart!)
         LuaTable menusTbl = new LuaTable();
         menusTbl.rawset("register", LibFunction.create((s, idVal, specVal) -> {
-            ContentDefinition.MenuDef def = parseMenuDef(idVal.checkString(), specVal.checkTable());
+            ContentDefinition.MenuDef def = parseMenuDef(LuaUtf8.checkString(idVal), specVal.checkTable());
             menus.put(def.id(), def);
             registerCallbacks(def.id(), specVal.checkTable(), List.of("on_button", "on_slot_changed", "on_open", "on_close"));
-            return ValueFactory.valueOf(def.id());
+            return LuaUtf8.toLua(def.id());
         }));
         lc.rawset("menus", menusTbl);
 
@@ -260,7 +264,7 @@ public final class ContentManager {
         LuaTable portalsTbl = new LuaTable();
         portalsTbl.rawset("register", LibFunction.create((s, idVal, specVal) -> {
             LuaTable t = specVal.checkTable();
-            String id = ItemSpec.normalizeId(idVal.checkString());
+            String id = ItemSpec.normalizeId(LuaUtf8.checkString(idVal));
             portals.put(id, new ContentDefinition.PortalDef(
                     id,
                     LuaValueCodec.optString(t, "frame_block", "minecraft:obsidian"),
@@ -272,49 +276,65 @@ public final class ContentManager {
                     LuaValueCodec.optString(t, "ambient_sound", "minecraft:block.portal.ambient")
             ));
             registerCallbacks(id, t, List.of("before_teleport", "after_teleport"));
-            return ValueFactory.valueOf(id);
+            return LuaUtf8.toLua(id);
         }));
         lc.rawset("portals", portalsTbl);
 
         // luacore.textures (Standalone Base64 PNG & ASCII Pixel-Art Virtual Texture API!)
         LuaTable texturesTbl = new LuaTable();
         texturesTbl.rawset("from_base64", LibFunction.create((s, refVal, b64Val) -> {
-            String assetPath = TextureDecoder.normalizeTextureAssetPath(refVal.checkString());
+            String assetPath = TextureDecoder.normalizeTextureAssetPath(LuaUtf8.checkString(refVal));
             try {
-                byte[] png = TextureDecoder.decodeBase64Png(b64Val.checkString());
+                byte[] png = TextureDecoder.decodeBase64Png(LuaUtf8.checkString(b64Val));
                 virtualPacks.putAssetBytes(assetPath, png);
-                return ValueFactory.valueOf(assetPath);
+                return LuaUtf8.toLua(assetPath);
             } catch (IllegalArgumentException e) {
                 throw new LuaError("luacore.textures.from_base64 failed for '" + assetPath + "': " + e.getMessage());
             }
         }));
         texturesTbl.rawset("from_pixels", LibFunction.create((s, refVal, specVal) -> {
-            String assetPath = TextureDecoder.normalizeTextureAssetPath(refVal.checkString());
+            String assetPath = TextureDecoder.normalizeTextureAssetPath(LuaUtf8.checkString(refVal));
             try {
                 byte[] png = decodePixelArtTable(specVal.checkTable());
                 virtualPacks.putAssetBytes(assetPath, png);
-                return ValueFactory.valueOf(assetPath);
+                return LuaUtf8.toLua(assetPath);
             } catch (IllegalArgumentException e) {
                 throw new LuaError("luacore.textures.from_pixels failed for '" + assetPath + "': " + e.getMessage());
             }
         }));
         lc.rawset("textures", texturesTbl);
 
-        // luacore.curios / luacore.trinkets (Optional Curios API / Trinkets custom slot registration!)
+        // luacore.curios / luacore.trinkets (Optional Curios API / Trinkets custom slot registration + auto-icons/lang!)
         LuaTable curiosTbl = new LuaTable();
         curiosTbl.rawset("register_slot", LibFunction.create((s, idVal, specVal) -> {
             LuaTable t = specVal.checkTable();
-            String id = idVal.checkString().trim().toLowerCase(Locale.ROOT);
+            String id = LuaUtf8.checkString(idVal).trim().toLowerCase(Locale.ROOT);
+            String iconRef = LuaValueCodec.optString(t, "icon", null);
+            String displayName = LuaValueCodec.optString(t, "name", null);
+            LuaValue b64Icon = t.rawget("icon_base64");
+            LuaValue pixIcon = t.rawget("icon_pixels");
+            if (b64Icon.isString() || pixIcon instanceof LuaTable) {
+                String safeSlotPath = id.replace('/', '_');
+                if (iconRef == null || iconRef.isBlank()) {
+                    iconRef = "luacore:slot/empty_" + safeSlotPath + "_slot";
+                }
+                String assetPath = TextureDecoder.normalizeTextureAssetPath(iconRef);
+                byte[] png = b64Icon.isString()
+                        ? TextureDecoder.decodeBase64Png(LuaUtf8.toJava(b64Icon))
+                        : decodePixelArtTable((LuaTable) pixIcon);
+                virtualPacks.putAssetBytes(assetPath, png);
+            }
             ContentDefinition.CurioSlotDef slotDef = new ContentDefinition.CurioSlotDef(
                     id,
+                    displayName,
                     LuaValueCodec.optString(t, "group", LuaValueCodec.optString(t, "trinket_group", null)),
                     LuaValueCodec.optInt(t, "size", LuaValueCodec.optInt(t, "amount", 1)),
                     LuaValueCodec.optInt(t, "order", 100),
-                    LuaValueCodec.optString(t, "icon", null),
+                    iconRef,
                     LuaValueCodec.toStringList(t.rawget("entities"))
             );
             curioSlots.put(slotDef.id(), slotDef);
-            return ValueFactory.valueOf(slotDef.id());
+            return LuaUtf8.toLua(slotDef.id());
         }));
         lc.rawset("curios", curiosTbl);
         lc.rawset("trinkets", curiosTbl);
@@ -373,12 +393,15 @@ public final class ContentManager {
 
         for (String type : itemTypes) {
             JsonObject model = new JsonObject();
-            model.addProperty("parent", isHandheldType(type) ? "minecraft:item/handheld" : "minecraft:item/generated");
-            JsonObject textures = new JsonObject();
-            textures.addProperty("layer0", "spawn_egg".equals(type)
-                    ? "minecraft:item/template_spawn_egg"
-                    : "minecraft:item/nether_star");
-            model.add("textures", textures);
+            if ("spawn_egg".equals(type)) {
+                // `minecraft:item/template_spawn_egg` is a parent model (not a PNG texture!)
+                model.addProperty("parent", "minecraft:item/template_spawn_egg");
+            } else {
+                model.addProperty("parent", isHandheldType(type) ? "minecraft:item/handheld" : "minecraft:item/generated");
+                JsonObject textures = new JsonObject();
+                textures.addProperty("layer0", "minecraft:item/nether_star");
+                model.add("textures", textures);
+            }
 
             List<Map.Entry<Integer, String>> ovs = overridesByType.get(type);
             if (!ovs.isEmpty()) {
@@ -426,22 +449,19 @@ public final class ContentManager {
             String[] parts = def.id().split(":", 2);
             int idx = 0;
             for (ContentDefinition.BiomeSpawnDef sp : def.biomeSpawns()) {
-                JsonObject mod = new JsonObject();
-                mod.addProperty("type", "neoforge:add_spawns");
-                if (sp.biomes().size() == 1) {
-                    mod.addProperty("biomes", sp.biomes().get(0));
-                } else {
-                    JsonArray ba = new JsonArray();
-                    sp.biomes().forEach(ba::add);
-                    mod.add("biomes", ba);
+                // Split multi-#tag biome lists safely into valid NeoForge 1.21.1 HolderSet JSONs!
+                for (JsonElement biomeSet : WorldgenCompiler.splitSafeBiomeHolderSets(sp.biomes())) {
+                    JsonObject mod = new JsonObject();
+                    mod.addProperty("type", "neoforge:add_spawns");
+                    mod.add("biomes", biomeSet);
+                    JsonObject spawner = new JsonObject();
+                    spawner.addProperty("type", def.id());
+                    spawner.addProperty("weight", sp.weight());
+                    spawner.addProperty("minCount", sp.minCount());
+                    spawner.addProperty("maxCount", sp.maxCount());
+                    mod.add("spawners", spawner);
+                    virtualPacks.putDataJson("data/" + parts[0] + "/neoforge/biome_modifier/spawn_" + parts[1] + "_" + idx++ + ".json", mod);
                 }
-                JsonObject spawner = new JsonObject();
-                spawner.addProperty("type", def.id());
-                spawner.addProperty("weight", sp.weight());
-                spawner.addProperty("minCount", sp.minCount());
-                spawner.addProperty("maxCount", sp.maxCount());
-                mod.add("spawners", spawner);
-                virtualPacks.putDataJson("data/" + parts[0] + "/neoforge/biome_modifier/spawn_" + parts[1] + "_" + idx++ + ".json", mod);
             }
         }
     }
@@ -564,14 +584,33 @@ public final class ContentManager {
             slotJson.add("validators", validators);
             virtualPacks.putDataJson("data/luacore/curios/slots/" + slotId + ".json", slotJson);
         }
-        JsonObject curiosEnt = new JsonObject();
-        JsonArray entArr = new JsonArray();
-        entArr.add("player");
-        curiosEnt.add("entities", entArr);
-        JsonArray slotArr = new JsonArray();
-        usedCuriosSlots.forEach(slotArr::add);
-        curiosEnt.add("slots", slotArr);
-        virtualPacks.putDataJson("data/luacore/curios/entities/luacore_slots.json", curiosEnt);
+        // Group Curios entity->slots bindings honoring custom `entities = { ... }` on each slot!
+        Map<List<String>, List<String>> curiosEntitiesToSlots = new LinkedHashMap<>();
+        for (String slotId : usedCuriosSlots) {
+            ContentDefinition.CurioSlotDef custom = curioSlots.get(slotId);
+            List<String> ents = new ArrayList<>();
+            if (custom != null && !custom.entities().isEmpty()) {
+                for (String ent : custom.entities()) {
+                    ents.add("minecraft:player".equals(ent) ? "player" : ent);
+                }
+            } else {
+                ents.add("player");
+            }
+            curiosEntitiesToSlots.computeIfAbsent(ents, k -> new ArrayList<>()).add(slotId);
+        }
+        int entFileIdx = 0;
+        for (Map.Entry<List<String>, List<String>> entry : curiosEntitiesToSlots.entrySet()) {
+            JsonObject curiosEnt = new JsonObject();
+            JsonArray entArr = new JsonArray();
+            entry.getKey().forEach(entArr::add);
+            curiosEnt.add("entities", entArr);
+            JsonArray slotArr = new JsonArray();
+            entry.getValue().forEach(slotArr::add);
+            curiosEnt.add("slots", slotArr);
+            String fname = entFileIdx == 0 ? "luacore_slots.json" : ("luacore_slots_" + entFileIdx + ".json");
+            virtualPacks.putDataJson("data/luacore/curios/entities/" + fname, curiosEnt);
+            entFileIdx++;
+        }
 
         // 2. Fabric Trinkets slot definitions & player entity bindings
         for (String tKey : usedTrinketSlots) {
@@ -1259,6 +1298,77 @@ public final class ContentManager {
         }
     }
 
+    /**
+     * Generates a fallback 18x18 tinted PNG icon (or decodes inline `texture_base64`/`texture_pixels`)
+     * for custom MobEffects so they NEVER render as missing black/purple squares!
+     */
+    private void generateMobEffectAssets(ContentDefinition.MobEffectDef def, LuaTable rawTable) throws LuaError {
+        String[] parts = def.id().split(":", 2);
+        String ns = parts[0], path = parts[1];
+        String assetPath = "assets/" + ns + "/textures/mob_effect/" + path + ".png";
+
+        LuaValue b64 = rawTable.rawget("texture_base64");
+        if (b64.isNil()) b64 = rawTable.rawget("icon_base64");
+        LuaValue pix = rawTable.rawget("texture_pixels");
+        if (pix.isNil()) pix = rawTable.rawget("icon_pixels");
+
+        if (b64.isString()) {
+            virtualPacks.putAssetBytes(assetPath, TextureDecoder.decodeBase64Png(LuaUtf8.toJava(b64)));
+        } else if (pix instanceof LuaTable pt) {
+            virtualPacks.putAssetBytes(assetPath, decodePixelArtTable(pt));
+        } else if (def.icon() != null && !def.icon().isBlank()) {
+            String srcPath = TextureDecoder.normalizeTextureAssetPath(def.icon());
+            virtualPacks.readClientAsset(srcPath).ifPresentOrElse(
+                    bytes -> virtualPacks.putAssetBytes(assetPath, bytes),
+                    () -> virtualPacks.putAssetBytes(assetPath, TextureDecoder.generateTintedIconPng(def.color(), 18))
+            );
+        } else {
+            // Auto-generate tinted fallback icon (overridden cleanly if an on-disk PNG exists in luacore/assets!)
+            virtualPacks.putAssetBytes(assetPath, TextureDecoder.generateTintedIconPng(def.color(), 18));
+        }
+    }
+
+    /**
+     * Populates fallback translation keys (`effect.<ns>.<path>`, `curios.identifier.<id>`, `item.*`, `block.*`, `entity.*`)
+     * so custom content NEVER displays raw untranslated keys when no lang JSON exists!
+     */
+    public void populateDefaultLangFallbacks(com.luacore.mc.client.ClientSystems clientSystems) {
+        if (clientSystems == null) return;
+        for (ContentDefinition.MobEffectDef eff : mobEffects.values()) {
+            String[] parts = eff.id().split(":", 2);
+            if (eff.displayName() != null && !eff.displayName().isBlank()) {
+                clientSystems.putDefaultLangFallback("effect." + parts[0] + "." + parts[1], eff.displayName());
+            }
+        }
+        for (ContentDefinition.CurioSlotDef slot : curioSlots.values()) {
+            String name = slot.displayName();
+            if (name == null || name.isBlank()) {
+                name = Character.toUpperCase(slot.id().charAt(0)) + slot.id().substring(1).replace('_', ' ');
+            }
+            String baseSlot = slot.id().contains("/") ? slot.id().substring(slot.id().indexOf('/') + 1) : slot.id();
+            clientSystems.putDefaultLangFallback("curios.identifier." + baseSlot, name);
+            clientSystems.putDefaultLangFallback("trinkets.slot." + slot.trinketGroup() + "." + baseSlot, name);
+        }
+        for (ContentDefinition.ItemDef item : items.values()) {
+            if (item.displayName() != null && !item.displayName().isBlank()) {
+                String[] parts = item.id().split(":", 2);
+                clientSystems.putDefaultLangFallback("item." + parts[0] + "." + parts[1], item.displayName());
+            }
+        }
+        for (ContentDefinition.BlockDef block : blocks.values()) {
+            if (block.displayName() != null && !block.displayName().isBlank()) {
+                String[] parts = block.id().split(":", 2);
+                clientSystems.putDefaultLangFallback("block." + parts[0] + "." + parts[1], block.displayName());
+            }
+        }
+        for (ContentDefinition.EntityDef entity : entities.values()) {
+            if (entity.displayName() != null && !entity.displayName().isBlank()) {
+                String[] parts = entity.id().split(":", 2);
+                clientSystems.putDefaultLangFallback("entity." + parts[0] + "." + parts[1], entity.displayName());
+            }
+        }
+    }
+
     private void generateItemAssets(ContentDefinition.ItemDef def) {
         String[] parts = def.id().split(":", 2);
         String ns = parts[0], path = parts[1];
@@ -1359,10 +1469,12 @@ public final class ContentManager {
                 if (faceTextures.containsKey("north") || faceTextures.containsKey("south")
                         || faceTextures.containsKey("east") || faceTextures.containsKey("west")) {
                     blockModel.addProperty("parent", "minecraft:block/cube");
-                    String side = faceTextures.getOrDefault("side", fallbackTex);
+                    String side = firstPresent(faceTextures, fallbackTex,
+                            "side", "north", "south", "east", "west", "top", "up", "bottom", "down");
                     String top = faceTextures.getOrDefault("top", faceTextures.getOrDefault("up", side));
                     String bottom = faceTextures.getOrDefault("bottom", faceTextures.getOrDefault("down", top));
-                    textures.addProperty("particle", side);
+                    String particle = faceTextures.getOrDefault("particle", side);
+                    textures.addProperty("particle", particle);
                     textures.addProperty("up", top);
                     textures.addProperty("down", bottom);
                     textures.addProperty("north", faceTextures.getOrDefault("north", side));
@@ -1371,7 +1483,7 @@ public final class ContentManager {
                     textures.addProperty("west", faceTextures.getOrDefault("west", side));
                 } else {
                     blockModel.addProperty("parent", "minecraft:block/cube_bottom_top");
-                    String side = faceTextures.getOrDefault("side", fallbackTex);
+                    String side = firstPresent(faceTextures, fallbackTex, "side", "top", "up", "bottom", "down");
                     String top = faceTextures.getOrDefault("top", faceTextures.getOrDefault("up", side));
                     String bottom = faceTextures.getOrDefault("bottom", faceTextures.getOrDefault("down", top));
                     textures.addProperty("top", top);
@@ -1397,6 +1509,14 @@ public final class ContentManager {
             }
             virtualPacks.putAssetJson("assets/" + ns + "/models/item/" + path + ".json", itemModel);
         }
+    }
+
+    private static String firstPresent(Map<String, String> map, String fallback, String... keys) {
+        for (String k : keys) {
+            String v = map.get(k);
+            if (v != null && !v.isBlank()) return v;
+        }
+        return fallback;
     }
 
     private static JsonObject variantObj(String modelRef) {
@@ -1914,14 +2034,14 @@ public final class ContentManager {
             );
         }
 
-        // NPC trades
+        // NPC trades (supports both `cost2` and `cost_b`, `cost` and `cost_a`!)
         List<ContentDefinition.EntityTradeDef> trades = new ArrayList<>();
         if (t.rawget("trades") instanceof LuaTable trt) {
             for (int i = 1; i <= trt.length(); i++) {
                 if (trt.rawget(i) instanceof LuaTable r) {
                     trades.add(new ContentDefinition.EntityTradeDef(
-                            LuaValueCodec.optString(r, "cost", "minecraft:emerald"),
-                            LuaValueCodec.optString(r, "cost2", null),
+                            LuaValueCodec.optString(r, "cost", LuaValueCodec.optString(r, "cost_a", "minecraft:emerald")),
+                            LuaValueCodec.optString(r, "cost2", LuaValueCodec.optString(r, "cost_b", null)),
                             LuaValueCodec.optString(r, "result", "minecraft:diamond"),
                             LuaValueCodec.optInt(r, "max_uses", 12),
                             LuaValueCodec.optInt(r, "xp", 5)
@@ -2026,7 +2146,21 @@ public final class ContentManager {
         );
     }
 
-    private static ContentDefinition.MobEffectDef parseMobEffectDef(String id, LuaTable t) {
+    private static ContentDefinition.MobEffectDef parseMobEffectDef(String id, LuaTable t) throws LuaError {
+        List<ContentDefinition.AttributeModDef> attrs = new ArrayList<>();
+        if (t.rawget("attributes") instanceof LuaTable at) {
+            for (int i = 1; i <= at.length(); i++) {
+                if (at.rawget(i) instanceof LuaTable row) {
+                    attrs.add(new ContentDefinition.AttributeModDef(
+                            LuaValueCodec.optString(row, "attribute", "minecraft:generic.movement_speed"),
+                            LuaValueCodec.optString(row, "id", ""),
+                            LuaValueCodec.optDouble(row, "amount", 0.1),
+                            LuaValueCodec.optString(row, "operation", "add_value"),
+                            "any"
+                    ));
+                }
+            }
+        }
         return new ContentDefinition.MobEffectDef(
                 id,
                 parseMode(LuaValueCodec.optString(t, "mode", "auto")),
@@ -2035,7 +2169,8 @@ public final class ContentManager {
                 TextBridge.parseColorInt(LuaValueCodec.optString(t, "color", "#55FF55"), 0x55FF55),
                 LuaValueCodec.optBool(t, "instant", false),
                 LuaValueCodec.optInt(t, "tick_interval", 20),
-                List.of()
+                attrs,
+                LuaValueCodec.optString(t, "icon", LuaValueCodec.optString(t, "texture", null))
         );
     }
 
@@ -2079,26 +2214,87 @@ public final class ContentManager {
                         LuaValueCodec.optString(b, "kind", "progress"),
                         LuaValueCodec.optInt(b, "x", 8),
                         LuaValueCodec.optInt(b, "y", 50),
-                        LuaValueCodec.optInt(b, "w", 100),
-                        LuaValueCodec.optInt(b, "h", 10),
+                        LuaValueCodec.optInt(b, "w", LuaValueCodec.optInt(b, "width", 100)),
+                        LuaValueCodec.optInt(b, "h", LuaValueCodec.optInt(b, "height", 10)),
                         TextBridge.parseColorInt(LuaValueCodec.optString(b, "color", "#44FF44"), 0x44FF44),
                         LuaValueCodec.optString(b, "data_key", "progress"),
                         LuaValueCodec.optInt(b, "max_value", 100)
                 ));
             }
         }
+        List<ContentDefinition.MenuPanelDef> panels = new ArrayList<>();
+        if (t.rawget("panels") instanceof LuaTable pt) {
+            for (int i = 1; i <= pt.length(); i++) {
+                LuaTable p = pt.rawget(i).checkTable();
+                panels.add(new ContentDefinition.MenuPanelDef(
+                        LuaValueCodec.optString(p, "id", "panel_" + i),
+                        LuaValueCodec.optInt(p, "x", 8),
+                        LuaValueCodec.optInt(p, "y", 8),
+                        LuaValueCodec.optInt(p, "w", LuaValueCodec.optInt(p, "width", 100)),
+                        LuaValueCodec.optInt(p, "h", LuaValueCodec.optInt(p, "height", 40)),
+                        TextBridge.parseColorInt(LuaValueCodec.optString(p, "color", "#CC10131C"), 0xCC10131C),
+                        TextBridge.parseColorInt(LuaValueCodec.optString(p, "border_color", "#FF394259"), 0xFF394259)
+                ));
+            }
+        }
+        List<ContentDefinition.MenuLabelDef> labels = new ArrayList<>();
+        LuaValue labelsVal = t.rawget("labels");
+        if (labelsVal.isNil()) labelsVal = t.rawget("texts");
+        if (labelsVal instanceof LuaTable lt) {
+            for (int i = 1; i <= lt.length(); i++) {
+                LuaTable l = lt.rawget(i).checkTable();
+                int mw = LuaValueCodec.optInt(l, "max_width", 0);
+                if (mw <= 0 && LuaValueCodec.optBool(l, "word_wrap", false)) {
+                    mw = Math.max(40, LuaValueCodec.optInt(t, "width", LuaValueCodec.optInt(t, "w", 176)) - LuaValueCodec.optInt(l, "x", 8) - 8);
+                }
+                labels.add(new ContentDefinition.MenuLabelDef(
+                        LuaValueCodec.optString(l, "id", "label_" + i),
+                        LuaValueCodec.optInt(l, "x", 8),
+                        LuaValueCodec.optInt(l, "y", 8),
+                        LuaValueCodec.optString(l, "text", ""),
+                        TextBridge.parseColorInt(LuaValueCodec.optString(l, "color", "#FFE6EBF5"), 0xFFE6EBF5),
+                        LuaValueCodec.optBool(l, "shadow", true),
+                        LuaValueCodec.optBool(l, "centered", false),
+                        LuaValueCodec.optFloat(l, "scale", 1.0f),
+                        mw
+                ));
+            }
+        }
+        List<ContentDefinition.MenuClickableZoneDef> clickZones = new ArrayList<>();
+        LuaValue czVal = t.rawget("click_zones");
+        if (czVal.isNil()) czVal = t.rawget("clickable_zones");
+        if (czVal instanceof LuaTable czt) {
+            for (int i = 1; i <= czt.length(); i++) {
+                LuaTable z = czt.rawget(i).checkTable();
+                clickZones.add(new ContentDefinition.MenuClickableZoneDef(
+                        LuaValueCodec.optString(z, "id", "zone_" + i),
+                        LuaValueCodec.optInt(z, "x", 8),
+                        LuaValueCodec.optInt(z, "y", 8),
+                        LuaValueCodec.optInt(z, "w", LuaValueCodec.optInt(z, "width", 60)),
+                        LuaValueCodec.optInt(z, "h", LuaValueCodec.optInt(z, "height", 16)),
+                        TextBridge.parseColorInt(LuaValueCodec.optString(z, "hover_color", "#33FFFFFF"), 0x33FFFFFF),
+                        LuaValueCodec.optString(z, "tooltip", null)
+                ));
+            }
+        }
+        boolean includeInv = LuaValueCodec.optBool(t, "player_inventory", true);
         return new ContentDefinition.MenuDef(
                 id,
                 LuaValueCodec.optString(t, "title", id),
-                LuaValueCodec.optInt(t, "width", 176),
-                LuaValueCodec.optInt(t, "height", 166),
+                LuaValueCodec.optInt(t, "width", LuaValueCodec.optInt(t, "w", 176)),
+                LuaValueCodec.optInt(t, "height", LuaValueCodec.optInt(t, "h", 166)),
                 LuaValueCodec.optString(t, "background", ""),
-                LuaValueCodec.optBool(t, "player_inventory", true),
+                includeInv,
                 LuaValueCodec.optInt(t, "player_inv_x", 8),
                 LuaValueCodec.optInt(t, "player_inv_y", 84),
                 slots,
                 buttons,
-                bars
+                bars,
+                LuaValueCodec.optBool(t, "show_title", true),
+                LuaValueCodec.optBool(t, "show_inventory_title", includeInv),
+                panels,
+                labels,
+                clickZones
         );
     }
 

@@ -41,7 +41,7 @@ public final class LuaValueCodec {
             return ValueFactory.valueOf(n.doubleValue());
         }
         if (value instanceof CharSequence cs) {
-            return ValueFactory.valueOf(cs.toString());
+            return LuaUtf8.toLua(cs.toString());
         }
         if (value instanceof JsonElement je) {
             return jsonToLua(je);
@@ -80,7 +80,7 @@ public final class LuaValueCodec {
             JsonPrimitive p = el.getAsJsonPrimitive();
             if (p.isBoolean()) return ValueFactory.valueOf(p.getAsBoolean());
             if (p.isNumber()) return ValueFactory.valueOf(p.getAsDouble());
-            return ValueFactory.valueOf(p.getAsString());
+            return LuaUtf8.toLua(p.getAsString());
         }
         if (el.isJsonArray()) {
             LuaTable tbl = new LuaTable();
@@ -93,7 +93,7 @@ public final class LuaValueCodec {
         if (el.isJsonObject()) {
             LuaTable tbl = new LuaTable();
             for (Map.Entry<String, JsonElement> entry : el.getAsJsonObject().entrySet()) {
-                tbl.rawset(entry.getKey(), jsonToLua(entry.getValue()));
+                tbl.rawset(LuaUtf8.toLua(entry.getKey()), jsonToLua(entry.getValue()));
             }
             return tbl;
         }
@@ -114,7 +114,7 @@ public final class LuaValueCodec {
                 }
                 yield d;
             }
-            case Constants.TSTRING -> value.toString();
+            case Constants.TSTRING -> LuaUtf8.toJava(value);
             case Constants.TUSERDATA -> ((LuaUserdata) value).toUserdata();
             case Constants.TTABLE -> tableToJava((LuaTable) value);
             default -> value;
@@ -138,7 +138,7 @@ public final class LuaValueCodec {
             if (key.isNil()) {
                 break;
             }
-            map.put(key.toString(), toJava(next.arg(2)));
+            map.put(LuaUtf8.toJava(key), toJava(next.arg(2)));
         }
         return map;
     }
@@ -152,7 +152,7 @@ public final class LuaValueCodec {
             if (key.isNil()) {
                 break;
             }
-            map.put(key.toString(), toJava(next.arg(2)));
+            map.put(LuaUtf8.toJava(key), toJava(next.arg(2)));
         }
         return map;
     }
@@ -162,7 +162,7 @@ public final class LuaValueCodec {
             return List.of();
         }
         if (value.isString()) {
-            return List.of(value.toString());
+            return List.of(LuaUtf8.toJava(value));
         }
         if (value instanceof LuaTable tbl) {
             List<String> out = new ArrayList<>();
@@ -170,12 +170,12 @@ public final class LuaValueCodec {
             for (int i = 1; i <= len; i++) {
                 LuaValue item = tbl.rawget(i);
                 if (!item.isNil()) {
-                    out.add(item.toString());
+                    out.add(LuaUtf8.toJava(item));
                 }
             }
             return out;
         }
-        return List.of(value.toString());
+        return List.of(LuaUtf8.toJava(value));
     }
 
     public static JsonElement toJson(LuaValue value) throws LuaError {
@@ -192,7 +192,7 @@ public final class LuaValueCodec {
                 }
                 yield new JsonPrimitive(d);
             }
-            case Constants.TSTRING -> new JsonPrimitive(value.toString());
+            case Constants.TSTRING -> new JsonPrimitive(LuaUtf8.toJava(value));
             case Constants.TTABLE -> {
                 LuaTable tbl = (LuaTable) value;
                 if (isSequentialArray(tbl)) {
@@ -209,11 +209,11 @@ public final class LuaValueCodec {
                     Varargs next = tbl.next(key);
                     key = next.first();
                     if (key.isNil()) break;
-                    obj.add(key.toString(), toJson(next.arg(2)));
+                    obj.add(LuaUtf8.toJava(key), toJson(next.arg(2)));
                 }
                 yield obj;
             }
-            default -> new JsonPrimitive(value.toString());
+            default -> new JsonPrimitive(LuaUtf8.toJava(value));
         };
     }
 
@@ -243,7 +243,7 @@ public final class LuaValueCodec {
 
     public static String optString(LuaTable tbl, String key, String fallback) {
         LuaValue v = tbl.rawget(key);
-        return v.isNil() ? fallback : v.toString();
+        return v.isNil() ? fallback : LuaUtf8.toJava(v);
     }
 
     public static int optInt(LuaTable tbl, String key, int fallback) {

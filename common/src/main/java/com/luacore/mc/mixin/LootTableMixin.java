@@ -1,16 +1,22 @@
 package com.luacore.mc.mixin;
 
 import com.luacore.mc.LuaCoreMod;
+import com.luacore.mc.data.LootEngine;
 import it.unimi.dsi.fastutil.objects.ObjectArrayList;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Holder;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.storage.loot.LootContext;
 import net.minecraft.world.level.storage.loot.LootTable;
 import net.minecraft.world.level.storage.loot.parameters.LootContextParams;
+import net.minecraft.world.phys.Vec3;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -53,11 +59,36 @@ public abstract class LootTableMixin {
         boolean killedByPlayer = killerPlayer != null || attacker instanceof Player;
         UUID actorId = actor != null ? actor.getUUID() : null;
 
+        ItemStack tool = context.getParamOrNull(LootContextParams.TOOL);
+        if ((tool == null || tool.isEmpty()) && attacker instanceof LivingEntity livingAttacker) {
+            tool = livingAttacker.getMainHandItem();
+        } else if ((tool == null || tool.isEmpty()) && killerPlayer != null) {
+            tool = killerPlayer.getMainHandItem();
+        }
+        if (tool == null) tool = ItemStack.EMPTY;
+
+        Vec3 origin = context.getParamOrNull(LootContextParams.ORIGIN);
+        BlockPos biomePos = origin != null
+                ? BlockPos.containing(origin)
+                : (thisEntity != null ? thisEntity.blockPosition() : (actor != null ? actor.blockPosition() : null));
+        Holder<Biome> biome = biomePos != null ? level.getBiome(biomePos) : null;
+
+        int fortune = LootEngine.getEnchantmentLevel(tool, "minecraft:fortune");
+        int looting = LootEngine.getEnchantmentLevel(tool, "minecraft:looting");
+
+        LootEngine.LootEvalContext evalCtx = new LootEngine.LootEvalContext(
+                killedByPlayer,
+                tool,
+                biome,
+                fortune,
+                looting,
+                stage -> actorId != null && mod.runtime().stageStore().has(actorId, stage)
+        );
+
         mod.lootEngine().applyRulesToDrops(
                 tableId.toString(),
                 drops,
-                killedByPlayer,
-                stage -> actorId != null && mod.runtime().stageStore().has(actorId, stage),
+                evalCtx,
                 new Random(context.getRandom().nextLong())
         );
     }

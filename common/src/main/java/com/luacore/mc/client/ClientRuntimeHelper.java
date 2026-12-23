@@ -8,6 +8,7 @@ import com.luacore.mc.bridge.WorldBridge;
 import com.luacore.runtime.callback.LiveCallbackRegistry;
 import com.luacore.runtime.dsl.IngredientSpec;
 import com.luacore.runtime.dsl.TooltipRuleSpec;
+import com.luacore.runtime.vm.LuaUtf8;
 import com.luacore.runtime.vm.LuaValueCodec;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
@@ -126,6 +127,9 @@ public final class ClientRuntimeHelper {
                     }
                     case DYNAMIC -> {
                         if (act.dynamicHandlerId() == null) break;
+                        // Never invoke Lua VM from background JEI/SearchTree worker threads (Worker-Main-*)!
+                        Minecraft mc = Minecraft.getInstance();
+                        if (mc != null && !mc.isSameThread()) break;
                         Optional<LiveCallbackRegistry.CallbackEntry> cb = runtime.callbackRegistry().get(act.dynamicHandlerId(), "tooltip");
                         if (cb.isPresent() && cb.get().callable() instanceof LuaFunction fn) {
                             LuaTable ctx = new LuaTable();
@@ -134,8 +138,14 @@ public final class ClientRuntimeHelper {
                             ctx.rawset("shift", ValueFactory.valueOf(shift));
                             ctx.rawset("ctrl", ValueFactory.valueOf(ctrl));
                             ctx.rawset("alt", ValueFactory.valueOf(alt));
+                            ctx.rawset("advanced", ValueFactory.valueOf(isAdvanced));
+                            LuaTable currentLines = new LuaTable();
+                            for (int i = 0; i < lines.size(); i++) {
+                                currentLines.rawset(i + 1, LuaUtf8.toLua(lines.get(i).getString()));
+                            }
+                            ctx.rawset("lines", currentLines);
                             ctx.rawset("add", LibFunction.create((st, lineVal) -> {
-                                lines.add(TextBridge.parseMiniString(lineVal.checkString()));
+                                lines.add(TextBridge.fromLua(lineVal));
                                 return Constants.NIL;
                             }));
                             ctx.rawset("clear", LibFunction.create(st -> {
@@ -149,7 +159,7 @@ public final class ClientRuntimeHelper {
                                         lines.add(TextBridge.parseMiniString(s));
                                     }
                                 } else if (ret.isString()) {
-                                    lines.add(TextBridge.parseMiniString(ret.toString()));
+                                    lines.add(TextBridge.parseMiniString(LuaUtf8.toJava(ret)));
                                 }
                             } catch (Exception e) {
                                 mod.reportScriptError("Dynamic tooltip " + act.dynamicHandlerId(), e);

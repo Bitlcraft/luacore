@@ -3,6 +3,8 @@ package com.luacore.runtime.vm;
 import org.squiddev.cobalt.*;
 import org.squiddev.cobalt.compiler.CompileException;
 import org.squiddev.cobalt.compiler.LoadState;
+import org.squiddev.cobalt.debug.DebugFrame;
+import org.squiddev.cobalt.debug.DebugState;
 import org.squiddev.cobalt.function.Dispatch;
 import org.squiddev.cobalt.function.LuaClosure;
 
@@ -56,12 +58,16 @@ public final class LuaModuleLoader {
             throw new LuaError("require(): circular dependency detected while loading '" + normalized + "'");
         }
 
+        DebugState ds = DebugState.get(state);
+        DebugFrame savedTop = ds.getStack();
+        boolean savedInhook = ds.inhook;
         try {
             Path resolved = resolveFile(normalized);
             if (resolved == null) {
                 throw new LuaError("require(): module '" + normalized + "' not found in LuaCore search paths");
             }
             String source = Files.readString(resolved, StandardCharsets.UTF_8);
+            if (source.startsWith("\uFEFF")) source = source.substring(1);
             LuaClosure closure = LoadState.load(
                     state,
                     new ByteArrayInputStream(source.getBytes(StandardCharsets.UTF_8)),
@@ -79,6 +85,7 @@ public final class LuaModuleLoader {
         } catch (UnwindThrowable e) {
             throw new LuaError("Unexpected yield inside require('" + normalized + "')");
         } finally {
+            LuaCoreRuntime.unwindDebugState(ds, savedTop, savedInhook);
             loadingNow.remove(normalized);
         }
     }

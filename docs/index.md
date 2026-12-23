@@ -13,6 +13,9 @@ hero:
       text: Zero-Restart Dual-Engine
       link: /content/dual-engine
     - theme: alt
+      text: Example Mod (.zip)
+      link: /examples/
+    - theme: alt
       text: GitHub Repository
       link: https://github.com/Bitlcraft/luacore
 

@@ -1,10 +1,15 @@
 package com.luacore.runtime.dsl;
 
 import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonPrimitive;
 
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 
 /**
@@ -49,10 +54,58 @@ public final class WorldgenCompiler {
             String placedFeaturePath,
             JsonObject placedFeatureJson,
             String neoForgeBiomeModifierPath,
-            JsonObject neoForgeBiomeModifierJson
-    ) {}
+            JsonObject neoForgeBiomeModifierJson,
+            Map<String, JsonObject> neoForgeBiomeModifiers
+    ) {
+        public CompiledOreDatapack(
+                String configuredFeaturePath, JsonObject configuredFeatureJson,
+                String placedFeaturePath, JsonObject placedFeatureJson,
+                String neoForgeBiomeModifierPath, JsonObject neoForgeBiomeModifierJson
+        ) {
+            this(configuredFeaturePath, configuredFeatureJson, placedFeaturePath, placedFeatureJson,
+                    neoForgeBiomeModifierPath, neoForgeBiomeModifierJson,
+                    Map.of(neoForgeBiomeModifierPath, neoForgeBiomeModifierJson));
+        }
+    }
 
     private WorldgenCompiler() {}
+
+    /**
+     * Splits a biome selector list into 100% valid MC 1.21.1 / NeoForge HolderSet JSON elements.
+     * NeoForge rejects flat JSON arrays containing `#tag` entries (`["#tag1", "#tag2"]`),
+     * so each `#tag` becomes its own valid string HolderSet while plain biome IDs stay grouped.
+     */
+    public static List<JsonElement> splitSafeBiomeHolderSets(List<String> biomes) {
+        if (biomes == null || biomes.isEmpty()) {
+            return List.of(new JsonPrimitive("#minecraft:is_overworld"));
+        }
+        List<String> tags = new ArrayList<>();
+        List<String> plainIds = new ArrayList<>();
+        for (String raw : biomes) {
+            if (raw == null || raw.isBlank()) continue;
+            String trimmed = raw.trim();
+            if (trimmed.startsWith("#")) {
+                tags.add("#" + ItemSpec.normalizeId(trimmed.substring(1)));
+            } else {
+                plainIds.add(ItemSpec.normalizeId(trimmed));
+            }
+        }
+        List<JsonElement> out = new ArrayList<>();
+        for (String tag : tags) {
+            out.add(new JsonPrimitive(tag));
+        }
+        if (plainIds.size() == 1) {
+            out.add(new JsonPrimitive(plainIds.get(0)));
+        } else if (plainIds.size() > 1) {
+            JsonArray arr = new JsonArray();
+            plainIds.forEach(arr::add);
+            out.add(arr);
+        }
+        if (out.isEmpty()) {
+            out.add(new JsonPrimitive("#minecraft:is_overworld"));
+        }
+        return out;
+    }
 
     public static CompiledOreDatapack compileOre(OreSpec spec) {
         String[] parts = spec.id().split(":", 2);
@@ -120,26 +173,32 @@ public final class WorldgenCompiler {
 
         placed.add("placement", placements);
 
-        // 3. NeoForge Biome Modifier
-        JsonObject modifier = new JsonObject();
-        modifier.addProperty("type", "neoforge:add_features");
-        if (spec.biomes().size() == 1) {
-            modifier.addProperty("biomes", spec.biomes().get(0));
-        } else {
-            JsonArray bArr = new JsonArray();
-            spec.biomes().forEach(bArr::add);
-            modifier.add("biomes", bArr);
+        // 3. NeoForge Biome Modifier(s) — split safely so multi-#tag lists NEVER crash HolderSet parsing!
+        List<JsonElement> biomeSets = splitSafeBiomeHolderSets(spec.biomes());
+        Map<String, JsonObject> modifiers = new LinkedHashMap<>();
+        String firstModPath = "data/" + ns + "/neoforge/biome_modifier/add_" + path + ".json";
+        JsonObject firstMod = null;
+        for (int i = 0; i < biomeSets.size(); i++) {
+            JsonObject modifier = new JsonObject();
+            modifier.addProperty("type", "neoforge:add_features");
+            modifier.add("biomes", biomeSets.get(i));
+            modifier.addProperty("features", spec.id());
+            modifier.addProperty("step", spec.step());
+            String modPath = i == 0
+                    ? firstModPath
+                    : "data/" + ns + "/neoforge/biome_modifier/add_" + path + "_" + i + ".json";
+            modifiers.put(modPath, modifier);
+            if (firstMod == null) firstMod = modifier;
         }
-        modifier.addProperty("features", spec.id());
-        modifier.addProperty("step", spec.step());
 
         return new CompiledOreDatapack(
                 "data/" + ns + "/worldgen/configured_feature/" + path + ".json",
                 configured,
                 "data/" + ns + "/worldgen/placed_feature/" + path + ".json",
                 placed,
-                "data/" + ns + "/neoforge/biome_modifier/add_" + path + ".json",
-                modifier
+                firstModPath,
+                firstMod,
+                modifiers
         );
     }
 
@@ -154,28 +213,33 @@ public final class WorldgenCompiler {
     }
 
     /**
-     * Generates a NeoForge remove_features biome modifier JSON.
+     * Generates a NeoForge remove_features biome modifier JSON (for single biome/tag/plain list).
      */
     public static JsonObject compileRemoveFeaturesModifier(List<String> biomes, List<String> placedFeatures, String step) {
-        JsonObject obj = new JsonObject();
-        obj.addProperty("type", "neoforge:remove_features");
-        if (biomes.size() == 1) {
-            obj.addProperty("biomes", biomes.get(0));
-        } else {
-            JsonArray arr = new JsonArray();
-            biomes.forEach(arr::add);
-            obj.add("biomes", arr);
+        return compileRemoveFeaturesModifiers(biomes, placedFeatures, step).get(0);
+    }
+
+    /**
+     * Generates 1+ valid NeoForge remove_features biome modifier JSONs (safely splitting multi-#tag lists).
+     */
+    public static List<JsonObject> compileRemoveFeaturesModifiers(List<String> biomes, List<String> placedFeatures, String step) {
+        List<JsonObject> out = new ArrayList<>();
+        for (JsonElement biomeSet : splitSafeBiomeHolderSets(biomes)) {
+            JsonObject obj = new JsonObject();
+            obj.addProperty("type", "neoforge:remove_features");
+            obj.add("biomes", biomeSet);
+            if (placedFeatures.size() == 1) {
+                obj.addProperty("features", ItemSpec.normalizeId(placedFeatures.get(0)));
+            } else {
+                JsonArray arr = new JsonArray();
+                placedFeatures.forEach(f -> arr.add(ItemSpec.normalizeId(f)));
+                obj.add("features", arr);
+            }
+            if (step != null && !step.isBlank()) {
+                obj.addProperty("steps", step);
+            }
+            out.add(obj);
         }
-        if (placedFeatures.size() == 1) {
-            obj.addProperty("features", ItemSpec.normalizeId(placedFeatures.get(0)));
-        } else {
-            JsonArray arr = new JsonArray();
-            placedFeatures.forEach(f -> arr.add(ItemSpec.normalizeId(f)));
-            obj.add("features", arr);
-        }
-        if (step != null && !step.isBlank()) {
-            obj.addProperty("steps", step);
-        }
-        return obj;
+        return out;
     }
 }

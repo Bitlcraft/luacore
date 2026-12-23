@@ -7,6 +7,8 @@ import org.slf4j.LoggerFactory;
 
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.BiConsumer;
 
@@ -27,6 +29,9 @@ public final class LuaEventBus {
         void handle(EventDispatchContext ctx, P payload) throws Exception;
     }
 
+    public static final int DEFAULT_CIRCUIT_BREAKER_THRESHOLD = 25;
+    public static final int MAX_CONSECUTIVE_LOGGED_ERRORS = 5;
+
     public record RegisteredListener(
             long id,
             String eventId,
@@ -34,8 +39,18 @@ public final class LuaEventBus {
             ScriptSide side,
             int priority,
             String sourceLocation,
-            ListenerHandler<Object> handler
-    ) {}
+            ListenerHandler<Object> handler,
+            AtomicInteger consecutiveErrors,
+            AtomicBoolean circuitMuted
+    ) {
+        public RegisteredListener(
+                long id, String eventId, String targetId, ScriptSide side,
+                int priority, String sourceLocation, ListenerHandler<Object> handler
+        ) {
+            this(id, eventId, targetId, side, priority, sourceLocation, handler,
+                    new AtomicInteger(0), new AtomicBoolean(false));
+        }
+    }
 
     private static final class EventChannel {
         final List<RegisteredListener> globalListeners = new ArrayList<>();
@@ -107,18 +122,37 @@ public final class LuaEventBus {
     private final Map<String, EventChannel> channels = new ConcurrentHashMap<>();
     private final AtomicLong nextListenerId = new AtomicLong(1);
     private final LuaProfiler profiler;
+    private volatile int circuitBreakerThreshold = DEFAULT_CIRCUIT_BREAKER_THRESHOLD;
     private volatile BiConsumer<RegisteredListener, Throwable> errorReporter =
             (listener, err) -> LOG.error("Error in Lua event '{}' ({}): {}",
                     listener.eventId(), listener.sourceLocation(), err.getMessage(), err);
+    private volatile BiConsumer<RegisteredListener, Integer> circuitBreakerReporter =
+            (listener, count) -> LOG.error(
+                    "[LuaCore] Circuit breaker tripped: muted failing listener '{}' on event '{}' after {} consecutive errors. Fix the script and run /luacore reload.",
+                    listener.sourceLocation(), listener.eventId(), count);
 
     public LuaEventBus(LuaProfiler profiler) {
         this.profiler = profiler;
+    }
+
+    public BiConsumer<RegisteredListener, Throwable> errorReporter() {
+        return errorReporter;
     }
 
     public void setErrorReporter(BiConsumer<RegisteredListener, Throwable> reporter) {
         if (reporter != null) {
             this.errorReporter = reporter;
         }
+    }
+
+    public void setCircuitBreakerReporter(BiConsumer<RegisteredListener, Integer> reporter) {
+        if (reporter != null) {
+            this.circuitBreakerReporter = reporter;
+        }
+    }
+
+    public void setCircuitBreakerThreshold(int threshold) {
+        this.circuitBreakerThreshold = Math.max(0, threshold);
     }
 
     @SuppressWarnings("unchecked")
@@ -175,11 +209,22 @@ public final class LuaEventBus {
         boolean profiling = profiler != null && profiler.isEnabled();
 
         for (RegisteredListener listener : listeners) {
+            if (listener.circuitMuted().get()) {
+                continue;
+            }
             long start = profiling ? System.nanoTime() : 0L;
             try {
                 listener.handler().handle(ctx, payload);
+                listener.consecutiveErrors().set(0);
             } catch (Throwable t) {
-                errorReporter.accept(listener, t);
+                int errs = listener.consecutiveErrors().incrementAndGet();
+                if (errs <= MAX_CONSECUTIVE_LOGGED_ERRORS) {
+                    errorReporter.accept(listener, t);
+                }
+                int limit = this.circuitBreakerThreshold;
+                if (limit > 0 && errs >= limit && listener.circuitMuted().compareAndSet(false, true)) {
+                    circuitBreakerReporter.accept(listener, errs);
+                }
             } finally {
                 if (profiling) {
                     profiler.record(normalizedEvent + " @ " + listener.sourceLocation(), System.nanoTime() - start);
@@ -204,6 +249,23 @@ public final class LuaEventBus {
         int sum = 0;
         for (EventChannel channel : channels.values()) {
             sum += channel.count();
+        }
+        return sum;
+    }
+
+    public int mutedListenerCount() {
+        int sum = 0;
+        for (EventChannel channel : channels.values()) {
+            synchronized (channel) {
+                for (RegisteredListener l : channel.globalListeners) {
+                    if (l.circuitMuted().get()) sum++;
+                }
+                for (List<RegisteredListener> list : channel.targetedListeners.values()) {
+                    for (RegisteredListener l : list) {
+                        if (l.circuitMuted().get()) sum++;
+                    }
+                }
+            }
         }
         return sum;
     }

@@ -47,12 +47,17 @@ public final class ContentDefinition {
 
     public record CurioSlotDef(
             String id,
+            String displayName,
             String trinketGroup,
             int size,
             int order,
             String icon,
             List<String> entities
     ) {
+        public CurioSlotDef(String id, String trinketGroup, int size, int order, String icon, List<String> entities) {
+            this(id, null, trinketGroup, size, order, icon, entities);
+        }
+
         public CurioSlotDef {
             id = id == null || id.isBlank() ? "curio" : id.trim().toLowerCase(Locale.ROOT);
             String[] pair = CurioDef.mapToTrinketSlotPair(id);
@@ -392,8 +397,16 @@ public final class ContentDefinition {
             int color,
             boolean instant,
             int tickInterval,
-            List<AttributeModDef> attributes
+            List<AttributeModDef> attributes,
+            String icon
     ) {
+        public MobEffectDef(
+                String id, RegistrationMode mode, String displayName, String category,
+                int color, boolean instant, int tickInterval, List<AttributeModDef> attributes
+        ) {
+            this(id, mode, displayName, category, color, instant, tickInterval, attributes, null);
+        }
+
         public MobEffectDef {
             id = ItemSpec.normalizeId(id);
             mode = mode == null ? RegistrationMode.AUTO : mode;
@@ -442,6 +455,18 @@ public final class ContentDefinition {
 
     public record MenuBarDef(String id, String kind, int x, int y, int width, int height, int color, String dataKey, int maxValue) {}
 
+    public record MenuPanelDef(String id, int x, int y, int width, int height, int color, int borderColor) {}
+
+    public record MenuLabelDef(String id, int x, int y, String text, int color, boolean shadow, boolean centered, float scale, int maxWidth) {
+        public MenuLabelDef {
+            text = text == null ? "" : text;
+            scale = scale <= 0f ? 1.0f : scale;
+            maxWidth = Math.max(0, maxWidth);
+        }
+    }
+
+    public record MenuClickableZoneDef(String id, int x, int y, int width, int height, int hoverColor, String tooltip) {}
+
     public record MenuDef(
             String id,
             String title,
@@ -453,8 +478,23 @@ public final class ContentDefinition {
             int playerInvY,
             List<MenuSlotDef> slots,
             List<MenuButtonDef> buttons,
-            List<MenuBarDef> bars
+            List<MenuBarDef> bars,
+            boolean showTitle,
+            boolean showInventoryTitle,
+            List<MenuPanelDef> panels,
+            List<MenuLabelDef> labels,
+            List<MenuClickableZoneDef> clickZones
     ) {
+        public MenuDef(
+                String id, String title, int width, int height, String backgroundTexture,
+                boolean includePlayerInventory, int playerInvX, int playerInvY,
+                List<MenuSlotDef> slots, List<MenuButtonDef> buttons, List<MenuBarDef> bars
+        ) {
+            this(id, title, width, height, backgroundTexture, includePlayerInventory,
+                    playerInvX, playerInvY, slots, buttons, bars,
+                    true, includePlayerInventory, List.of(), List.of(), List.of());
+        }
+
         public MenuDef {
             id = ItemSpec.normalizeId(id);
             width = width <= 0 ? 176 : width;
@@ -462,6 +502,9 @@ public final class ContentDefinition {
             slots = slots == null ? List.of() : List.copyOf(slots);
             buttons = buttons == null ? List.of() : List.copyOf(buttons);
             bars = bars == null ? List.of() : List.copyOf(bars);
+            panels = panels == null ? List.of() : List.copyOf(panels);
+            labels = labels == null ? List.of() : List.copyOf(labels);
+            clickZones = clickZones == null ? List.of() : List.copyOf(clickZones);
         }
     }
 

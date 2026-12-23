@@ -14,6 +14,7 @@ import com.luacore.runtime.dsl.JeiCategorySpec;
 import com.luacore.runtime.dsl.TooltipRuleSpec;
 import com.luacore.runtime.script.ScriptSide;
 import com.luacore.runtime.vm.LuaCoreRuntime;
+import com.luacore.runtime.vm.LuaUtf8;
 import com.luacore.runtime.vm.LuaValueCodec;
 import org.squiddev.cobalt.Constants;
 import org.squiddev.cobalt.LuaTable;
@@ -81,9 +82,11 @@ public final class ClientSystems {
 
     // Lang overrides (locale -> key -> text; overrides existing vanilla/mod keys!)
     private final Map<String, Map<String, String>> langOverrides = new ConcurrentHashMap<>();
+    // Auto-generated fallback lang keys (MobEffect names, Curios slot names, etc.) — overridden by langOverrides!
+    private final Map<String, String> defaultLangFallbacks = new ConcurrentHashMap<>();
 
-    // Custom keybinds
-    private final List<KeybindSpec> keybinds = new CopyOnWriteArrayList<>();
+    // Custom keybinds (deduplicated by ID so repeated client reloads never accumulate duplicates!)
+    private final Map<String, KeybindSpec> keybinds = Collections.synchronizedMap(new LinkedHashMap<>());
 
     public ClientSystems(LuaCoreRuntime runtime, LuaCoreFolders folders) {
         this.runtime = runtime;
@@ -110,6 +113,7 @@ public final class ClientSystems {
         clientViewerRecipes.clear();
         clientHudWidgets.clear();
         langOverrides.clear();
+        keybinds.clear();
         viewerAddedItems.clear();
         viewerHiddenItems.clear();
         viewerPurgedItems.clear();
@@ -201,19 +205,44 @@ public final class ClientSystems {
         return langOverrides.getOrDefault(locale.toLowerCase(Locale.ROOT), Map.of());
     }
 
+    public void putDefaultLangFallback(String key, String text) {
+        if (key != null && !key.isBlank() && text != null && !text.isBlank()) {
+            defaultLangFallbacks.put(key, text);
+        }
+    }
+
+    public void clearDefaultLangFallbacks() {
+        defaultLangFallbacks.clear();
+    }
+
     public String resolveLangOverride(String locale, String key) {
-        if (langOverrides.isEmpty() || key == null) return null;
-        if (locale != null) {
-            Map<String, String> exact = langOverrides.get(locale.toLowerCase(Locale.ROOT));
-            if (exact != null) {
-                String v = exact.get(key);
+        if (key == null) return null;
+        if (!langOverrides.isEmpty()) {
+            if (locale != null) {
+                Map<String, String> exact = langOverrides.get(locale.toLowerCase(Locale.ROOT));
+                if (exact != null) {
+                    String v = exact.get(key);
+                    if (v != null) return v;
+                }
+            }
+            Map<String, String> wildcard = langOverrides.get("*");
+            if (wildcard != null) {
+                String v = wildcard.get(key);
                 if (v != null) return v;
             }
         }
-        Map<String, String> wildcard = langOverrides.get("*");
-        return wildcard != null ? wildcard.get(key) : null;
+        return null;
     }
-    public List<KeybindSpec> keybinds() { return keybinds; }
+
+    public String resolveDefaultLangFallback(String key) {
+        return key == null ? null : defaultLangFallbacks.get(key);
+    }
+
+    public List<KeybindSpec> keybinds() {
+        synchronized (keybinds) {
+            return List.copyOf(keybinds.values());
+        }
+    }
 
     public void replaceClientHudWidgets(List<HudWidgetSpec> widgets, boolean clearFirst) {
         if (clearFirst) clientHudWidgets.clear();
@@ -232,7 +261,7 @@ public final class ClientSystems {
         // 1. luacore.tooltips
         LuaTable tt = new LuaTable();
         tt.rawset("add", LibFunction.createV((s, args) -> {
-            String filter = args.arg(1).checkString();
+            String filter = LuaUtf8.checkString(args.arg(1));
             List<String> lines = LuaValueCodec.toStringList(args.arg(2));
             TooltipRuleSpec.Requirements reqs = args.count() >= 3 && args.arg(3) instanceof LuaTable rt
                     ? parseRequirements(rt) : TooltipRuleSpec.Requirements.NONE;
@@ -242,6 +271,7 @@ public final class ClientSystems {
         }));
         tt.rawset("modify", LibFunction.create((s, filterVal, cfgVal) -> {
             LuaTable cfg = cfgVal.checkTable();
+            String filterStr = LuaUtf8.checkString(filterVal);
             TooltipRuleSpec.Requirements reqs = cfg.rawget("when") instanceof LuaTable wt
                     ? parseRequirements(wt) : TooltipRuleSpec.Requirements.NONE;
             List<TooltipRuleSpec.Action> actions = new ArrayList<>();
@@ -255,7 +285,7 @@ public final class ClientSystems {
             String dynId = LuaValueCodec.optString(cfg, "dynamic", null);
             LuaValue dynFn = cfg.rawget("dynamic");
             if (!dynFn.isNil() && dynFn.type() == Constants.TFUNCTION) {
-                dynId = "tooltip_dyn_" + Math.abs((filterVal.checkString() + System.nanoTime()).hashCode());
+                dynId = "tooltip_dyn_" + Math.abs((filterStr + System.nanoTime()).hashCode());
                 runtime.callbackRegistry().register(dynId, "tooltip", runtime.activeLoadingSide(), dynFn, runtime.activeChunkName());
             }
             if (dynId != null) {
@@ -271,17 +301,17 @@ public final class ClientSystems {
             }
             if (!cfg.rawget("remove_contains").isNil()) {
                 actions.add(new TooltipRuleSpec.Action(TooltipRuleSpec.ActionType.REMOVE_CONTAINS,
-                        -1, List.of(), cfg.rawget("remove_contains").checkString(), null));
+                        -1, List.of(), LuaUtf8.checkString(cfg.rawget("remove_contains")), null));
             }
             if (!cfg.rawget("remove_exact").isNil()) {
                 actions.add(new TooltipRuleSpec.Action(TooltipRuleSpec.ActionType.REMOVE_EXACT,
-                        -1, List.of(), cfg.rawget("remove_exact").checkString(), null));
+                        -1, List.of(), LuaUtf8.checkString(cfg.rawget("remove_exact")), null));
             }
-            activeTooltipSink().add(new TooltipRuleSpec.Rule(filterVal.checkString(), reqs, actions));
+            activeTooltipSink().add(new TooltipRuleSpec.Rule(filterStr, reqs, actions));
             return Constants.TRUE;
         }));
         tt.rawset("dynamic", LibFunction.createV((s, args) -> {
-            String filter = args.arg(1).checkString();
+            String filter = LuaUtf8.checkString(args.arg(1));
             LuaFunction fn = args.arg(2).checkFunction();
             TooltipRuleSpec.Requirements reqs = args.count() >= 3 && args.arg(3) instanceof LuaTable rt
                     ? parseRequirements(rt) : TooltipRuleSpec.Requirements.NONE;
@@ -316,47 +346,47 @@ public final class ClientSystems {
             return Constants.TRUE;
         }));
         rv.rawset("info", LibFunction.create((s, targetVal, linesVal) -> {
-            viewerInfos.add(new ViewerInfoEntry("item", targetVal.checkString(), LuaValueCodec.toStringList(linesVal)));
+            viewerInfos.add(new ViewerInfoEntry("item", LuaUtf8.checkString(targetVal), LuaValueCodec.toStringList(linesVal)));
             return Constants.TRUE;
         }));
         rv.rawset("group", LibFunction.createV((s, args) -> {
             viewerGroups.add(new ViewerGroupEntry(
-                    "item", args.arg(1).checkString(), args.arg(2).checkString(), args.arg(3).checkString()));
+                    "item", LuaUtf8.checkString(args.arg(1)), LuaUtf8.checkString(args.arg(2)), LuaUtf8.checkString(args.arg(3))));
             return Constants.TRUE;
         }));
         rv.rawset("subtypes", LibFunction.create((s, itemVal, compsVal) -> {
-            viewerSubtypes.add(new ViewerSubtypeEntry("item", itemVal.checkString(), LuaValueCodec.toStringList(compsVal)));
+            viewerSubtypes.add(new ViewerSubtypeEntry("item", LuaUtf8.checkString(itemVal), LuaValueCodec.toStringList(compsVal)));
             return Constants.TRUE;
         }));
         rv.rawset("register_category", LibFunction.create((s, idVal, cfgVal) -> {
-            JeiCategorySpec.CategoryDef cat = parseJeiCategoryDef(idVal.checkString(), cfgVal.checkTable());
+            JeiCategorySpec.CategoryDef cat = parseJeiCategoryDef(LuaUtf8.checkString(idVal), cfgVal.checkTable());
             if (runtime.activeLoadingSide() == ScriptSide.CLIENT) {
                 clientViewerCategories.put(cat.id(), cat);
             } else {
                 serverViewerCategories.put(cat.id(), cat);
             }
-            return ValueFactory.valueOf(cat.id());
+            return LuaUtf8.toLua(cat.id());
         }));
         rv.rawset("add_recipe", LibFunction.create((s, catIdVal, recVal) -> {
-            JeiCategorySpec.CustomRecipeDef rec = parseJeiCustomRecipe(catIdVal.checkString(), recVal.checkTable());
+            JeiCategorySpec.CustomRecipeDef rec = parseJeiCustomRecipe(LuaUtf8.checkString(catIdVal), recVal.checkTable());
             if (runtime.activeLoadingSide() == ScriptSide.CLIENT) {
                 clientViewerRecipes.add(rec);
             } else {
                 serverViewerRecipes.add(rec);
             }
-            return ValueFactory.valueOf(rec.id());
+            return LuaUtf8.toLua(rec.id());
         }));
         lc.rawset("recipe_viewer", rv);
 
         // 3. luacore.hud (Painter v2 client side)
         LuaTable hud = new LuaTable();
         hud.rawset("set", LibFunction.create((s, idVal, specVal) -> {
-            HudWidgetSpec w = WorldBridge.parseHudWidget(idVal.checkString(), specVal.checkTable());
+            HudWidgetSpec w = WorldBridge.parseHudWidget(LuaUtf8.checkString(idVal), specVal.checkTable());
             clientHudWidgets.put(w.id(), w);
             return Constants.TRUE;
         }));
         hud.rawset("remove", LibFunction.create((s, idVal) -> {
-            clientHudWidgets.remove(idVal.checkString());
+            clientHudWidgets.remove(LuaUtf8.checkString(idVal));
             return Constants.TRUE;
         }));
         hud.rawset("clear", LibFunction.create(s -> {
@@ -365,17 +395,17 @@ public final class ClientSystems {
         }));
         lc.rawset("hud", hud);
 
-        // 4. luacore.lang (FULL override of existing and new keys!)
+        // 4. luacore.lang (FULL override of existing and new keys — UTF-8 lossless!)
         LuaTable lang = new LuaTable();
         lang.rawset("set", LibFunction.create((s, localeVal, keyVal, textVal) -> {
             langOverrides
-                    .computeIfAbsent(localeVal.checkString().toLowerCase(Locale.ROOT), k -> new ConcurrentHashMap<>())
-                    .put(keyVal.checkString(), textVal.checkString());
+                    .computeIfAbsent(LuaUtf8.checkString(localeVal).toLowerCase(Locale.ROOT), k -> new ConcurrentHashMap<>())
+                    .put(LuaUtf8.checkString(keyVal), LuaUtf8.checkString(textVal));
             return Constants.TRUE;
         }));
         lang.rawset("set_all", LibFunction.create((s, localeVal, mapVal) -> {
             Map<String, String> target = langOverrides
-                    .computeIfAbsent(localeVal.checkString().toLowerCase(Locale.ROOT), k -> new ConcurrentHashMap<>());
+                    .computeIfAbsent(LuaUtf8.checkString(localeVal).toLowerCase(Locale.ROOT), k -> new ConcurrentHashMap<>());
             for (Map.Entry<String, Object> e : LuaValueCodec.tableToMap(mapVal.checkTable()).entrySet()) {
                 target.put(e.getKey(), String.valueOf(e.getValue()));
             }
@@ -383,12 +413,12 @@ public final class ClientSystems {
         }));
         lc.rawset("lang", lang);
 
-        // 5. luacore.keybinds
+        // 5. luacore.keybinds (deduplicated by ID across reloads!)
         LuaTable kb = new LuaTable();
         kb.rawset("register", LibFunction.create((s, idVal, cfgVal) -> {
             LuaTable cfg = cfgVal.checkTable();
-            String id = idVal.checkString();
-            keybinds.add(new KeybindSpec(
+            String id = LuaUtf8.checkString(idVal);
+            keybinds.put(id, new KeybindSpec(
                     id,
                     LuaValueCodec.optString(cfg, "category", "key.categories.luacore"),
                     LuaValueCodec.optInt(cfg, "key", 75) // GLFW_KEY_K default
@@ -397,7 +427,7 @@ public final class ClientSystems {
             if (!cb.isNil() && cb.type() == Constants.TFUNCTION) {
                 runtime.callbackRegistry().register(id, "on_press", runtime.activeLoadingSide(), cb, runtime.activeChunkName());
             }
-            return ValueFactory.valueOf(id);
+            return LuaUtf8.toLua(id);
         }));
         lc.rawset("keybinds", kb);
     }
