@@ -99,6 +99,13 @@ public final class NeoForgePlatformServices implements PlatformServices {
     }
 
     @Override
+    public String getModVersion(String modId) {
+        return ModList.get().getModContainerById(modId)
+                .map(c -> c.getModInfo().getVersion().toString())
+                .orElse("0.0.0");
+    }
+
+    @Override
     public void setModDisplayName(String modId, String displayName) {
         modNameOverrides.put(modId, displayName);
     }
@@ -141,6 +148,104 @@ public final class NeoForgePlatformServices implements PlatformServices {
     @Override
     public void sendForceTextureReload(ServerPlayer player, String reason) {
         PacketDistributor.sendToPlayer(player, new LuaCorePayloads.ForceTextureReloadPayload(reason));
+    }
+
+    @Override
+    public void sendWorldModOffer(ServerPlayer player, LuaCorePayloads.WorldModOfferPayload payload) {
+        PacketDistributor.sendToPlayer(player, payload);
+    }
+
+    @Override
+    public void sendWorldModResponse(LuaCorePayloads.WorldModResponsePayload payload) {
+        PacketDistributor.sendToServer(payload);
+    }
+
+    @Override
+    public void sendRemoteModChunk(ServerPlayer player, LuaCorePayloads.RemoteModChunkPayload payload) {
+        PacketDistributor.sendToPlayer(player, payload);
+    }
+
+    @Override
+    public void disconnectClientFromServer(Component reason) {
+        if (isClientSide()) {
+            LuaCoreNeoForgeClient.disconnectFromServer(reason);
+        }
+    }
+
+    @Override
+    public void showClientToast(Component title, Component subtitle, ItemStack icon) {
+        if (isClientSide()) {
+            LuaCoreNeoForgeClient.showToast(title, subtitle, icon);
+        }
+    }
+
+    @Override
+    public Object queryBlockCapability(Level level, BlockPos pos, String capabilityId, @org.jetbrains.annotations.Nullable net.minecraft.core.Direction side) {
+        if (level == null || pos == null || capabilityId == null) return null;
+        String norm = capabilityId.trim().toLowerCase(Locale.ROOT);
+        if ("energy".equals(norm) || "neoforge:energy".equals(norm) || "fe".equals(norm)) {
+            var cap = level.getCapability(net.neoforged.neoforge.capabilities.Capabilities.EnergyStorage.BLOCK, pos, side);
+            if (cap == null) return null;
+            LuaTable t = new LuaTable();
+            t.rawset("get_stored", LibFunction.create(s -> ValueFactory.valueOf(cap.getEnergyStored())));
+            t.rawset("get_capacity", LibFunction.create(s -> ValueFactory.valueOf(cap.getMaxEnergyStored())));
+            t.rawset("can_receive", LibFunction.create(s -> ValueFactory.valueOf(cap.canReceive())));
+            t.rawset("can_extract", LibFunction.create(s -> ValueFactory.valueOf(cap.canExtract())));
+            t.rawset("insert", LibFunction.createV((s, args) ->
+                    ValueFactory.valueOf(cap.receiveEnergy(args.arg(2).checkInteger(), args.arg(3).optBoolean(false)))));
+            t.rawset("extract", LibFunction.createV((s, args) ->
+                    ValueFactory.valueOf(cap.extractEnergy(args.arg(2).checkInteger(), args.arg(3).optBoolean(false)))));
+            t.rawset("__java_object__", ValueFactory.userdataOf(cap));
+            return t;
+        }
+        if ("item".equals(norm) || "items".equals(norm) || "neoforge:item_handler".equals(norm)) {
+            var cap = level.getCapability(net.neoforged.neoforge.capabilities.Capabilities.ItemHandler.BLOCK, pos, side);
+            if (cap == null) return null;
+            LuaTable t = new LuaTable();
+            t.rawset("get_slots", LibFunction.create(s -> ValueFactory.valueOf(cap.getSlots())));
+            t.rawset("get_stack", LibFunction.create((s, self, slotVal) ->
+                    ItemBridge.wrapItemStack(cap.getStackInSlot(slotVal.checkInteger()))));
+            t.rawset("insert", LibFunction.createV((s, args) -> {
+                int slot = args.arg(2).checkInteger();
+                ItemStack stack = ItemBridge.toItemStack(args.arg(3));
+                boolean sim = args.arg(4).optBoolean(false);
+                return ItemBridge.wrapItemStack(cap.insertItem(slot, stack, sim));
+            }));
+            t.rawset("extract", LibFunction.createV((s, args) -> {
+                int slot = args.arg(2).checkInteger();
+                int amt = args.arg(3).optInteger(1);
+                boolean sim = args.arg(4).optBoolean(false);
+                return ItemBridge.wrapItemStack(cap.extractItem(slot, amt, sim));
+            }));
+            t.rawset("__java_object__", ValueFactory.userdataOf(cap));
+            return t;
+        }
+        if ("fluid".equals(norm) || "fluids".equals(norm) || "neoforge:fluid_handler".equals(norm)) {
+            var cap = level.getCapability(net.neoforged.neoforge.capabilities.Capabilities.FluidHandler.BLOCK, pos, side);
+            if (cap == null) return null;
+            LuaTable t = new LuaTable();
+            t.rawset("get_tanks", LibFunction.create(s -> ValueFactory.valueOf(cap.getTanks())));
+            t.rawset("get_capacity", LibFunction.create((s, self, tankVal) ->
+                    ValueFactory.valueOf(cap.getTankCapacity(tankVal.optInteger(0)))));
+            t.rawset("get_fluid", LibFunction.create((s, self, tankVal) -> {
+                var fs = cap.getFluidInTank(tankVal.optInteger(0));
+                LuaTable ft = new LuaTable();
+                ft.rawset("id", LuaUtf8.toLua(net.minecraft.core.registries.BuiltInRegistries.FLUID.getKey(fs.getFluid()).toString()));
+                ft.rawset("amount", ValueFactory.valueOf(fs.getAmount()));
+                ft.rawset("is_empty", ValueFactory.valueOf(fs.isEmpty()));
+                return ft;
+            }));
+            t.rawset("__java_object__", ValueFactory.userdataOf(cap));
+            return t;
+        }
+        // Generic third-party mod BlockCapability lookup by ResourceLocation!
+        try {
+            var capId = LuaCoreConstants.parseId(capabilityId);
+            var generic = net.neoforged.neoforge.capabilities.BlockCapability.createSided(capId, Object.class);
+            return level.getCapability(generic, pos, side);
+        } catch (Throwable ignored) {
+            return null;
+        }
     }
 
     @Override
@@ -313,6 +418,8 @@ public final class NeoForgePlatformServices implements PlatformServices {
             net.minecraft.world.entity.LivingEntity entity,
             @org.jetbrains.annotations.Nullable String slotFilter
     ) {
+        LuaCoreMod mod = LuaCoreMod.getOrNull();
+        if (mod != null && !mod.mainConfig().enableCuriosIntegration) return List.of();
         if (ModList.get().isLoaded("curios")) {
             return com.luacore.neoforge.compat.CuriosCompatNeoForge.getEquippedAccessories(entity, slotFilter);
         }

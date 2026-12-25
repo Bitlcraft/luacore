@@ -96,7 +96,8 @@ public final class LuaCoreNeoForge {
 
         modBus.addListener((RegisterEvent event) -> onRegister(event, mod));
         modBus.addListener((FMLCommonSetupEvent event) -> event.enqueueWork(() -> {
-            if (ModList.get().isLoaded("curios")) {
+            mod.onBootRegistriesFinished();
+            if (mod.mainConfig().enableCuriosIntegration && ModList.get().isLoaded("curios")) {
                 com.luacore.neoforge.compat.CuriosCompatNeoForge.initCommon(mod);
             }
         }));
@@ -800,6 +801,27 @@ public final class LuaCoreNeoForge {
                 LuaCorePayloads.ForceTextureReloadPayload.STREAM_CODEC,
                 (payload, ctx) -> ctx.enqueueWork(() ->
                         com.luacore.mc.net.ServerPackSync.handleForceReloadOnClient(payload))
+        );
+        registrar.playToClient(
+                LuaCorePayloads.WorldModOfferPayload.TYPE,
+                LuaCorePayloads.WorldModOfferPayload.STREAM_CODEC,
+                (payload, ctx) -> ctx.enqueueWork(() ->
+                        com.luacore.mc.net.LanModSync.handleOfferOnClient(payload))
+        );
+        registrar.playToServer(
+                LuaCorePayloads.WorldModResponsePayload.TYPE,
+                LuaCorePayloads.WorldModResponsePayload.STREAM_CODEC,
+                (payload, ctx) -> ctx.enqueueWork(() -> {
+                    if (ctx.player() instanceof ServerPlayer sp) {
+                        com.luacore.mc.net.LanModSync.handleClientResponseOnServer(LuaCoreMod.get(), sp, payload);
+                    }
+                })
+        );
+        registrar.playToClient(
+                LuaCorePayloads.RemoteModChunkPayload.TYPE,
+                LuaCorePayloads.RemoteModChunkPayload.STREAM_CODEC,
+                (payload, ctx) -> ctx.enqueueWork(() ->
+                        com.luacore.mc.net.LanModSync.handleRemoteModChunkOnClient(payload))
         );
     }
 }

@@ -25,7 +25,7 @@ public abstract class RecipeManagerMixin {
     )
     private void luacore$applyRecipes(Map<ResourceLocation, JsonElement> object, ResourceManager resourceManager, ProfilerFiller profiler, CallbackInfo ci) {
         LuaCoreMod mod = LuaCoreMod.getOrNull();
-        if (mod == null) return;
+        if (mod == null || !mod.mainConfig().enableRecipeManagerMixin) return;
         mod.ensureServerScriptsLoadedForDatapack();
         mod.recipeEngine().applyToRecipeMap(object);
     }

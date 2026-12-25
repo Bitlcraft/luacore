@@ -32,7 +32,7 @@ public abstract class LivingEntityEventsMixin {
         LivingEntity self = (LivingEntity) (Object) this;
         if (self.level().isClientSide()) return;
         LuaCoreMod mod = LuaCoreMod.getOrNull();
-        if (mod == null) return;
+        if (mod == null || !mod.mainConfig().enableWorldAndEntityEventMixins) return;
         String entId = BuiltInRegistries.ENTITY_TYPE.getKey(self.getType()).toString();
         if (!mod.runtime().eventBus().hasListeners("entity.hurt", entId)) return;
         LuaTable payload = new LuaTable();
@@ -50,7 +50,7 @@ public abstract class LivingEntityEventsMixin {
         LivingEntity self = (LivingEntity) (Object) this;
         if (self.level().isClientSide()) return;
         LuaCoreMod mod = LuaCoreMod.getOrNull();
-        if (mod == null) return;
+        if (mod == null || !mod.mainConfig().enableWorldAndEntityEventMixins) return;
         String entId = BuiltInRegistries.ENTITY_TYPE.getKey(self.getType()).toString();
         if (!mod.runtime().eventBus().hasListeners("entity.death", entId)) return;
         LuaTable payload = new LuaTable();
@@ -73,7 +73,7 @@ public abstract class LivingEntityEventsMixin {
     private void luacore$onFoodEaten(Level level, ItemStack food, FoodProperties props, CallbackInfoReturnable<ItemStack> cir) {
         if (level.isClientSide() || food.isEmpty()) return;
         LuaCoreMod mod = LuaCoreMod.getOrNull();
-        if (mod == null) return;
+        if (mod == null || !mod.mainConfig().enableWorldAndEntityEventMixins) return;
         String itemId = ItemBridge.logicalItemId(food);
         if (!mod.runtime().eventBus().hasListeners("item.food_eaten", itemId)) return;
 

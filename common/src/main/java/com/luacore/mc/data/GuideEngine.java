@@ -74,6 +74,8 @@ public final class GuideEngine {
     }
 
     public void registerGuide(GuideDef def) {
+        var mod = com.luacore.mc.LuaCoreMod.getOrNull();
+        if (mod != null && !mod.mainConfig().enableGuideMeIntegration) return;
         guides.put(def.id(), def);
         String[] parts = def.id().split(":", 2);
         String ns = parts[0];

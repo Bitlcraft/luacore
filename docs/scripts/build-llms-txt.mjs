@@ -7,6 +7,7 @@ fs.mkdirSync(publicDir, { recursive: true })
 
 const orderedPaths = [
   'guide/getting-started.md',
+  'guide/modloader-and-addons.md',
   'guide/folders-and-reloading.md',
   'guide/core-concepts.md',
   'guide/ide-and-tooling.md',

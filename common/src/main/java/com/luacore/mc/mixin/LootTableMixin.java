@@ -37,7 +37,7 @@ public abstract class LootTableMixin {
     )
     private void luacore$modifyLootDrops(LootContext context, CallbackInfoReturnable<ObjectArrayList<ItemStack>> cir) {
         LuaCoreMod mod = LuaCoreMod.getOrNull();
-        if (mod == null || mod.lootEngine().rules().isEmpty()) {
+        if (mod == null || !mod.mainConfig().enableLootTableMixin || mod.lootEngine().rules().isEmpty()) {
             return;
         }
         ObjectArrayList<ItemStack> drops = cir.getReturnValue();

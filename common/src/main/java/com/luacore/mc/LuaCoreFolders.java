@@ -16,6 +16,7 @@ public final class LuaCoreFolders {
     }
 
     public Path root() { return root; }
+    public Path modsDir() { return root.resolve("mods"); }
     public Path startupScriptsDir() { return root.resolve("startup_scripts"); }
     public Path contentDir() { return root.resolve("content"); }
     public Path serverScriptsDir() { return root.resolve("server_scripts"); }
@@ -31,6 +32,7 @@ public final class LuaCoreFolders {
 
     public void ensureCreated() {
         try {
+            Files.createDirectories(modsDir());
             Files.createDirectories(startupScriptsDir());
             Files.createDirectories(contentDir());
             Files.createDirectories(serverScriptsDir());
@@ -47,9 +49,10 @@ public final class LuaCoreFolders {
             Path readme = root.resolve("README.txt");
             if (!Files.exists(readme)) {
                 Files.writeString(readme, """
-                        === LuaCore Workspace ===
-                        - content/         : Auto-Promotion custom items, blocks, fluids, effects & GUIs!
-                                             Add a new file here and run /luacore reload to test instantly without restarting!
+                        === LuaCore Modloader & Workspace ===
+                        - mods/            : Packaged LuaCore Mods (folders, .luamod or .zip with luacore.mod.lua)!
+                                             Manage, toggle, configure & pack mods right from Title Screen -> LuaCore Mods!
+                        - content/         : Legacy root workspace content (items, blocks, entities, fluids, effects, GUIs)
                         - startup_scripts/ : Boot-only startup hooks & vanilla content modifications
                         - server_scripts/  : Recipes, tags, loot, worldgen, trades, commands & gameplay events (/reload)
                         - client_scripts/  : Dynamic tooltips, HUD, lang, keybinds & client visuals (F3+T)

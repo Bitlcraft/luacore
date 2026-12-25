@@ -120,4 +120,96 @@ public final class LuaCorePayloads {
             return TYPE;
         }
     }
+
+    /**
+     * Server/LAN Host -> Client offer listing the exact required LuaCore mods & SHA-256 hashes of this world.
+     * Triggers the modal consent screen on the joining client when mods are missing, mismatched, or local mods need isolation.
+     */
+    public record WorldModOfferPayload(String sessionId, String hostName, String requiredModsJson) implements CustomPacketPayload {
+        public static final Type<WorldModOfferPayload> TYPE = new Type<>(LuaCoreConstants.id("world_mod_offer"));
+        public static final StreamCodec<FriendlyByteBuf, WorldModOfferPayload> STREAM_CODEC = StreamCodec.of(
+                (buf, p) -> {
+                    buf.writeUtf(p.sessionId(), 64);
+                    buf.writeUtf(p.hostName(), 128);
+                    buf.writeUtf(p.requiredModsJson(), 524_288);
+                },
+                buf -> new WorldModOfferPayload(
+                        buf.readUtf(64),
+                        buf.readUtf(128),
+                        buf.readUtf(524_288)
+                )
+        );
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() {
+            return TYPE;
+        }
+    }
+
+    /**
+     * Client -> Server/LAN Host response to {@link WorldModOfferPayload}, requesting only the missing/mismatched mod IDs.
+     */
+    public record WorldModResponsePayload(String sessionId, boolean accepted, String requestedModIdsJson) implements CustomPacketPayload {
+        public static final Type<WorldModResponsePayload> TYPE = new Type<>(LuaCoreConstants.id("world_mod_response"));
+        public static final StreamCodec<FriendlyByteBuf, WorldModResponsePayload> STREAM_CODEC = StreamCodec.of(
+                (buf, p) -> {
+                    buf.writeUtf(p.sessionId(), 64);
+                    buf.writeBoolean(p.accepted());
+                    buf.writeUtf(p.requestedModIdsJson(), 131_072);
+                },
+                buf -> new WorldModResponsePayload(
+                        buf.readUtf(64),
+                        buf.readBoolean(),
+                        buf.readUtf(131_072)
+                )
+        );
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() {
+            return TYPE;
+        }
+    }
+
+    /**
+     * Server/LAN Host -> Client chunked `.luamod` archive stream for one required LuaCore mod.
+     */
+    public record RemoteModChunkPayload(
+            String sessionId,
+            String modId,
+            String sha256,
+            int modIndex,
+            int totalMods,
+            int chunkIndex,
+            int totalChunks,
+            byte[] chunkData
+    ) implements CustomPacketPayload {
+        public static final Type<RemoteModChunkPayload> TYPE = new Type<>(LuaCoreConstants.id("remote_mod_chunk"));
+        public static final StreamCodec<FriendlyByteBuf, RemoteModChunkPayload> STREAM_CODEC = StreamCodec.of(
+                (buf, p) -> {
+                    buf.writeUtf(p.sessionId(), 64);
+                    buf.writeUtf(p.modId(), 128);
+                    buf.writeUtf(p.sha256(), 128);
+                    buf.writeVarInt(p.modIndex());
+                    buf.writeVarInt(p.totalMods());
+                    buf.writeVarInt(p.chunkIndex());
+                    buf.writeVarInt(p.totalChunks());
+                    buf.writeByteArray(p.chunkData());
+                },
+                buf -> new RemoteModChunkPayload(
+                        buf.readUtf(64),
+                        buf.readUtf(128),
+                        buf.readUtf(128),
+                        buf.readVarInt(),
+                        buf.readVarInt(),
+                        buf.readVarInt(),
+                        buf.readVarInt(),
+                        buf.readByteArray(262_144)
+                )
+        );
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() {
+            return TYPE;
+        }
+    }
 }

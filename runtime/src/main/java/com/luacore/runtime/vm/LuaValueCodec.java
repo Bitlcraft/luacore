@@ -18,6 +18,10 @@ public final class LuaValueCodec {
 
     private LuaValueCodec() {}
 
+    public static LuaValue javaToLua(Object value) throws LuaError {
+        return toLua(value);
+    }
+
     public static LuaValue toLua(Object value) throws LuaError {
         if (value == null) {
             return Constants.NIL;
@@ -141,6 +145,19 @@ public final class LuaValueCodec {
             map.put(LuaUtf8.toJava(key), toJava(next.arg(2)));
         }
         return map;
+    }
+
+    public static List<Object> tableToList(LuaTable table) throws LuaError {
+        int len = table.length();
+        List<Object> list = new ArrayList<>(len);
+        for (int i = 1; i <= len; i++) {
+            list.add(toJava(table.rawget(i)));
+        }
+        return list;
+    }
+
+    public static boolean optBoolean(LuaTable table, String key, boolean fallback) {
+        return optBool(table, key, fallback);
     }
 
     public static Map<String, Object> tableToMap(LuaTable table) throws LuaError {

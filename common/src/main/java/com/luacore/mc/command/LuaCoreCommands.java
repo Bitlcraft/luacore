@@ -79,10 +79,11 @@ public final class LuaCoreCommands {
         var root = Commands.literal("luacore")
                 .then(Commands.literal("help").executes(ctx -> {
                     ctx.getSource().sendSuccess(() -> Component.literal(
-                            "LuaCore Commands: /luacore reload | reload_textures | hand | offhand | give | summon | encode_texture | packmode | dump | docs | profile | stage\n"
+                            "LuaCore Commands: /luacore mods | reload | reload_textures | hand | offhand | give | summon | encode_texture | packmode | dump | docs | profile | stage\n"
                                     + "Docs: https://bitlcraft.github.io/luacore/").withStyle(ChatFormatting.AQUA), false);
                     return 1;
                 }))
+                .then(Commands.literal("mods").executes(ctx -> listLuaMods(ctx.getSource())))
                 .then(Commands.literal("encode_texture")
                         .requires(src -> src.hasPermission(2))
                         .then(Commands.argument("asset_path", StringArgumentType.greedyString())
@@ -227,6 +228,27 @@ public final class LuaCoreCommands {
         for (String cmdName : LuaCoreMod.get().registeredBasicCommands()) {
             registerBasicCommandNode(dispatcher, cmdName);
         }
+    }
+
+    private static int listLuaMods(CommandSourceStack source) {
+        LuaCoreMod mod = LuaCoreMod.get();
+        var all = mod.modManager().allMods();
+        source.sendSuccess(() -> Component.literal("=== LuaCore Mods (" + all.size() + " total, "
+                + mod.modManager().activeMods().size() + " active) ===").withStyle(ChatFormatting.GOLD), false);
+        for (var c : all) {
+            ChatFormatting fmt = switch (c.status()) {
+                case ENABLED_NATIVE -> ChatFormatting.GREEN;
+                case ENABLED_DYNAMIC -> ChatFormatting.YELLOW;
+                case ENABLED_SCRIPT_ONLY -> ChatFormatting.AQUA;
+                case MISSING_DEPENDENCY, CONFLICT, ERROR -> ChatFormatting.RED;
+                default -> ChatFormatting.GRAY;
+            };
+            String extra = c.missingDependencies().isEmpty() ? ""
+                    : " [missing: " + String.join(", ", c.missingDependencies()) + "]";
+            source.sendSuccess(() -> Component.literal(" - " + c.name() + " (" + c.id() + " v" + c.version()
+                    + " #" + c.shortHash() + ") — " + c.status().enLabel() + extra).withStyle(fmt), false);
+        }
+        return all.size();
     }
 
     public static void registerBasicCommandNode(CommandDispatcher<CommandSourceStack> dispatcher, String cmdName) {

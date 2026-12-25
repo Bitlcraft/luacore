@@ -29,6 +29,8 @@ public abstract class HumanoidArmorLayerMixin<T extends LivingEntity, M extends 
             A model,
             CallbackInfo ci
     ) {
+        com.luacore.mc.LuaCoreMod mod = com.luacore.mc.LuaCoreMod.getOrNull();
+        if (mod != null && !mod.mainConfig().enableCustomArmorRendererMixin) return;
         ItemStack stack = livingEntity.getItemBySlot(slot);
         if (stack.isEmpty()) return;
         @SuppressWarnings("unchecked")

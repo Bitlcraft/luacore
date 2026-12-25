@@ -17,20 +17,32 @@ public final class ClassFilter {
             "java.lang.Process",
             "java.lang.ProcessBuilder",
             "java.lang.ClassLoader",
+            "java.lang.Class",
             "java.lang.Thread",
             "java.lang.System",
+            "java.lang.Module",
+            "java.lang.Compiler",
+            "java.lang.StackWalker",
+            "java.lang.foreign.",
+            "java.lang.instrument.",
             "java.lang.reflect.",
             "java.lang.invoke.",
             "java.io.",
             "java.nio.file.",
+            "java.nio.channels.",
             "java.net.",
             "java.security.",
+            "java.sql.",
             "javax.script.",
             "javax.naming.",
+            "javax.management.",
+            "javax.tools.",
+            "javax.net.",
             "sun.",
             "com.sun.",
             "jdk.",
             "org.spongepowered.asm.",
+            "org.objectweb.asm.",
             "cpw.mods.",
             "net.fabricmc.loader.impl."
     );
@@ -40,10 +52,36 @@ public final class ClassFilter {
             "com.mojang.",
             "com.luacore.api.",
             "net.neoforged.neoforge.event.",
-            "net.neoforged.fml.event."
+            "net.neoforged.fml.event.",
+            "net.neoforged.neoforge.",
+            "net.fabricmc.fabric.api.",
+            "java.util.Optional",
+            "java.util.UUID",
+            "java.util.ArrayList",
+            "java.util.HashMap",
+            "java.util.LinkedHashMap",
+            "java.util.HashSet",
+            "java.util.function.",
+            "java.lang.Math",
+            "java.lang.String",
+            "java.lang.StringBuilder",
+            "java.lang.Integer",
+            "java.lang.Long",
+            "java.lang.Float",
+            "java.lang.Double",
+            "java.lang.Boolean"
     );
 
     private final List<Rule> customRules = new ArrayList<>();
+    private volatile boolean autoAllowModClasses = false;
+
+    public void setAutoAllowModClasses(boolean autoAllow) {
+        this.autoAllowModClasses = autoAllow;
+    }
+
+    public boolean isAutoAllowModClasses() {
+        return autoAllowModClasses;
+    }
 
     public void allow(String prefix) {
         if (prefix != null && !prefix.isBlank()) {
@@ -110,6 +148,16 @@ public final class ClassFilter {
             if (matchesPrefix(target, allowed)) {
                 return true;
             }
+        }
+
+        // Optional universal mod addon mode: allow non-JDK/non-system third-party mod classes
+        // while keeping every hard JVM blacklist entry above strictly blocked!
+        if (autoAllowModClasses) {
+            if (target.startsWith("java.") || target.startsWith("javax.") || target.startsWith("jakarta.")
+                    || target.startsWith("sun.") || target.startsWith("com.sun.") || target.startsWith("jdk.")) {
+                return false;
+            }
+            return target.contains(".");
         }
 
         // Default-deny unknown JVM/system classes unless explicitly whitelisted

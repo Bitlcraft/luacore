@@ -73,8 +73,28 @@ public final class ServerPackSync {
         Map<String, byte[]> clientAssets = mod.virtualPacks().collectAllClientAssets();
         entries.putAll(clientAssets);
 
-        // 3. Server's client_scripts/*.lua (so clients with empty luacore/ still get tooltips, lang, HUD, JEI rules!)
+        // 3. Server's client_scripts/*.lua (both active LuaCore mods + legacy workspace!)
         int clientScriptCount = 0;
+        for (var luaMod : mod.modManager().activeMods()) {
+            if (luaMod.isLegacyWorkspace()) continue;
+            for (String rel : luaMod.listFilesUnder("client_scripts")) {
+                if (!rel.toLowerCase(Locale.ROOT).endsWith(".lua")) continue;
+                String subRel = rel.substring("client_scripts/".length());
+                var bytes = luaMod.readFileBytes(rel);
+                if (bytes.isPresent()) {
+                    entries.put("__luacore__/client_scripts/" + luaMod.id() + "/" + subRel, bytes.get());
+                    clientScriptCount++;
+                }
+            }
+            for (String rel : luaMod.listFilesUnder("lib")) {
+                if (!rel.toLowerCase(Locale.ROOT).endsWith(".lua")) continue;
+                String subRel = rel.substring("lib/".length());
+                var bytes = luaMod.readFileBytes(rel);
+                if (bytes.isPresent()) {
+                    entries.put("__luacore__/lib/" + subRel, bytes.get());
+                }
+            }
+        }
         Path clientDir = mod.folders().clientScriptsDir();
         if (Files.isDirectory(clientDir)) {
             try (Stream<Path> walk = Files.walk(clientDir)) {
@@ -230,13 +250,17 @@ public final class ServerPackSync {
     public static void onClientDisconnect() {
         INCOMING.clear();
         lastAppliedClientSha256 = "";
+        LanModSync.onClientDisconnect();
         LuaCoreMod mod = LuaCoreMod.getOrNull();
         if (mod != null) {
-            boolean hadRemote = mod.virtualPacks().hasRemoteServerAssets() || mod.contentManager().hasRemoteDefinitions();
+            boolean hadRemote = mod.virtualPacks().hasRemoteServerAssets()
+                    || mod.contentManager().hasRemoteDefinitions()
+                    || mod.modManager().isRemoteHostSessionActive();
             mod.virtualPacks().clearRemoteServerAssets();
             mod.contentManager().clearRemoteDefinitions();
             mod.clientSystems().clearRemoteViewerDefinitions();
             mod.clearRemoteClientScripts();
+            mod.clearRemoteHostModIsolation();
             if (hadRemote) {
                 mod.reloadClientScripts();
                 PlatformServices.INSTANCE.triggerClientResourceReload("Disconnected from LuaCore server");

@@ -36,7 +36,7 @@ public final class HudOverlayRenderer {
 
     private static void renderLayer(GuiGraphics graphics, String layer) {
         LuaCoreMod mod = LuaCoreMod.getOrNull();
-        if (mod == null) return;
+        if (mod == null || !mod.mainConfig().enableHudOverlay) return;
         Collection<HudWidgetSpec> widgets = mod.clientSystems().clientHudWidgets().values();
         if (widgets.isEmpty()) return;
 

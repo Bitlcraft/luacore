@@ -414,4 +414,165 @@ class LuaCoreRuntimeTest {
         assertTrue(cf.isAllowed("net.neoforged.neoforge.event.entity.living.LivingHealEvent"));
         assertFalse(cf.isAllowed("java.lang.Runtime"));
     }
+
+    @Test
+    void modloaderConfigDependenciesCollisionAndJavaBridge(@TempDir Path tempDir) throws Exception {
+        // 1. Main TOML config in config/luacore.toml (defaults true + roundtrip persistence)
+        var cfg = new com.luacore.runtime.config.LuaCoreMainConfig(tempDir);
+        cfg.loadOrCreate();
+        assertTrue(Files.isRegularFile(tempDir.resolve("config/luacore.toml")));
+        assertTrue(cfg.enableJeiIntegration);
+        assertTrue(cfg.enableCuriosIntegration);
+        assertTrue(cfg.enableTitleScreenModsButton);
+        assertTrue(cfg.enableLanModAutoDownload);
+        assertFalse(cfg.allowJavaBridgeForRemoteMods);
+
+        String tomlText = Files.readString(cfg.configFile());
+        assertTrue(tomlText.contains("[integrations]"));
+        assertTrue(tomlText.contains("FancyMenu"));
+
+        cfg.enableJeiIntegration = false;
+        cfg.maxLanDownloadMb = 64;
+        cfg.save();
+
+        var reloadedCfg = new com.luacore.runtime.config.LuaCoreMainConfig(tempDir);
+        reloadedCfg.loadOrCreate();
+        assertFalse(reloadedCfg.enableJeiIntegration);
+        assertEquals(64, reloadedCfg.maxLanDownloadMb);
+
+        // 2. Semver matching (including NeoForge/Fabric real version strings)
+        assertTrue(com.luacore.runtime.modloader.SemverMatcher.matches("21.1.268", ">=21.1.0"));
+        assertTrue(com.luacore.runtime.modloader.SemverMatcher.matches("9.5.1+1.21.1", "^9.0.0"));
+        assertTrue(com.luacore.runtime.modloader.SemverMatcher.matches("2.0.0-alpha.1", ">=2.0.0-alpha.1"));
+        assertFalse(com.luacore.runtime.modloader.SemverMatcher.matches("5.1.0", ">=6.0.0"));
+
+        // 3. LuaModManager: luacore.mod.lua discovery, topological dependency ordering, missing dependency blocking
+        Path lcRoot = tempDir.resolve("luacore");
+        Path baseDir = lcRoot.resolve("mods/core_lib");
+        Files.createDirectories(baseDir.resolve("server_scripts"));
+        Files.writeString(baseDir.resolve("luacore.mod.lua"), """
+                return {
+                    id = "core_lib",
+                    name = "Core Lib",
+                    version = "1.2.0",
+                    authors = { "Bitlcraft" },
+                    description = "Base library mod",
+                    config_schema = {
+                        { key = "power", type = "int", default = 42, min = 1, max = 100, label = "Power" }
+                    }
+                }
+                """);
+        Files.writeString(baseDir.resolve("server_scripts/init.lua"), """
+                luacore.api.export("core_lib", {
+                    triple = function(x) return x * 3 end,
+                    cfg_power = function() return luacore.config.get("core_lib", "power") end
+                })
+                """);
+
+        Path addonDir = lcRoot.resolve("mods/cool_addon");
+        Files.createDirectories(addonDir.resolve("server_scripts"));
+        Files.writeString(addonDir.resolve("luacore.mod.lua"), """
+                return {
+                    id = "cool_addon",
+                    name = "Cool Addon",
+                    version = "1.0.0",
+                    authors = { "Tester" },
+                    description = "Depends on core_lib and create",
+                    dependencies = {
+                        core_lib = ">=1.0.0",
+                        create = ">=6.0.0"
+                    }
+                }
+                """);
+        Files.writeString(addonDir.resolve("server_scripts/use.lua"), """
+                local api = luacore.api.get("core_lib")
+                luacore.shared.addon_result = api.triple(7)
+                """);
+
+        var mm = new com.luacore.runtime.modloader.LuaModManager(lcRoot);
+        // Without 'create' -> cool_addon MUST be blocked with MISSING_DEPENDENCY!
+        mm.discoverAndResolve(id -> false, id -> "0.0.0");
+        assertEquals(1, mm.activeMods().size());
+        assertEquals("core_lib", mm.activeMods().get(0).id());
+        assertEquals(1, mm.problemMods().size());
+        assertEquals(com.luacore.runtime.modloader.LuaModContainer.Status.MISSING_DEPENDENCY, mm.problemMods().get(0).status());
+
+        // With 'create 6.0.4' -> BOTH active, and core_lib MUST load BEFORE cool_addon!
+        mm.discoverAndResolve(id -> "create".equals(id), id -> "create".equals(id) ? "6.0.4" : "0.0.0");
+        assertEquals(2, mm.activeMods().size());
+        assertEquals("core_lib", mm.activeMods().get(0).id());
+        assertEquals("cool_addon", mm.activeMods().get(1).id());
+        assertEquals(42, mm.getModConfigValue("core_lib", "power"));
+
+        // Pack core_lib into .luamod bytes & verify deterministic SHA-256 + collision-safe LAN install!
+        var coreMod = mm.findActiveById("core_lib").orElseThrow();
+        byte[] packed = coreMod.exportToLuamodBytes();
+        var sameRes = mm.installDownloadedMod("core_lib", coreMod.sha256(), packed, id -> "create".equals(id), id -> "6.0.4");
+        assertTrue(sameRes.alreadyExisted());
+        assertFalse(sameRes.renamedForCollision());
+
+        // Now modify core_lib content slightly to simulate a DIFFERENT version with the SAME mod id!
+        Files.writeString(baseDir.resolve("luacore.mod.lua"), """
+                return {
+                    id = "core_lib",
+                    name = "Core Lib",
+                    version = "1.3.0",
+                    authors = { "Bitlcraft" },
+                    description = "Updated version"
+                }
+                """);
+        mm.discoverAndResolve(id -> "create".equals(id), id -> "6.0.4");
+        var updatedCore = mm.findActiveById("core_lib").orElseThrow();
+        assertNotEquals(coreMod.sha256(), updatedCore.sha256());
+
+        // Installing the older host packed bytes MUST NOT overwrite local folder — it MUST append `_XXXXXX.luamod`!
+        var collisionRes = mm.installDownloadedMod("core_lib", coreMod.sha256(), packed, id -> "create".equals(id), id -> "6.0.4");
+        assertFalse(collisionRes.alreadyExisted());
+        assertTrue(collisionRes.renamedForCollision());
+        String savedName = collisionRes.savedPath().getFileName().toString();
+        assertTrue(savedName.matches("^core_lib_[A-Za-z0-9]{6}\\.luamod$"), "Unexpected collision filename: " + savedName);
+
+        // Foreign host isolation: allow ONLY the older host SHA -> updated local folder + cool_addon are ISOLATED_REMOTE!
+        mm.activateRemoteHostSession(Map.of("core_lib", coreMod.sha256()));
+        mm.resolveStatusesAndOrder(id -> "create".equals(id), id -> "6.0.4");
+        assertEquals(1, mm.activeMods().size());
+        assertEquals(coreMod.sha256(), mm.activeMods().get(0).sha256());
+
+        mm.clearRemoteHostSession();
+        mm.resolveStatusesAndOrder(id -> "create".equals(id), id -> "6.0.4");
+
+        // 4. Universal Java Interop Bridge (`luacore.java`) + sandbox + `luacore.api`
+        LuaCoreRuntime rt = new LuaCoreRuntime(lcRoot.resolve("config"), false);
+        rt.classFilter().setAutoAllowModClasses(true);
+
+        // Execute active mod scripts & verify cross-mod luacore.api!
+        var loadRes = rt.loadModScripts(lcRoot, ScriptSide.SERVER, mm, "default", id -> "create".equals(id));
+        assertTrue(loadRes.ok(), "Errors: " + loadRes.errors());
+        assertEquals(21, rt.sharedTable().rawget("addon_result").toInteger());
+
+        // Test Java class loading, static call, constructor, method calls, and dynamic interface proxy!
+        LuaValue javaRes = rt.eval("test_java.lua", """
+                local UUID = luacore.java.load_class("java.util.UUID")
+                local u = UUID.fromString("00000000-0000-0000-0000-000000000001")
+                local SB = luacore.java.load_class("java.lang.StringBuilder")
+                local sb = SB.new("Hello ")
+                sb:append("LuaCore")
+                local okRuntime, _ = pcall(function()
+                    return luacore.java.load_class("java.lang.Runtime")
+                end)
+                local okIo, _ = pcall(function()
+                    return luacore.java.load_class("java.io.File")
+                end)
+                return sb:toString() .. "|" .. tostring(u:getLeastSignificantBits()) .. "|" .. tostring(okRuntime) .. "|" .. tostring(okIo)
+                """, ScriptSide.SERVER);
+        assertEquals("Hello LuaCore|1|false|false", LuaUtf8.toJava(javaRes));
+
+        // Test remote LAN security gate blocks luacore.java cleanly!
+        rt.javaBridge().setSecurityGate(() -> "remote LAN mod blocked");
+        LuaValue blockedRes = rt.eval("test_gate.lua", """
+                local ok, err = pcall(function() return luacore.java.load_class("java.util.UUID") end)
+                return tostring(ok) .. "|" .. tostring(err)
+                """, ScriptSide.SERVER);
+        assertTrue(LuaUtf8.toJava(blockedRes).startsWith("false|"));
+    }
 }

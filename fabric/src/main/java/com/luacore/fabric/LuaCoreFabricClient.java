@@ -12,6 +12,9 @@ import com.luacore.mc.client.ClientSystems;
 import com.luacore.mc.client.DynamicBlockEntityRenderer;
 import com.luacore.mc.client.DynamicMenuScreen;
 import com.luacore.mc.client.HudOverlayRenderer;
+import com.luacore.mc.client.LuaCoreToast;
+import com.luacore.mc.client.RemoteModsOfferScreen;
+import com.luacore.mc.client.ScreenCustomizationManager;
 import com.luacore.mc.client.entity.LuaCoreEntityRenderer;
 import com.luacore.mc.client.entity.LuaCoreProjectileRenderer;
 import com.luacore.mc.client.model.BlockbenchItemRenderer;
@@ -19,6 +22,7 @@ import com.luacore.mc.client.model.BlockbenchModelManager;
 import com.luacore.mc.content.LuaCoreBlockEntity;
 import com.luacore.mc.content.LuaCoreDataComponents;
 import com.luacore.mc.entity.LuaCoreProjectileEntity;
+import com.luacore.mc.net.LanModSync;
 import com.luacore.mc.net.LuaCorePayloads;
 import com.luacore.mc.net.ServerPackSync;
 import com.luacore.runtime.callback.LiveCallbackRegistry;
@@ -40,6 +44,7 @@ import net.fabricmc.fabric.api.client.rendering.v1.ColorProviderRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.EntityRendererRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
+import net.fabricmc.fabric.api.client.screen.v1.Screens;
 import net.fabricmc.fabric.api.resource.ResourceManagerHelper;
 import net.fabricmc.fabric.api.resource.SimpleSynchronousResourceReloadListener;
 import net.minecraft.client.KeyMapping;
@@ -182,14 +187,20 @@ public final class LuaCoreFabricClient implements ClientModInitializer {
             }, tintedBlocks.toArray(Block[]::new));
         }
 
-        ClientLifecycleEvents.CLIENT_STARTED.register(client ->
-                ClientRuntimeHelper.applySafeWindowIcon(mod, mod.config().client().windowIcon));
+        ClientLifecycleEvents.CLIENT_STARTED.register(client -> {
+            if (mod.mainConfig().enableCustomWindowBranding) {
+                ClientRuntimeHelper.applySafeWindowIcon(mod, mod.mainConfig().windowIcon);
+            }
+        });
 
-        if (FabricLoader.getInstance().isModLoaded("trinkets")) {
+        if (mod.mainConfig().enableTrinketsIntegration && FabricLoader.getInstance().isModLoaded("trinkets")) {
             com.luacore.fabric.compat.TrinketsClientCompatFabric.initClient(mod);
         }
 
-        // 5. Keybinds (`luacore.keybinds.register(...)`)
+        // 5. Screen customization API, LAN offer UI hooks & Keybinds (`luacore.keybinds.register(...)`)
+        ScreenCustomizationManager.installLuaBindings(mod);
+        mod.clientSystems().setClientScreenResetHook(ScreenCustomizationManager::resetClientHooks);
+        registerLanOfferUiHooks();
         mod.reloadClientScripts();
         for (ClientSystems.KeybindSpec spec : mod.clientSystems().keybinds()) {
             KeyMapping km = KeyBindingHelper.registerKeyBinding(
@@ -226,12 +237,24 @@ public final class LuaCoreFabricClient implements ClientModInitializer {
             }
         });
 
-        // 7. HUD ingame + screen overlays & dynamic tooltips
+        // 7. HUD ingame + screen overlays, Title/Pause/CreateWorld hooks & dynamic tooltips
         HudRenderCallback.EVENT.register((guiGraphics, tickCounter) ->
                 HudOverlayRenderer.renderIngame(guiGraphics));
-        ScreenEvents.AFTER_INIT.register((client, screen, scaledWidth, scaledHeight) ->
-                ScreenEvents.afterRender(screen).register((scr, graphics, mouseX, mouseY, tickDelta) ->
-                        HudOverlayRenderer.renderScreen(graphics)));
+        ScreenEvents.AFTER_INIT.register((client, screen, scaledWidth, scaledHeight) -> {
+            var buttons = Screens.getButtons(screen);
+            ScreenCustomizationManager.onScreenInit(
+                    screen,
+                    buttons::add,
+                    el -> {
+                        if (el instanceof net.minecraft.client.gui.components.AbstractWidget aw) buttons.remove(aw);
+                    },
+                    buttons
+            );
+            ScreenEvents.afterRender(screen).register((scr, graphics, mouseX, mouseY, tickDelta) -> {
+                ScreenCustomizationManager.onScreenRenderPost(scr, graphics, mouseX, mouseY, tickDelta);
+                HudOverlayRenderer.renderScreen(graphics);
+            });
+        });
 
         ItemTooltipCallback.EVENT.register((stack, tooltipContext, tooltipType, lines) ->
                 ClientRuntimeHelper.applyTooltipRules(mod, stack, lines, tooltipType.isAdvanced()));
@@ -270,6 +293,12 @@ public final class LuaCoreFabricClient implements ClientModInitializer {
         ClientPlayNetworking.registerGlobalReceiver(LuaCorePayloads.ForceTextureReloadPayload.TYPE, (payload, ctx) ->
                 ctx.client().execute(() -> ServerPackSync.handleForceReloadOnClient(payload)));
 
+        ClientPlayNetworking.registerGlobalReceiver(LuaCorePayloads.WorldModOfferPayload.TYPE, (payload, ctx) ->
+                ctx.client().execute(() -> LanModSync.handleOfferOnClient(payload)));
+
+        ClientPlayNetworking.registerGlobalReceiver(LuaCorePayloads.RemoteModChunkPayload.TYPE, (payload, ctx) ->
+                ctx.client().execute(() -> LanModSync.handleRemoteModChunkOnClient(payload)));
+
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) ->
                 client.execute(ServerPackSync::onClientDisconnect));
     }
@@ -285,6 +314,46 @@ public final class LuaCoreFabricClient implements ClientModInitializer {
                 mc.reloadResourcePacks();
             });
         }
+    }
+
+    public static void disconnectFromServer(net.minecraft.network.chat.Component reason) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc != null) {
+            mc.execute(() -> {
+                if (mc.getConnection() != null) {
+                    mc.getConnection().getConnection().disconnect(reason);
+                }
+            });
+        }
+    }
+
+    public static void showToast(
+            net.minecraft.network.chat.Component title,
+            net.minecraft.network.chat.Component subtitle,
+            net.minecraft.world.item.ItemStack icon
+    ) {
+        LuaCoreToast.show(title, subtitle, icon, 4500L);
+    }
+
+    private static void registerLanOfferUiHooks() {
+        LanModSync.registerClientUiHooks(
+                offer -> {
+                    Minecraft mc = Minecraft.getInstance();
+                    if (mc != null) mc.execute(() -> mc.setScreen(new RemoteModsOfferScreen(offer)));
+                },
+                progress -> {
+                    Minecraft mc = Minecraft.getInstance();
+                    if (mc != null) mc.execute(() -> {
+                        if (mc.screen instanceof RemoteModsOfferScreen rs) rs.updateProgress(progress);
+                    });
+                },
+                () -> {
+                    Minecraft mc = Minecraft.getInstance();
+                    if (mc != null) mc.execute(() -> {
+                        if (mc.screen instanceof RemoteModsOfferScreen) mc.setScreen(null);
+                    });
+                }
+        );
     }
 
     public static void sendToServer(CustomPacketPayload payload) {

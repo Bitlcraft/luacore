@@ -84,7 +84,8 @@ public final class LuaCoreFabric implements ModInitializer {
     public void onInitialize() {
         LuaCoreMod mod = LuaCoreMod.init();
         registerContentAndCarriers(mod);
-        if (FabricLoader.getInstance().isModLoaded("trinkets")) {
+        mod.onBootRegistriesFinished();
+        if (mod.mainConfig().enableTrinketsIntegration && FabricLoader.getInstance().isModLoaded("trinkets")) {
             com.luacore.fabric.compat.TrinketsCompatFabric.initCommon(mod);
         }
         registerNetworking();
@@ -375,6 +376,13 @@ public final class LuaCoreFabric implements ModInitializer {
         PayloadTypeRegistry.playS2C().register(LuaCorePayloads.DynamicContentSyncPayload.TYPE, LuaCorePayloads.DynamicContentSyncPayload.STREAM_CODEC);
         PayloadTypeRegistry.playS2C().register(LuaCorePayloads.ServerPackChunkPayload.TYPE, LuaCorePayloads.ServerPackChunkPayload.STREAM_CODEC);
         PayloadTypeRegistry.playS2C().register(LuaCorePayloads.ForceTextureReloadPayload.TYPE, LuaCorePayloads.ForceTextureReloadPayload.STREAM_CODEC);
+        PayloadTypeRegistry.playS2C().register(LuaCorePayloads.WorldModOfferPayload.TYPE, LuaCorePayloads.WorldModOfferPayload.STREAM_CODEC);
+        PayloadTypeRegistry.playC2S().register(LuaCorePayloads.WorldModResponsePayload.TYPE, LuaCorePayloads.WorldModResponsePayload.STREAM_CODEC);
+        PayloadTypeRegistry.playS2C().register(LuaCorePayloads.RemoteModChunkPayload.TYPE, LuaCorePayloads.RemoteModChunkPayload.STREAM_CODEC);
+
+        ServerPlayNetworking.registerGlobalReceiver(LuaCorePayloads.WorldModResponsePayload.TYPE, (payload, ctx) ->
+                ctx.server().execute(() ->
+                        com.luacore.mc.net.LanModSync.handleClientResponseOnServer(LuaCoreMod.get(), ctx.player(), payload)));
 
         ServerPlayNetworking.registerGlobalReceiver(LuaCorePayloads.CustomDataPayload.TYPE, (payload, ctx) ->
                 ctx.server().execute(() -> {

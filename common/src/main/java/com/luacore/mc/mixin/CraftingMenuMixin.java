@@ -37,7 +37,7 @@ public abstract class CraftingMenuMixin {
         RecipeHolder<?> used = resultSlots.getRecipeUsed();
         if (used == null) return;
         LuaCoreMod mod = LuaCoreMod.getOrNull();
-        if (mod == null) return;
+        if (mod == null || !mod.mainConfig().enableCraftingAndResultMixins) return;
         String requiredStage = mod.recipeEngine().requiredStageForRecipe(used.id().toString());
         if (requiredStage != null && !mod.runtime().stageStore().has(serverPlayer.getUUID(), requiredStage)) {
             resultSlots.setItem(0, ItemStack.EMPTY);

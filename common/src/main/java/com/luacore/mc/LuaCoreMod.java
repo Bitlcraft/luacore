@@ -1,6 +1,7 @@
 package com.luacore.mc;
 
 import com.luacore.mc.api.LuaCorePlugin;
+import com.luacore.mc.bridge.AddonBridge;
 import com.luacore.mc.bridge.ItemBridge;
 import com.luacore.mc.bridge.TextBridge;
 import com.luacore.mc.bridge.WorldBridge;
@@ -13,13 +14,17 @@ import com.luacore.mc.data.RecipeEngine;
 import com.luacore.mc.data.StructureEngine;
 import com.luacore.mc.data.TagEngine;
 import com.luacore.mc.data.VanillaGameplayEngine;
+import com.luacore.mc.data.WorldModsStorage;
 import com.luacore.mc.data.WorldgenEngine;
 import com.luacore.mc.pack.VirtualPackManager;
 import com.luacore.mc.platform.PlatformServices;
+import com.luacore.runtime.config.LuaCoreMainConfig;
 import com.luacore.runtime.docs.DocModel;
 import com.luacore.runtime.docs.LuaLSStubGenerator;
 import com.luacore.runtime.docs.OfflineHtmlDocGenerator;
 import com.luacore.runtime.event.EventPriority;
+import com.luacore.runtime.modloader.LuaModContainer;
+import com.luacore.runtime.modloader.LuaModManager;
 import com.luacore.runtime.script.ScriptFileWatcher;
 import com.luacore.runtime.script.ScriptSide;
 import com.luacore.runtime.vm.LuaCoreRuntime;
@@ -47,10 +52,14 @@ public final class LuaCoreMod {
     private record ScheduledTask(int ticksRemaining, LuaFunction callback) {}
 
     private final LuaCoreFolders folders;
+    private final LuaCoreMainConfig mainConfig;
     private final LuaCoreConfig config;
+    private final LuaModManager modManager;
+    private final WorldModsStorage worldModsStorage;
     private final VirtualPackManager virtualPacks;
     private final LuaCoreRuntime runtime;
     private final ContentManager contentManager;
+    private final AddonBridge addonBridge;
     private final RecipeEngine recipeEngine;
     private final TagEngine tagEngine;
     private final LootEngine lootEngine;
@@ -75,18 +84,22 @@ public final class LuaCoreMod {
         this.folders = new LuaCoreFolders(platform.gameDir());
         this.folders.ensureCreated();
 
+        this.mainConfig = new LuaCoreMainConfig(platform.gameDir());
+        this.mainConfig.loadOrCreate();
+
         this.config = new LuaCoreConfig(folders);
         this.config.loadOrCreate();
+        this.config.syncFromMainConfig(mainConfig);
 
+        this.modManager = new LuaModManager(folders.root());
+        this.worldModsStorage = new WorldModsStorage();
         this.virtualPacks = new VirtualPackManager(folders);
         this.runtime = new LuaCoreRuntime(folders.configDir(), platform.isFabricFluidDroplets());
-        this.runtime.watchdog().setLimits(
-                config.common().maxInstructionsPerCall,
-                config.common().maxMillisPerCall
-        );
 
         this.contentManager = new ContentManager(runtime, virtualPacks);
+        this.contentManager.bindModManager(modManager);
         ItemBridge.bindContentManager(contentManager);
+        this.addonBridge = new AddonBridge(runtime, modManager, virtualPacks);
 
         this.recipeEngine = new RecipeEngine(runtime, virtualPacks);
         this.tagEngine = new TagEngine(runtime, virtualPacks);
@@ -97,15 +110,51 @@ public final class LuaCoreMod {
         this.vanillaGameplay = new VanillaGameplayEngine(runtime);
         this.clientSystems = new ClientSystems(runtime, folders);
 
+        applyMainConfigLive();
+        configureJavaBridgeSecurity();
+
         installCoreLuaApi();
         discoverAndInitPlugins();
 
-        if (platform.isClientSide() && config.client().applyDefaultOptionsOnce) {
+        if (platform.isClientSide() && mainConfig.applyDefaultOptionsOnce) {
             clientSystems.applyDefaultOptionsOnce(platform.gameDir());
         }
-        if (config.dev().profileOnBoot) {
+        if (mainConfig.profileOnBoot) {
             runtime.profiler().start();
         }
+    }
+
+    public void applyMainConfigLive() {
+        config.syncFromMainConfig(mainConfig);
+        runtime.watchdog().setLimits(mainConfig.maxInstructionsPerCall, mainConfig.maxMillisPerCall);
+        runtime.eventBus().setCircuitBreakerThreshold(mainConfig.eventErrorCircuitBreakerLimit);
+        runtime.classFilter().setAutoAllowModClasses(mainConfig.autoAllowLoadedModPackages);
+        modManager.configure(
+                mainConfig.enableLegacyRootWorkspace,
+                mainConfig.enableLuaModsFolder,
+                mainConfig.checkModDependencies,
+                PlatformServices.INSTANCE.isClientSide()
+        );
+    }
+
+    private void configureJavaBridgeSecurity() {
+        runtime.javaBridge().setSecurityGate(() -> {
+            if (!mainConfig.enableJavaReflectionBridge) {
+                return "disabled in config/luacore.toml (addon_bridge_and_sandbox.enable_java_reflection_bridge = false)";
+            }
+            LuaModContainer active = modManager.activeModContext();
+            if (active != null && active.isDownloadedFromServer() && !mainConfig.allowJavaBridgeForRemoteMods) {
+                return "remote/LAN mod '" + active.id() + "' is not permitted to use luacore.java (enable networking_and_lan.allow_java_bridge_for_remote_mods in config/luacore.toml if you trust this host)";
+            }
+            if (modManager.isRemoteHostSessionActive() && !mainConfig.allowJavaBridgeForRemoteMods) {
+                return "luacore.java is disabled during remote LAN/server sessions for safety";
+            }
+            return null;
+        });
+        runtime.javaBridge().setUsageRecorder(cls -> {
+            LuaModContainer active = modManager.activeModContext();
+            if (active != null) active.markUsesJavaBridge();
+        });
     }
 
     public static synchronized LuaCoreMod init() {
@@ -130,6 +179,7 @@ public final class LuaCoreMod {
 
     private void installCoreLuaApi() {
         contentManager.installLuaBindings();
+        addonBridge.installLuaBindings();
         recipeEngine.installLuaBindings();
         tagEngine.installLuaBindings();
         lootEngine.installLuaBindings();
@@ -182,6 +232,7 @@ public final class LuaCoreMod {
         // luacore.native (reloadable loader native events escape hatch!)
         LuaTable nativeTbl = new LuaTable();
         nativeTbl.rawset("on", LibFunction.createV((s, args) -> {
+            if (!mainConfig.enableNativeEventBridge) return Constants.FALSE;
             String cls;
             String prio = "NORMAL";
             LuaFunction fn;
@@ -251,23 +302,53 @@ public final class LuaCoreMod {
     }
 
     public void runStartupScripts() {
-        String mode = config.common().packMode;
+        String mode = mainConfig.packMode;
         var isLoaded = (java.util.function.Predicate<String>) PlatformServices.INSTANCE::isModLoaded;
+        var modVer = (java.util.function.Function<String, String>) PlatformServices.INSTANCE::getModVersion;
+
+        modManager.discoverAndResolve(isLoaded, modVer);
+        for (LuaModContainer m : modManager.activeMods()) {
+            m.clearRegisteredContent();
+            for (String pkg : m.manifest().javaPackages()) {
+                runtime.classFilter().allow(pkg);
+            }
+        }
+        mountActiveModPacks();
 
         contentManager.generateCarrierFallbackModels();
-        var startupRes = runtime.loadScriptsForSide(folders.root(), ScriptSide.STARTUP, mode, isLoaded);
-        var contentRes = runtime.loadScriptsForSide(folders.root(), ScriptSide.CONTENT, mode, isLoaded);
+        var startupRes = runtime.loadModScripts(folders.root(), ScriptSide.STARTUP, modManager, mode, isLoaded);
+        var contentRes = runtime.loadModScripts(folders.root(), ScriptSide.CONTENT, modManager, mode, isLoaded);
         contentManager.generateCarrierFallbackModels();
         flushContentTagsIntoTagEngine();
         contentManager.populateDefaultLangFallbacks(clientSystems);
         contentManager.generateBlockLootTables();
+        addonBridge.rebuildAllSoundsJson();
 
         runtime.dispatchLuaEvent("startup.init", null, false, new LuaTable());
+        if (mainConfig.logDiscoveredMods) {
+            LuaCoreConstants.LOG.info("LuaCore Modloader discovered {} LuaCore mod(s) ({} active, {} with dependency/load issues).",
+                    modManager.allMods().size(), modManager.activeMods().size(), modManager.problemMods().size());
+            for (LuaModContainer c : modManager.allMods()) {
+                LuaCoreConstants.LOG.info("  - {} v{} [{}] #{} ({})",
+                        c.id(), c.version(), c.status().enLabel(), c.shortHash(), c.sourcePath().getFileName());
+            }
+        }
         LuaCoreConstants.LOG.info("LuaCore startup complete: {} startup scripts, {} content scripts ({} items, {} blocks, {} entities, {} fluids, {} portals, {} menus).",
                 startupRes.scriptsLoaded(), contentRes.scriptsLoaded(),
                 contentManager.allItems().size(), contentManager.allBlocks().size(),
                 contentManager.allEntities().size(), contentManager.allFluids().size(),
                 contentManager.allPortals().size(), contentManager.allMenus().size());
+    }
+
+    public void mountActiveModPacks() {
+        Map<String, byte[]> modAssets = modManager.collectActivePackFiles("assets");
+        Map<String, byte[]> modData = modManager.collectActivePackFiles("data");
+        virtualPacks.setModPackFiles(modAssets, modData);
+    }
+
+    public void onBootRegistriesFinished() {
+        contentManager.finishBootPhase();
+        modManager.markBootCompleted(contentManager.allNativeBootIds());
     }
 
     private void flushContentTagsIntoTagEngine() {
@@ -290,8 +371,14 @@ public final class LuaCoreMod {
     public void onServerStarting(MinecraftServer server) {
         this.activeServer = server;
         WorldBridge.attachSavedData(LuaCoreSavedData.attach(server, runtime.stageStore()));
-        contentManager.finishBootPhase();
+        onBootRegistriesFinished();
+        worldModsStorage.attachToWorld(server, modManager);
+        modManager.resolveStatusesAndOrder(PlatformServices.INSTANCE::isModLoaded, PlatformServices.INSTANCE::getModVersion);
+        mountActiveModPacks();
         reloadServerScripts(server);
+        if (PlatformServices.INSTANCE.isClientSide() && modManager.hasWorldModOverride()) {
+            reloadClientScripts();
+        }
         startFileWatcherIfEnabled();
 
         LuaTable payload = new LuaTable();
@@ -304,6 +391,9 @@ public final class LuaCoreMod {
         payload.rawset("server", WorldBridge.wrapServer(server));
         runtime.dispatchLuaEvent("server.unloaded", null, false, payload);
         WorldBridge.detachSavedData();
+        worldModsStorage.detachFromWorld(modManager);
+        modManager.resolveStatusesAndOrder(PlatformServices.INSTANCE::isModLoaded, PlatformServices.INSTANCE::getModVersion);
+        mountActiveModPacks();
         if (fileWatcher != null) {
             fileWatcher.close();
             fileWatcher = null;
@@ -382,17 +472,24 @@ public final class LuaCoreMod {
         vanillaGameplay.reset();
         clientSystems.resetServerSyncable();
 
-        String mode = config.common().packMode;
+        String mode = mainConfig.packMode;
         var isLoaded = (java.util.function.Predicate<String>) PlatformServices.INSTANCE::isModLoaded;
 
-        // Reload content scripts in Hot-Reload mode (updates ALL callbacks + activates any newly added dynamic items/blocks/entities/menus!)
-        runtime.loadScriptsForSide(folders.root(), ScriptSide.CONTENT, mode, isLoaded);
+        // Reload content scripts across all active mods in Hot-Reload mode!
+        contentManager.clearDynamicOnlyDefinitions();
+        addonBridge.clearCustomSounds();
+        for (LuaModContainer m : modManager.activeMods()) {
+            m.clearRegisteredContent();
+        }
+        runtime.loadModScripts(folders.root(), ScriptSide.CONTENT, modManager, mode, isLoaded);
         contentManager.generateCarrierFallbackModels();
         flushContentTagsIntoTagEngine();
         contentManager.populateDefaultLangFallbacks(clientSystems);
         contentManager.generateBlockLootTables();
         contentManager.generateEntityBiomeSpawns();
-        var serverRes = runtime.loadScriptsForSide(folders.root(), ScriptSide.SERVER, mode, isLoaded);
+        addonBridge.rebuildAllSoundsJson();
+        var serverRes = runtime.loadModScripts(folders.root(), ScriptSide.SERVER, modManager, mode, isLoaded);
+        modManager.refreshRuntimeStatuses(contentManager.allNativeBootIds());
 
         // Fire data generation events
         runtime.dispatchLuaEvent("server.recipes", null, false, new LuaTable());
@@ -426,8 +523,8 @@ public final class LuaCoreMod {
     public void reloadClientScripts() {
         PlatformServices.INSTANCE.clearNativeEvents(ScriptSide.CLIENT);
         clientSystems.resetClientOnly();
-        String mode = config.common().packMode;
-        var res = runtime.loadScriptsForSide(folders.root(), ScriptSide.CLIENT, mode, PlatformServices.INSTANCE::isModLoaded);
+        String mode = mainConfig.packMode;
+        var res = runtime.loadModScripts(folders.root(), ScriptSide.CLIENT, modManager, mode, PlatformServices.INSTANCE::isModLoaded);
         int totalLoaded = res.scriptsLoaded();
         Path remoteRoot = activeRemoteScriptsRoot;
         if (remoteRoot != null && Files.isDirectory(remoteRoot)) {
@@ -435,8 +532,73 @@ public final class LuaCoreMod {
             totalLoaded += remoteRes.scriptsLoaded();
         }
         runtime.dispatchLuaEvent("client.reload", null, false, new LuaTable());
-        com.luacore.mc.compat.jei.LuaCoreJeiBridge.refreshIfLoaded();
+        if (mainConfig.enableJeiIntegration) {
+            com.luacore.mc.compat.jei.LuaCoreJeiBridge.refreshIfLoaded();
+        }
         LuaCoreConstants.LOG.info("Reloaded {} client scripts.", totalLoaded);
+    }
+
+    /**
+     * Re-scans `luacore/mods/`, resolves dependencies, mounts active mod assets/data,
+     * hot-reloads content & client scripts, and refreshes resources (invoked from LuaModsScreen!).
+     */
+    public synchronized void reloadAllModsFromGui() {
+        mainConfig.loadOrCreate();
+        applyMainConfigLive();
+        modManager.discoverAndResolve(PlatformServices.INSTANCE::isModLoaded, PlatformServices.INSTANCE::getModVersion);
+        mountActiveModPacks();
+        contentManager.clearDynamicOnlyDefinitions();
+        addonBridge.clearCustomSounds();
+        for (LuaModContainer m : modManager.activeMods()) {
+            m.clearRegisteredContent();
+        }
+        runtime.loadModScripts(folders.root(), ScriptSide.CONTENT, modManager, mainConfig.packMode, PlatformServices.INSTANCE::isModLoaded);
+        contentManager.generateCarrierFallbackModels();
+        contentManager.populateDefaultLangFallbacks(clientSystems);
+        addonBridge.rebuildAllSoundsJson();
+        modManager.refreshRuntimeStatuses(contentManager.allNativeBootIds());
+        if (PlatformServices.INSTANCE.isClientSide()) {
+            reloadClientScripts();
+            PlatformServices.INSTANCE.triggerClientResourceReload("LuaCore Mods reloaded");
+        }
+    }
+
+    /**
+     * Isolates the client strictly to the host world's required LuaCore mods + SHA-256 hashes
+     * so extra personal content mods on Client B NEVER bleed into Client A's LAN world!
+     */
+    public synchronized void applyRemoteHostModIsolation(Map<String, String> requiredIdToSha256) {
+        if (mainConfig.enforceHostModIsolation) {
+            modManager.activateRemoteHostSession(requiredIdToSha256);
+            virtualPacks.setRemoteIsolationActive(true);
+        }
+        modManager.discoverAndResolve(PlatformServices.INSTANCE::isModLoaded, PlatformServices.INSTANCE::getModVersion);
+        mountActiveModPacks();
+        contentManager.clearDynamicOnlyDefinitions();
+        addonBridge.clearCustomSounds();
+        runtime.loadModScripts(folders.root(), ScriptSide.CONTENT, modManager, mainConfig.packMode, PlatformServices.INSTANCE::isModLoaded);
+        contentManager.generateCarrierFallbackModels();
+        contentManager.populateDefaultLangFallbacks(clientSystems);
+        addonBridge.rebuildAllSoundsJson();
+        modManager.refreshRuntimeStatuses(contentManager.allNativeBootIds());
+        if (PlatformServices.INSTANCE.isClientSide()) {
+            reloadClientScripts();
+        }
+    }
+
+    public synchronized void clearRemoteHostModIsolation() {
+        if (!modManager.isRemoteHostSessionActive()) return;
+        modManager.clearRemoteHostSession();
+        virtualPacks.setRemoteIsolationActive(false);
+        modManager.discoverAndResolve(PlatformServices.INSTANCE::isModLoaded, PlatformServices.INSTANCE::getModVersion);
+        mountActiveModPacks();
+        contentManager.clearDynamicOnlyDefinitions();
+        addonBridge.clearCustomSounds();
+        runtime.loadModScripts(folders.root(), ScriptSide.CONTENT, modManager, mainConfig.packMode, PlatformServices.INSTANCE::isModLoaded);
+        contentManager.generateCarrierFallbackModels();
+        contentManager.populateDefaultLangFallbacks(clientSystems);
+        addonBridge.rebuildAllSoundsJson();
+        modManager.refreshRuntimeStatuses(contentManager.allNativeBootIds());
     }
 
     public void applyRemoteClientScripts(Map<String, String> remoteLibs, Map<String, String> remoteClientScripts) {
@@ -520,12 +682,17 @@ public final class LuaCoreMod {
         long t0 = System.currentTimeMillis();
         switch (norm) {
             case "config" -> {
-                config.loadOrCreate();
-                runtime.watchdog().setLimits(config.common().maxInstructionsPerCall, config.common().maxMillisPerCall);
+                mainConfig.loadOrCreate();
+                applyMainConfigLive();
+            }
+            case "mods" -> {
+                reloadAllModsFromGui();
+                if (server != null) reloadServerScripts(server);
             }
             case "content" -> {
-                runtime.loadScriptsForSide(folders.root(), ScriptSide.CONTENT, config.common().packMode, PlatformServices.INSTANCE::isModLoaded);
+                runtime.loadModScripts(folders.root(), ScriptSide.CONTENT, modManager, mainConfig.packMode, PlatformServices.INSTANCE::isModLoaded);
                 contentManager.generateCarrierFallbackModels();
+                modManager.refreshRuntimeStatuses(contentManager.allNativeBootIds());
                 syncServerPackToAll(server, true);
             }
             case "textures", "assets", "resources" -> {
@@ -534,7 +701,10 @@ public final class LuaCoreMod {
             }
             case "client", "lang" -> reloadClientScripts();
             default -> {
-                config.loadOrCreate();
+                mainConfig.loadOrCreate();
+                applyMainConfigLive();
+                modManager.discoverAndResolve(PlatformServices.INSTANCE::isModLoaded, PlatformServices.INSTANCE::getModVersion);
+                mountActiveModPacks();
                 reloadServerScripts(server);
                 if (PlatformServices.INSTANCE.isClientSide()) {
                     reloadClientScripts();
@@ -586,7 +756,10 @@ public final class LuaCoreMod {
             }
         }
 
-        if (config.common().autoSyncServerPack) {
+        // LAN / Server required LuaCore mods handshake & extra-local-mod isolation!
+        com.luacore.mc.net.LanModSync.onPlayerJoinServer(this, player);
+
+        if (mainConfig.enableServerPackSync) {
             syncServerPackToPlayer(player, false);
         } else {
             PlatformServices.INSTANCE.syncDynamicContentToPlayer(player, contentManager.serializeDynamicSnapshotJson());
@@ -640,7 +813,15 @@ public final class LuaCoreMod {
                         new DocModel.FieldDoc("recipe_viewer", "LuaCoreRecipeViewer", "Unified JEI/REI/EMI API (including custom machine categories!)"),
                         new DocModel.FieldDoc("curios", "LuaCoreCurios", "Optional Curios API (NeoForge) & Trinkets (Fabric) slot registration"),
                         new DocModel.FieldDoc("trinkets", "LuaCoreCurios", "Alias for luacore.curios"),
-                        new DocModel.FieldDoc("hud", "LuaCoreHud", "Painter v2 HUD overlays")
+                        new DocModel.FieldDoc("hud", "LuaCoreHud", "Painter v2 HUD overlays"),
+                        new DocModel.FieldDoc("java", "LuaCoreJava", "Universal safe Java mod addon reflection bridge (ClassFilter + LAN sandbox)"),
+                        new DocModel.FieldDoc("api", "LuaCoreApi", "LuaCore-to-LuaCore cross-mod addon API bus (export/get/has/list)"),
+                        new DocModel.FieldDoc("registries", "LuaCoreRegistries", "Universal registry inspector & accessor for any vanilla or modded registry"),
+                        new DocModel.FieldDoc("mods", "LuaCoreMods", "Query all installed Java and LuaCore mods, versions, hashes and statuses"),
+                        new DocModel.FieldDoc("config", "LuaCoreModConfig", "Read/write per-mod schema configuration (luacore/config/mods/<id>.json)"),
+                        new DocModel.FieldDoc("sounds", "LuaCoreSounds", "Zero-restart custom .ogg sound registration (sounds.json)"),
+                        new DocModel.FieldDoc("screens", "LuaCoreScreens", "Modloader-grade GUI screen customization (TitleScreen, PauseScreen, custom screens)"),
+                        new DocModel.FieldDoc("client", "LuaCoreClient", "Client toast notifications and LuaCore Mods screen launcher")
                 ), List.of()));
 
         model.addClass(new DocModel.ClassDoc("LuaCoreCurios", "Optional Curios API (NeoForge) & Trinkets (Fabric) slot & accessory registration",
@@ -896,7 +1077,12 @@ public final class LuaCoreMod {
     }
 
     public LuaCoreFolders folders() { return folders; }
+    public LuaCoreMainConfig mainConfig() { return mainConfig; }
     public LuaCoreConfig config() { return config; }
+    public LuaModManager modManager() { return modManager; }
+    public WorldModsStorage worldModsStorage() { return worldModsStorage; }
+    public AddonBridge addonBridge() { return addonBridge; }
+    @Nullable public MinecraftServer activeServer() { return activeServer; }
     public VirtualPackManager virtualPacks() { return virtualPacks; }
     public LuaCoreRuntime runtime() { return runtime; }
     public ContentManager contentManager() { return contentManager; }

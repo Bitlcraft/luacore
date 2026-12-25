@@ -87,6 +87,11 @@ public final class ClientSystems {
 
     // Custom keybinds (deduplicated by ID so repeated client reloads never accumulate duplicates!)
     private final Map<String, KeybindSpec> keybinds = Collections.synchronizedMap(new LinkedHashMap<>());
+    private volatile Runnable clientScreenResetHook = () -> {};
+
+    public void setClientScreenResetHook(Runnable hook) {
+        this.clientScreenResetHook = hook != null ? hook : () -> {};
+    }
 
     public ClientSystems(LuaCoreRuntime runtime, LuaCoreFolders folders) {
         this.runtime = runtime;
@@ -114,6 +119,7 @@ public final class ClientSystems {
         clientHudWidgets.clear();
         langOverrides.clear();
         keybinds.clear();
+        clientScreenResetHook.run();
         viewerAddedItems.clear();
         viewerHiddenItems.clear();
         viewerPurgedItems.clear();

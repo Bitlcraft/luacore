@@ -66,6 +66,27 @@ public final class LuaCoreConfig {
         writeFile(folders.configDir().resolve("common.json"), common);
     }
 
+    public void syncFromMainConfig(com.luacore.runtime.config.LuaCoreMainConfig main) {
+        if (main == null) return;
+        common.packMode = main.packMode;
+        common.autoReloadOnSave = main.autoReloadOnSave;
+        common.maxInstructionsPerCall = main.maxInstructionsPerCall;
+        common.maxMillisPerCall = main.maxMillisPerCall;
+        common.enableDynamicHotAdd = main.enableDynamicHotAdd;
+        common.enableAutoPromotion = main.enableAutoPromotion;
+        common.migrateDynamicOnPromotion = main.migrateDynamicOnPromotion;
+        common.serverPluginMode = main.serverPluginMode;
+        common.autoSyncServerPack = main.enableServerPackSync;
+        common.autoReloadClientTextures = main.autoReloadClientTextures;
+        client.windowTitle = main.windowTitle;
+        client.windowIcon = main.windowIcon;
+        client.applyDefaultOptionsOnce = main.applyDefaultOptionsOnce;
+        dev.debugLogging = main.debugLogging;
+        dev.verboseRecipeErrors = main.verboseRecipeErrors;
+        dev.dumpTypesOnBoot = main.dumpTypesOnBoot;
+        dev.profileOnBoot = main.profileOnBoot;
+    }
+
     public CommonConfig common() { return common; }
     public ClientConfig client() { return client; }
     public DevConfig dev() { return dev; }

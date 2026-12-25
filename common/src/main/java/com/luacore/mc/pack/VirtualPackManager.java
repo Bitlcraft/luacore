@@ -41,10 +41,32 @@ public final class VirtualPackManager {
     private final LuaCoreFolders folders;
     private final Map<String, byte[]> generatedData = new ConcurrentHashMap<>();
     private final Map<String, byte[]> generatedAssets = new ConcurrentHashMap<>();
+    private final Map<String, byte[]> modData = new ConcurrentHashMap<>();
+    private final Map<String, byte[]> modAssets = new ConcurrentHashMap<>();
     private final Map<String, byte[]> remoteServerAssets = new ConcurrentHashMap<>();
+    private volatile boolean remoteIsolationActive = false;
 
     public VirtualPackManager(LuaCoreFolders folders) {
         this.folders = folders;
+    }
+
+    public void setModPackFiles(Map<String, byte[]> assets, Map<String, byte[]> data) {
+        modAssets.clear();
+        if (assets != null) {
+            for (Map.Entry<String, byte[]> e : assets.entrySet()) {
+                modAssets.put(normalizePackPath(e.getKey(), "assets/"), e.getValue());
+            }
+        }
+        modData.clear();
+        if (data != null) {
+            for (Map.Entry<String, byte[]> e : data.entrySet()) {
+                modData.put(normalizePackPath(e.getKey(), "data/"), e.getValue());
+            }
+        }
+    }
+
+    public void setRemoteIsolationActive(boolean active) {
+        this.remoteIsolationActive = active;
     }
 
     public void clearGeneratedData() {
@@ -83,13 +105,19 @@ public final class VirtualPackManager {
         if (remote != null) {
             return Optional.of(remote);
         }
-        String rel = norm.substring("assets/".length());
-        Path diskFile = folders.assetsDir().resolve(rel);
-        if (Files.isRegularFile(diskFile)) {
-            try {
-                return Optional.of(Files.readAllBytes(diskFile));
-            } catch (IOException e) {
-                LuaCoreConstants.LOG.warn("Failed reading client asset {}: {}", diskFile, e.getMessage());
+        byte[] modFile = modAssets.get(norm);
+        if (modFile != null) {
+            return Optional.of(modFile);
+        }
+        if (!remoteIsolationActive) {
+            String rel = norm.substring("assets/".length());
+            Path diskFile = folders.assetsDir().resolve(rel);
+            if (Files.isRegularFile(diskFile)) {
+                try {
+                    return Optional.of(Files.readAllBytes(diskFile));
+                } catch (IOException e) {
+                    LuaCoreConstants.LOG.warn("Failed reading client asset {}: {}", diskFile, e.getMessage());
+                }
             }
         }
         byte[] gen = generatedAssets.get(norm);
@@ -97,11 +125,12 @@ public final class VirtualPackManager {
     }
 
     /**
-     * Collects ALL client-side assets (both programmatically generated models/Base64/pixel-art PNGs
-     * and on-disk files in `luacore/assets/`) so a server can stream them seamlessly to joining clients.
+     * Collects ALL client-side assets (both programmatically generated models/Base64/pixel-art PNGs,
+     * active LuaCore mod assets/, and legacy disk files in `luacore/assets/`) for server sync.
      */
     public Map<String, byte[]> collectAllClientAssets() {
         Map<String, byte[]> all = new TreeMap<>(generatedAssets);
+        all.putAll(modAssets);
         Path assetsDir = folders.assetsDir();
         if (Files.isDirectory(assetsDir)) {
             try (Stream<Path> walk = Files.walk(assetsDir)) {
@@ -148,6 +177,11 @@ public final class VirtualPackManager {
      * Registers LuaCore's virtual pack into Minecraft's PackRepository (called by NeoForge & Fabric pack finders).
      */
     public void registerPacks(PackType type, Consumer<Pack> consumer) {
+        var mod = com.luacore.mc.LuaCoreMod.getOrNull();
+        if (mod != null) {
+            if (type == PackType.SERVER_DATA && !mod.mainConfig().enableVirtualDataPack) return;
+            if (type == PackType.CLIENT_RESOURCES && !mod.mainConfig().enableVirtualResourcePack) return;
+        }
         String id = type == PackType.SERVER_DATA ? "luacore_virtual_data" : "luacore_virtual_assets";
         Component title = Component.literal(type == PackType.SERVER_DATA ? "LuaCore Virtual Data" : "LuaCore Virtual Assets");
         PackLocationInfo info = new PackLocationInfo(id, title, PackSource.BUILT_IN, Optional.empty());
@@ -190,6 +224,7 @@ public final class VirtualPackManager {
         private final PackType packType;
         private final Path diskDir;
         private final Map<String, byte[]> memoryMap;
+        private final Map<String, byte[]> modMap;
         private final String prefix;
 
         VirtualLuaCorePackResources(PackLocationInfo location, PackType packType) {
@@ -197,6 +232,7 @@ public final class VirtualPackManager {
             this.packType = packType;
             this.diskDir = packType == PackType.SERVER_DATA ? folders.dataDir() : folders.assetsDir();
             this.memoryMap = packType == PackType.SERVER_DATA ? generatedData : generatedAssets;
+            this.modMap = packType == PackType.SERVER_DATA ? modData : modAssets;
             this.prefix = packType == PackType.SERVER_DATA ? "data/" : "assets/";
         }
 
@@ -226,10 +262,17 @@ public final class VirtualPackManager {
                     return () -> new ByteArrayInputStream(remote);
                 }
             }
-            // Disk files override programmatically generated defaults
-            Path diskFile = diskDir.resolve(loc.getNamespace()).resolve(loc.getPath());
-            if (Files.isRegularFile(diskFile)) {
-                return () -> Files.newInputStream(diskFile);
+            // Active LuaCore mod files (folders + .luamod/.zip archives)
+            byte[] modBytes = modMap.get(fullKey);
+            if (modBytes != null) {
+                return () -> new ByteArrayInputStream(modBytes);
+            }
+            // Disk files override programmatically generated defaults (suppressed during remote isolation)
+            if (!(packType == PackType.CLIENT_RESOURCES && remoteIsolationActive)) {
+                Path diskFile = diskDir.resolve(loc.getNamespace()).resolve(loc.getPath());
+                if (Files.isRegularFile(diskFile)) {
+                    return () -> Files.newInputStream(diskFile);
+                }
             }
             byte[] mem = memoryMap.get(fullKey);
             if (mem != null) {
@@ -255,20 +298,33 @@ public final class VirtualPackManager {
                     }
                 }
             }
-            // 2. On-disk folder entries (take precedence over generated)
-            Path nsDir = diskDir.resolve(namespace);
-            Path start = pathPrefix.isEmpty() ? nsDir : nsDir.resolve(pathPrefix);
-            if (Files.isDirectory(start)) {
-                try (Stream<Path> walk = Files.walk(start)) {
-                    walk.filter(Files::isRegularFile).forEach(file -> {
-                        String rel = nsDir.relativize(file).toString().replace('\\', '/');
-                        ResourceLocation loc = ResourceLocation.tryBuild(namespace, rel);
-                        if (loc != null) {
-                            output.accept(loc, () -> Files.newInputStream(file));
-                        }
-                    });
-                } catch (IOException e) {
-                    LuaCoreConstants.LOG.warn("Failed walking virtual pack dir {}", start, e);
+            // 1b. Active LuaCore mod files
+            for (Map.Entry<String, byte[]> entry : modMap.entrySet()) {
+                if (entry.getKey().startsWith(searchPrefix)) {
+                    String rel = entry.getKey().substring((prefix + namespace + "/").length());
+                    ResourceLocation loc = ResourceLocation.tryBuild(namespace, rel);
+                    if (loc != null) {
+                        byte[] data = entry.getValue();
+                        output.accept(loc, () -> new ByteArrayInputStream(data));
+                    }
+                }
+            }
+            // 2. On-disk folder entries (take precedence over generated; skipped during remote host isolation)
+            if (!(packType == PackType.CLIENT_RESOURCES && remoteIsolationActive)) {
+                Path nsDir = diskDir.resolve(namespace);
+                Path start = pathPrefix.isEmpty() ? nsDir : nsDir.resolve(pathPrefix);
+                if (Files.isDirectory(start)) {
+                    try (Stream<Path> walk = Files.walk(start)) {
+                        walk.filter(Files::isRegularFile).forEach(file -> {
+                            String rel = nsDir.relativize(file).toString().replace('\\', '/');
+                            ResourceLocation loc = ResourceLocation.tryBuild(namespace, rel);
+                            if (loc != null) {
+                                output.accept(loc, () -> Files.newInputStream(file));
+                            }
+                        });
+                    } catch (IOException e) {
+                        LuaCoreConstants.LOG.warn("Failed walking virtual pack dir {}", start, e);
+                    }
                 }
             }
             // 3. Remote server-pushed assets (highest precedence while connected to a server!)
@@ -295,6 +351,15 @@ public final class VirtualPackManager {
             namespaces.add(LuaCoreConstants.MOD_ID);
             namespaces.add("minecraft");
             for (String key : memoryMap.keySet()) {
+                if (key.startsWith(prefix)) {
+                    String rest = key.substring(prefix.length());
+                    int slash = rest.indexOf('/');
+                    if (slash > 0) {
+                        namespaces.add(rest.substring(0, slash));
+                    }
+                }
+            }
+            for (String key : modMap.keySet()) {
                 if (key.startsWith(prefix)) {
                     String rest = key.substring(prefix.length());
                     int slash = rest.indexOf('/');

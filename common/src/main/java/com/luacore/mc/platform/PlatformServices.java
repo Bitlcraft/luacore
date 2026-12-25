@@ -38,6 +38,10 @@ public interface PlatformServices {
 
     String getModDisplayName(String modId);
 
+    default String getModVersion(String modId) {
+        return "0.0.0";
+    }
+
     void setModDisplayName(String modId, String displayName);
 
     void sendCustomDataToPlayer(ServerPlayer player, String channel, CompoundTag payload);
@@ -55,6 +59,30 @@ public interface PlatformServices {
     void sendServerPackChunk(ServerPlayer player, com.luacore.mc.net.LuaCorePayloads.ServerPackChunkPayload chunk);
 
     void sendForceTextureReload(ServerPlayer player, String reason);
+
+    default void sendWorldModOffer(ServerPlayer player, com.luacore.mc.net.LuaCorePayloads.WorldModOfferPayload payload) {}
+
+    default void sendWorldModResponse(com.luacore.mc.net.LuaCorePayloads.WorldModResponsePayload payload) {}
+
+    default void sendRemoteModChunk(ServerPlayer player, com.luacore.mc.net.LuaCorePayloads.RemoteModChunkPayload payload) {}
+
+    default void disconnectClientFromServer(net.minecraft.network.chat.Component reason) {}
+
+    default void showClientToast(
+            net.minecraft.network.chat.Component title,
+            net.minecraft.network.chat.Component subtitle,
+            net.minecraft.world.item.ItemStack icon
+    ) {}
+
+    @org.jetbrains.annotations.Nullable
+    default Object queryBlockCapability(
+            net.minecraft.world.level.Level level,
+            BlockPos pos,
+            String capabilityId,
+            @org.jetbrains.annotations.Nullable net.minecraft.core.Direction side
+    ) {
+        return null;
+    }
 
     void triggerClientResourceReload(String reason);
 

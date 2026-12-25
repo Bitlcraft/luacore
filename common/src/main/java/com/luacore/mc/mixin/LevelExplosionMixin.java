@@ -40,7 +40,7 @@ public abstract class LevelExplosionMixin {
         Level self = (Level) (Object) this;
         if (self.isClientSide()) return;
         LuaCoreMod mod = LuaCoreMod.getOrNull();
-        if (mod == null) return;
+        if (mod == null || !mod.mainConfig().enableWorldAndEntityEventMixins) return;
         String dim = self.dimension().location().toString();
         if (!mod.runtime().eventBus().hasListeners("level.before_explosion", dim)) return;
         LuaTable payload = new LuaTable();

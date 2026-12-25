@@ -24,8 +24,20 @@ import java.util.*;
  */
 public final class LuaModuleLoader {
     private final List<Path> searchRoots = new ArrayList<>();
+    private final Map<String, String> inMemoryModules = new LinkedHashMap<>();
     private final Map<String, LuaValue> cache = new HashMap<>();
     private final Set<String> loadingNow = new HashSet<>();
+
+    public void setInMemoryModules(Map<String, String> modules) {
+        inMemoryModules.clear();
+        if (modules != null) {
+            for (Map.Entry<String, String> e : modules.entrySet()) {
+                String k = e.getKey().replace('\\', '/');
+                while (k.startsWith("/")) k = k.substring(1);
+                inMemoryModules.put(k, e.getValue());
+            }
+        }
+    }
 
     public void addSearchRoot(Path root) {
         if (root != null) {
@@ -62,11 +74,14 @@ public final class LuaModuleLoader {
         DebugFrame savedTop = ds.getStack();
         boolean savedInhook = ds.inhook;
         try {
-            Path resolved = resolveFile(normalized);
-            if (resolved == null) {
-                throw new LuaError("require(): module '" + normalized + "' not found in LuaCore search paths");
+            String source = resolveInMemory(normalized);
+            if (source == null) {
+                Path resolved = resolveFile(normalized);
+                if (resolved == null) {
+                    throw new LuaError("require(): module '" + normalized + "' not found in LuaCore search paths");
+                }
+                source = Files.readString(resolved, StandardCharsets.UTF_8);
             }
-            String source = Files.readString(resolved, StandardCharsets.UTF_8);
             if (source.startsWith("\uFEFF")) source = source.substring(1);
             LuaClosure closure = LoadState.load(
                     state,
@@ -103,6 +118,15 @@ public final class LuaModuleLoader {
             throw new LuaError("require(): invalid characters in module name '" + raw + "'");
         }
         return s;
+    }
+
+    private String resolveInMemory(String dottedName) {
+        String relPath = dottedName.replace('.', '/');
+        for (String suffix : List.of(".lua", "/init.lua")) {
+            String src = inMemoryModules.get(relPath + suffix);
+            if (src != null) return src;
+        }
+        return null;
     }
 
     private Path resolveFile(String dottedName) {

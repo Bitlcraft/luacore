@@ -127,7 +127,7 @@ public final class LuaCoreJeiPlugin implements IModPlugin {
         CUSTOM_CATEGORY_TYPES.clear();
         LIVE_CUSTOM_RECIPES.clear();
         LuaCoreMod mod = LuaCoreMod.getOrNull();
-        if (mod == null) return;
+        if (mod == null || !mod.mainConfig().enableJeiIntegration) return;
         var guiHelper = registration.getJeiHelpers().getGuiHelper();
         for (JeiCategorySpec.CategoryDef catDef : mod.clientSystems().allViewerCategories()) {
             ResourceLocation rl = LuaCoreConstants.parseId(catDef.id());
@@ -140,7 +140,7 @@ public final class LuaCoreJeiPlugin implements IModPlugin {
     @Override
     public void registerRecipeCatalysts(IRecipeCatalystRegistration registration) {
         LuaCoreMod mod = LuaCoreMod.getOrNull();
-        if (mod == null) return;
+        if (mod == null || !mod.mainConfig().enableJeiIntegration) return;
         for (JeiCategorySpec.CategoryDef catDef : mod.clientSystems().allViewerCategories()) {
             RecipeType<JeiCategorySpec.CustomRecipeDef> type = CUSTOM_CATEGORY_TYPES.get(catDef.id());
             if (type == null) continue;
@@ -156,7 +156,7 @@ public final class LuaCoreJeiPlugin implements IModPlugin {
     @Override
     public void registerRecipes(IRecipeRegistration registration) {
         LuaCoreMod mod = LuaCoreMod.getOrNull();
-        if (mod == null) return;
+        if (mod == null || !mod.mainConfig().enableJeiIntegration) return;
         for (Map.Entry<String, RecipeType<JeiCategorySpec.CustomRecipeDef>> entry : CUSTOM_CATEGORY_TYPES.entrySet()) {
             List<JeiCategorySpec.CustomRecipeDef> recs = mod.clientSystems().viewerRecipesForCategory(entry.getKey());
             if (!recs.isEmpty()) {
@@ -168,6 +168,8 @@ public final class LuaCoreJeiPlugin implements IModPlugin {
 
     @Override
     public void onRuntimeAvailable(IJeiRuntime jeiRuntime) {
+        LuaCoreMod mod = LuaCoreMod.getOrNull();
+        if (mod != null && !mod.mainConfig().enableJeiIntegration) return;
         activeRuntime = jeiRuntime;
         LIVE_INFO_RECIPES.clear();
         applyRuntimeRules(jeiRuntime);

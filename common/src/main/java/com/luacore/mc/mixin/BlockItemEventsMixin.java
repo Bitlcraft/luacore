@@ -27,7 +27,7 @@ public abstract class BlockItemEventsMixin {
         Level level = ctx.getLevel();
         if (level.isClientSide()) return;
         LuaCoreMod mod = LuaCoreMod.getOrNull();
-        if (mod == null) return;
+        if (mod == null || !mod.mainConfig().enableBlockItemEventMixin) return;
         String blockId = BuiltInRegistries.BLOCK.getKey(state.getBlock()).toString();
         if (!mod.runtime().eventBus().hasListeners("block.placed", blockId)) return;
 

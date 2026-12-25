@@ -14,6 +14,9 @@ import com.luacore.runtime.event.EventDispatchContext;
 import com.luacore.runtime.event.EventPriority;
 import com.luacore.runtime.event.EventResult;
 import com.luacore.runtime.event.LuaEventBus;
+import com.luacore.runtime.interop.JavaInteropBridge;
+import com.luacore.runtime.modloader.LuaModContainer;
+import com.luacore.runtime.modloader.LuaModManager;
 import com.luacore.runtime.profiler.LuaProfiler;
 import com.luacore.runtime.sandbox.ClassFilter;
 import com.luacore.runtime.sandbox.PathSandbox;
@@ -75,6 +78,8 @@ public final class LuaCoreRuntime {
     private final StageStore stageStore;
     private final PathSandbox pathSandbox;
     private final ClassFilter classFilter;
+    private final JavaInteropBridge javaBridge;
+    private final Map<String, LuaValue> exportedApis = new LinkedHashMap<>();
     private final FluidAmounts fluidAmounts;
 
     private volatile ScriptSide activeLoadingSide = ScriptSide.SERVER;
@@ -114,6 +119,7 @@ public final class LuaCoreRuntime {
             throw new IllegalStateException("Failed to initialize Cobalt standard globals", e);
         }
 
+        this.javaBridge = new JavaInteropBridge(this, this.classFilter);
         hardenSandbox();
         this.sharedTable = new LuaTable();
         this.luacoreTable = new LuaTable();
@@ -170,7 +176,34 @@ public final class LuaCoreRuntime {
 
         // luacore.shared (cross-script constants)
         luacoreTable.rawset("shared", sharedTable);
-        luacoreTable.rawset("version", LuaUtf8.toLua("1.0.0-beta.1"));
+        luacoreTable.rawset("version", LuaUtf8.toLua("2.0.0-alpha.1"));
+
+        // luacore.java (universal safe Java mod addon reflection bridge!)
+        luacoreTable.rawset("java", javaBridge.buildLuaTable());
+
+        // luacore.api (LuaCore-to-LuaCore cross-mod addon API bus!)
+        LuaTable apiTbl = new LuaTable();
+        apiTbl.rawset("export", LibFunction.create((s, nameVal, value) -> {
+            String key = LuaUtf8.checkString(nameVal).trim().toLowerCase(Locale.ROOT);
+            if (key.isEmpty()) throw new LuaError("luacore.api.export(): name cannot be empty");
+            exportedApis.put(key, value);
+            return Constants.TRUE;
+        }));
+        apiTbl.rawset("get", LibFunction.create((s, nameVal) -> {
+            String key = LuaUtf8.checkString(nameVal).trim().toLowerCase(Locale.ROOT);
+            return exportedApis.getOrDefault(key, Constants.NIL);
+        }));
+        apiTbl.rawset("has", LibFunction.create((s, nameVal) -> {
+            String key = LuaUtf8.checkString(nameVal).trim().toLowerCase(Locale.ROOT);
+            return ValueFactory.valueOf(exportedApis.containsKey(key));
+        }));
+        apiTbl.rawset("list", LibFunction.create(s -> {
+            LuaTable out = new LuaTable();
+            int i = 1;
+            for (String k : exportedApis.keySet()) out.rawset(i++, LuaUtf8.toLua(k));
+            return out;
+        }));
+        luacoreTable.rawset("api", apiTbl);
 
         // luacore.fluid_amounts
         LuaTable fa = new LuaTable();
@@ -436,6 +469,48 @@ public final class LuaCoreRuntime {
         ds.shrinkStackIfError();
     }
 
+    /**
+     * Loads scripts discovered across all active LuaCore Mods (folders & .luamod/.zip archives)
+     * in strict dependency topological order, attributing every content registration and error
+     * to its owning {@link LuaModContainer}.
+     */
+    public synchronized ScriptLoadResult loadModScripts(
+            Path luacoreRootDir,
+            ScriptSide side,
+            LuaModManager modManager,
+            String activePackMode,
+            Predicate<String> isAnyModLoaded
+    ) {
+        eventBus.clearSide(side);
+        callbackRegistry.clearSide(side);
+        moduleLoader.clearCache();
+        moduleLoader.addSearchRoot(luacoreRootDir.resolve(ScriptSide.LIB.folderName()));
+        moduleLoader.addSearchRoot(luacoreRootDir.resolve(side.folderName()));
+        moduleLoader.setInMemoryModules(modManager.collectActiveLibModules());
+
+        List<String> errors = new ArrayList<>();
+        int loaded = 0;
+
+        List<LuaModManager.ModScript> scripts = modManager.discoverActiveScripts(side, activePackMode, isAnyModLoaded);
+        for (LuaModManager.ModScript ms : scripts) {
+            LuaModContainer mod = ms.mod();
+            DiscoveredScript script = ms.script();
+            modManager.setActiveModContext(mod);
+            try {
+                eval(script.chunkName(), script.source(), side);
+                loaded++;
+            } catch (Throwable t) {
+                String msg = "[" + mod.id() + "] Error loading " + script.chunkName() + ": " + t.getMessage();
+                errors.add(msg);
+                mod.addLoadError(msg);
+                logSink.accept("ERROR", msg);
+            } finally {
+                modManager.setActiveModContext(null);
+            }
+        }
+        return new ScriptLoadResult(loaded, errors);
+    }
+
     public synchronized ScriptLoadResult loadScriptsForSide(
             Path luacoreRootDir,
             ScriptSide side,
@@ -510,6 +585,8 @@ public final class LuaCoreRuntime {
     public StageStore stageStore() { return stageStore; }
     public PathSandbox pathSandbox() { return pathSandbox; }
     public ClassFilter classFilter() { return classFilter; }
+    public JavaInteropBridge javaBridge() { return javaBridge; }
+    public Map<String, LuaValue> exportedApis() { return exportedApis; }
     public FluidAmounts fluidAmounts() { return fluidAmounts; }
     public ScriptSide activeLoadingSide() { return activeLoadingSide; }
     public String activeChunkName() { return activeChunkName; }

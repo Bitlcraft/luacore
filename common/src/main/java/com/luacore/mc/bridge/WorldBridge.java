@@ -137,6 +137,16 @@ public final class WorldBridge {
                     }
                     return Constants.FALSE;
                 });
+                case "get_capability" -> LibFunction.createV((st, args) -> {
+                    String capId = LuaUtf8.checkString(args.arg(2));
+                    String side = args.count() >= 3 && args.arg(3).isString() ? LuaUtf8.toJava(args.arg(3)) : null;
+                    return AddonBridge.queryBlockCapability(level, pos, capId, side);
+                });
+                case "get_block_entity" -> LibFunction.create((st, s2) -> {
+                    var be = level.getBlockEntity(pos);
+                    var mod = LuaCoreMod.getOrNull();
+                    return (be != null && mod != null) ? mod.runtime().javaBridge().wrapObject(be) : Constants.NIL;
+                });
                 default -> Constants.NIL;
             };
         }));
@@ -253,11 +263,37 @@ public final class WorldBridge {
                     double z = args.arg(5).checkDouble();
                     float vol = (float) args.arg(6).optDouble(1.0);
                     float pitch = (float) args.arg(7).optDouble(1.0);
-                    SoundEvent sound = BuiltInRegistries.SOUND_EVENT.get(rl);
+                    SoundEvent sound = BuiltInRegistries.SOUND_EVENT.containsKey(rl)
+                            ? BuiltInRegistries.SOUND_EVENT.get(rl)
+                            : SoundEvent.createVariableRangeEvent(rl);
                     if (sound != null) {
                         lvl.playSound(null, x, y, z, sound, SoundSource.MASTER, vol, pitch);
                     }
                     return Constants.NIL;
+                });
+                case "get_capability" -> LibFunction.createV((st, args) -> {
+                    BlockPos p;
+                    int next;
+                    if (args.arg(2) instanceof LuaUserdata ud && ud.toUserdata() instanceof BlockPos bp) {
+                        p = bp;
+                        next = 3;
+                    } else {
+                        p = new BlockPos(args.arg(2).checkInteger(), args.arg(3).checkInteger(), args.arg(4).checkInteger());
+                        next = 5;
+                    }
+                    String capId = LuaUtf8.checkString(args.arg(next));
+                    String side = args.count() >= next + 1 && args.arg(next + 1).isString() ? LuaUtf8.toJava(args.arg(next + 1)) : null;
+                    return AddonBridge.queryBlockCapability(lvl, p, capId, side);
+                });
+                case "get_block_entity" -> LibFunction.createV((st, args) -> {
+                    BlockPos p = extractPos(args, 2);
+                    var be = lvl.getBlockEntity(p);
+                    var mod = LuaCoreMod.getOrNull();
+                    return (be != null && mod != null) ? mod.runtime().javaBridge().wrapObject(be) : Constants.NIL;
+                });
+                case "java_object" -> LibFunction.create((st, s2) -> {
+                    var mod = LuaCoreMod.getOrNull();
+                    return mod != null ? mod.runtime().javaBridge().wrapObject(lvl) : Constants.NIL;
                 });
                 default -> Constants.NIL;
             };

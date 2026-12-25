@@ -69,6 +69,148 @@ No restart required! And the next time you restart Minecraft, `my_pack:spark_wan
 
 
 ---
+<!-- source: guide/modloader-and-addons.md -->
+
+# LuaCore Modloader, Universal Addons & LAN Sync (v2.0)
+
+Starting in **`2.0.0-alpha.1`**, LuaCore operates as a full-featured **Lua Modloader** running cleanly on top of both **NeoForge 1.21.1** and **Fabric 1.21.1** — letting you ship standalone `.luamod` / `.zip` mods, write addons for *any* Java or LuaCore mod, customize Minecraft screens, select mods per-world, and auto-download required mods over LAN with SHA-256 verification.
+
+## 2. In-Game Modloader GUI (`LuaCore Mods`)
+
+Click **LuaCore Mods** on the **Title Screen** (or Pause Screen) to open the built-in Mod Manager:
+- Live search by name, ID, author, or status.
+- Exact status badges:
+  - **Enabled • Native** (fully registered in native Minecraft registries at boot)
+  - **Enabled • Dynamic (restart for Native)** (active immediately via Dual-Engine carriers)
+  - **Enabled • Active** (script/addon/UI mod with no registry items needing restart)
+  - **Disabled**, **Missing Dependency**, **Mod Conflict**, **Load Error**, **Isolated in Host World**.
+- 4 inspector tabs: **Description**, **Dependencies**, **Registered Content**, and **Errors**.
+- One-click **Enable / Disable**, **Configure** (auto-generated from `config_schema`), **Pack to `.luamod`** (exports to `luacore/exported/`), **Open Mods Folder**, **Hot-Reload Mods**, and **LuaCore Settings** (`config/luacore.toml`).
+
+---
+
+## 3. Universal Addons for ANY Mod (`luacore.java`, `registries`, `capabilities`, `components`, `api`)
+
+Write full-powered addons for Create, Mekanism, Botania, Ars Nouveau, AE2, or any other Java or LuaCore mod:
+
+```lua
+-- 1. Universal Java Bridge (safe ClassFilter + hard JVM system blacklist; disabled for remote LAN mods by default)
+local Create = luacore.java.load_class("com.simibubi.create.Create")
+print("Loaded Create mod ID:", Create.ID)
+
+-- Implement any Java interface callback dynamically:
+local pred = luacore.java.proxy("java.util.function.Predicate", {
+    test = function(x) return x ~= nil end
+})
+
+-- 2. Inspect & query ANY vanilla or modded Registry
+if luacore.registries.contains("minecraft:item", "create:brass_ingot") then
+    local keys = luacore.registries.keys("minecraft:enchantment")
+end
+
+-- 3. Read / write ANY mod's MC 1.21.1 DataComponents via Codec + NbtOps!
+local data = stack:get_component("minecraft:custom_data")
+stack:set_component("minecraft:max_stack_size", 16)
+local allComps = stack:list_components()
+
+-- 4. Query cross-loader Block Capabilities (energy / item / fluid or any third-party BlockCapability ID)
+local energy = level:get_capability(pos, "energy", "up")
+if energy then
+    local stored = energy:get_stored()
+    energy:insert(500, false)
+end
+
+-- 5. LuaCore-to-LuaCore Cross-Mod API Bus
+-- In base mod:
+luacore.api.export("magic_core", {
+    cast_spell = function(player, id) return true end
+})
+-- In addon mod (depends on magic_core):
+local magic = luacore.api.get("magic_core")
+magic.cast_spell(player, "fireball")
+
+-- 6. Unified mod list & versions (both Java and LuaCore mods!)
+if luacore.mods.is_loaded("create") then
+    print("Create version:", luacore.mods.version("create"))
+end
+```
+
+---
+
+## 4. Screen Customization, Custom Screens, Toasts & Custom Sounds
+
+### Customize Vanilla/Mod Screens (`luacore.screens`)
+
+```lua
+-- Customize TitleScreen branding & splash (client_scripts/)
+luacore.screens.set_title_branding({
+    lines = { "<gold><bold>My Modpack v2.0</bold></gold>", "<gray>Powered by LuaCore Modloader</gray>" },
+    splash = "<aqua>Now with 0-Java Modding!</aqua>",
+    hide_realms = true
+})
+
+-- Hook ANY screen's init & render
+luacore.screens.on_init("title", function(screen)
+    screen:add_button({
+        x = 10, y = 40, w = 110, h = 20,
+        text = "<gold>Open Guide</gold>",
+        tooltip = "Opens custom Lua screen",
+        on_click = function()
+            luacore.screens.open("my_mod:welcome")
+        end
+    })
+end)
+
+-- Register a completely custom standalone GUI Screen in Lua!
+luacore.screens.register("my_mod:welcome", {
+    title = "<gold>Welcome Adventurer</gold>",
+    width = 300, height = 180,
+    widgets = {
+        { type = "label", x = 150, y = 34, centered = true, text = "Choose your starting kit:" },
+        { type = "input", id = "code", x = 80, y = 60, w = 140, h = 20, default = "HERO" },
+        { type = "button", x = 90, y = 95, w = 120, h = 20, text = "<green>Claim</green>",
+          on_click = function(ctx)
+              luacore.client.toast({ title = "<gold>Claimed!</gold>", subtitle = ctx.get_input("code"), icon = "minecraft:diamond" })
+              ctx.close()
+          end }
+    }
+})
+```
+
+### Zero-Restart Custom Sounds (`luacore.sounds`)
+
+Place `.ogg` files in `assets/<ns>/sounds/` and register:
+
+```lua
+luacore.sounds.register("my_mod:arcane_gong", {
+    sounds = { "my_mod:arcane_gong" },
+    subtitle = "Arcane Gong rings",
+    volume = 1.0,
+    pitch = 1.0
+})
+-- Play anywhere (even without restarting!):
+level:play_sound("my_mod:arcane_gong", x, y, z, 1.0, 1.0)
+```
+
+---
+
+## 5. Per-World Mod Selection & LAN Auto-Download with SHA-256 Isolation
+
+1. On **Create New World**, click **LuaCore Mods...** to pick the exact LuaCore mods for that world (stored in `<world>/luacore_world_mods.json`). Globally-disabled mods enabled for a specific world activate cleanly via Dual-Engine!
+2. When you **Open to LAN** or host a server, joining players receive a verified SHA-256 manifest of the world's required LuaCore mods:
+   - Missing or different-hash mods open a **Modal Download Consent Screen** showing authors, sizes, `prefer_native` notices, and live progress bar.
+   - Downloaded `.luamod` archives save straight into `luacore/mods/`.
+   - **Zero Overwrite Guarantee**: If Player 2 already has a different version (or different mod with the same name/ID), LuaCore compares SHA-256 hashes and saves the host's copy with a 6-character random suffix (e.g. `my_mod_2DC7lf.luamod`)!
+   - **Strict Foreign-World Isolation**: Any extra personal LuaCore content mods installed on Player 2 that are NOT in Player 1's world are automatically isolated for the duration of the session so they never interfere with the host's world, then restored cleanly upon disconnect!
+
+---
+
+## 6. Main Compatibility Config (`config/luacore.toml`)
+
+LuaCore generates a richly documented **`config/luacore.toml`** directly in Minecraft's main `config/` folder (also editable in-game via **Title Screen -> LuaCore Mods -> LuaCore Settings**). Every integration, mixin hook, UI button, networking sync, and addon bridge defaults to `true` (except `allow_java_bridge_for_remote_mods = false` for safety), with per-option notes explaining which conflicting third-party mods (FancyMenu, PackMenu, ModMenu, REI/EMI, Accessories, Iris/OptiFine, GeckoLib, FastWorkbench, etc.) each toggle resolves.
+
+
+---
 <!-- source: guide/folders-and-reloading.md -->
 
 # Folder Structure & Reloading

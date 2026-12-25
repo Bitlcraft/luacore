@@ -340,6 +340,19 @@ public final class ItemBridge {
                             .anyMatch(name -> name.equals(target));
                     return ValueFactory.valueOf(found);
                 });
+                case "get_component" -> LibFunction.create((s, s2, compVal) ->
+                        AddonBridge.readItemComponent(st, LuaUtf8.checkString(compVal)));
+                case "set_component" -> LibFunction.create((s, s2, compVal, val) ->
+                        ValueFactory.valueOf(AddonBridge.writeItemComponent(st, LuaUtf8.checkString(compVal), val)));
+                case "remove_component" -> LibFunction.create((s, s2, compVal) ->
+                        ValueFactory.valueOf(AddonBridge.removeItemComponent(st, LuaUtf8.checkString(compVal))));
+                case "has_component" -> LibFunction.create((s, s2, compVal) ->
+                        ValueFactory.valueOf(AddonBridge.hasItemComponent(st, LuaUtf8.checkString(compVal))));
+                case "list_components" -> LibFunction.create((s, s2) -> AddonBridge.listItemComponents(st));
+                case "java_object" -> LibFunction.create((s, s2) -> {
+                    var mod = com.luacore.mc.LuaCoreMod.getOrNull();
+                    return mod != null ? mod.runtime().javaBridge().wrapObject(st) : Constants.NIL;
+                });
                 case "to_lua_spec" -> LibFunction.create((s, s2) -> LuaUtf8.toLua(formatLuaSpec(st)));
                 default -> Constants.NIL;
             };

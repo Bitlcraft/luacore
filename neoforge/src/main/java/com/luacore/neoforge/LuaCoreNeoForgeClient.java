@@ -9,6 +9,9 @@ import com.luacore.mc.client.ClientSystems;
 import com.luacore.mc.client.DynamicBlockEntityRenderer;
 import com.luacore.mc.client.DynamicMenuScreen;
 import com.luacore.mc.client.HudOverlayRenderer;
+import com.luacore.mc.client.LuaCoreToast;
+import com.luacore.mc.client.RemoteModsOfferScreen;
+import com.luacore.mc.client.ScreenCustomizationManager;
 import com.luacore.mc.client.entity.LuaCoreEntityRenderer;
 import com.luacore.mc.client.entity.LuaCoreProjectileRenderer;
 import com.luacore.mc.client.model.BlockbenchItemRenderer;
@@ -16,6 +19,7 @@ import com.luacore.mc.client.model.BlockbenchModelManager;
 import com.luacore.mc.content.LuaCoreBlockEntity;
 import com.luacore.mc.content.LuaCoreDataComponents;
 import com.luacore.mc.entity.*;
+import com.luacore.mc.net.LanModSync;
 import com.luacore.mc.net.ServerPackSync;
 import com.luacore.runtime.callback.LiveCallbackRegistry;
 import com.luacore.runtime.dsl.ContentDefinition;
@@ -54,10 +58,16 @@ public final class LuaCoreNeoForgeClient {
     public static void init(IEventBus modBus) {
         modBus.addListener((FMLClientSetupEvent e) -> {
             LuaCoreMod mod = LuaCoreMod.get();
+            ScreenCustomizationManager.installLuaBindings(mod);
+            mod.clientSystems().setClientScreenResetHook(ScreenCustomizationManager::resetClientHooks);
+            registerLanOfferUiHooks();
+            mod.onBootRegistriesFinished();
             mod.reloadClientScripts();
             e.enqueueWork(() -> {
-                ClientRuntimeHelper.applySafeWindowIcon(mod, mod.config().client().windowIcon);
-                if (ModList.get().isLoaded("curios")) {
+                if (mod.mainConfig().enableCustomWindowBranding) {
+                    ClientRuntimeHelper.applySafeWindowIcon(mod, mod.mainConfig().windowIcon);
+                }
+                if (mod.mainConfig().enableCuriosIntegration && ModList.get().isLoaded("curios")) {
                     com.luacore.neoforge.compat.CuriosClientCompatNeoForge.initClient(mod);
                 }
             });
@@ -220,8 +230,14 @@ public final class LuaCoreNeoForgeClient {
 
         NeoForge.EVENT_BUS.addListener((ClientPlayerNetworkEvent.LoggingOut e) -> ServerPackSync.onClientDisconnect());
 
-        NeoForge.EVENT_BUS.addListener((ScreenEvent.Render.Post e) ->
-                HudOverlayRenderer.renderScreen(e.getGuiGraphics()));
+        NeoForge.EVENT_BUS.addListener((ScreenEvent.Init.Post e) ->
+                ScreenCustomizationManager.onScreenInit(e.getScreen(), e::addListener, e::removeListener, e.getListenersList()));
+
+        NeoForge.EVENT_BUS.addListener((ScreenEvent.Render.Post e) -> {
+            ScreenCustomizationManager.onScreenRenderPost(
+                    e.getScreen(), e.getGuiGraphics(), e.getMouseX(), e.getMouseY(), e.getPartialTick());
+            HudOverlayRenderer.renderScreen(e.getGuiGraphics());
+        });
 
         NeoForge.EVENT_BUS.addListener((ClientTickEvent.Post e) -> {
             if (REGISTERED_KEYS.isEmpty()) return;
@@ -265,5 +281,45 @@ public final class LuaCoreNeoForgeClient {
                 mc.reloadResourcePacks();
             });
         }
+    }
+
+    public static void disconnectFromServer(net.minecraft.network.chat.Component reason) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc != null) {
+            mc.execute(() -> {
+                if (mc.getConnection() != null) {
+                    mc.getConnection().getConnection().disconnect(reason);
+                }
+            });
+        }
+    }
+
+    public static void showToast(
+            net.minecraft.network.chat.Component title,
+            net.minecraft.network.chat.Component subtitle,
+            net.minecraft.world.item.ItemStack icon
+    ) {
+        LuaCoreToast.show(title, subtitle, icon, 4500L);
+    }
+
+    private static void registerLanOfferUiHooks() {
+        LanModSync.registerClientUiHooks(
+                offer -> {
+                    Minecraft mc = Minecraft.getInstance();
+                    if (mc != null) mc.execute(() -> mc.setScreen(new RemoteModsOfferScreen(offer)));
+                },
+                progress -> {
+                    Minecraft mc = Minecraft.getInstance();
+                    if (mc != null) mc.execute(() -> {
+                        if (mc.screen instanceof RemoteModsOfferScreen rs) rs.updateProgress(progress);
+                    });
+                },
+                () -> {
+                    Minecraft mc = Minecraft.getInstance();
+                    if (mc != null) mc.execute(() -> {
+                        if (mc.screen instanceof RemoteModsOfferScreen) mc.setScreen(null);
+                    });
+                }
+        );
     }
 }

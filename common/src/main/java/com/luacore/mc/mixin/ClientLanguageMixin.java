@@ -17,7 +17,7 @@ public abstract class ClientLanguageMixin {
     @Inject(method = "getOrDefault(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;", at = @At("HEAD"), cancellable = true)
     private void luacore$overrideLangGet(String id, String fallback, CallbackInfoReturnable<String> cir) {
         LuaCoreMod mod = LuaCoreMod.getOrNull();
-        if (mod == null) return;
+        if (mod == null || !mod.mainConfig().enableClientLanguageMixin) return;
         Minecraft mc = Minecraft.getInstance();
         String locale = mc != null && mc.getLanguageManager() != null ? mc.getLanguageManager().getSelected() : "en_us";
         String override = mod.clientSystems().resolveLangOverride(locale, id);
@@ -31,7 +31,7 @@ public abstract class ClientLanguageMixin {
         String current = cir.getReturnValue();
         if (current != null && !current.equals(id) && !current.equals(fallback)) return;
         LuaCoreMod mod = LuaCoreMod.getOrNull();
-        if (mod == null) return;
+        if (mod == null || !mod.mainConfig().enableClientLanguageMixin) return;
         String def = mod.clientSystems().resolveDefaultLangFallback(id);
         if (def != null) {
             cir.setReturnValue(def);
@@ -41,7 +41,7 @@ public abstract class ClientLanguageMixin {
     @Inject(method = "has(Ljava/lang/String;)Z", at = @At("HEAD"), cancellable = true)
     private void luacore$overrideLangHas(String id, CallbackInfoReturnable<Boolean> cir) {
         LuaCoreMod mod = LuaCoreMod.getOrNull();
-        if (mod == null) return;
+        if (mod == null || !mod.mainConfig().enableClientLanguageMixin) return;
         Minecraft mc = Minecraft.getInstance();
         String locale = mc != null && mc.getLanguageManager() != null ? mc.getLanguageManager().getSelected() : "en_us";
         if (mod.clientSystems().resolveLangOverride(locale, id) != null

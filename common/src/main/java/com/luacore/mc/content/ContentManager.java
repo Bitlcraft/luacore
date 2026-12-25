@@ -66,6 +66,18 @@ public final class ContentManager {
 
     private final LuaCoreRuntime runtime;
     private final VirtualPackManager virtualPacks;
+    private volatile com.luacore.runtime.modloader.LuaModManager modManager;
+
+    public void bindModManager(com.luacore.runtime.modloader.LuaModManager manager) {
+        this.modManager = manager;
+    }
+
+    private void recordOwnerContent(String kind, String id) {
+        var mm = this.modManager;
+        if (mm != null && mm.activeModContext() != null) {
+            mm.activeModContext().recordRegisteredContent(kind, id);
+        }
+    }
 
     private final Map<String, ContentDefinition.ItemDef> items = new ConcurrentHashMap<>();
     private final Map<String, ContentDefinition.BlockDef> blocks = new ConcurrentHashMap<>();
@@ -177,6 +189,7 @@ public final class ContentManager {
         fluidsTbl.rawset("register", LibFunction.create((s, idVal, specVal) -> {
             ContentDefinition.FluidDef def = parseFluidDef(LuaUtf8.checkString(idVal), specVal.checkTable());
             fluids.put(def.id(), def);
+            recordOwnerContent("fluid", def.id());
             generateFluidAssets(def);
             return LuaUtf8.toLua(def.id());
         }));
@@ -188,6 +201,7 @@ public final class ContentManager {
             LuaTable raw = specVal.checkTable();
             ContentDefinition.MobEffectDef def = parseMobEffectDef(LuaUtf8.checkString(idVal), raw);
             mobEffects.put(def.id(), def);
+            recordOwnerContent("effect", def.id());
             registerCallbacks(def.id(), raw, List.of("on_tick"));
             generateMobEffectAssets(def, raw);
             return LuaUtf8.toLua(def.id());
@@ -255,6 +269,7 @@ public final class ContentManager {
         menusTbl.rawset("register", LibFunction.create((s, idVal, specVal) -> {
             ContentDefinition.MenuDef def = parseMenuDef(LuaUtf8.checkString(idVal), specVal.checkTable());
             menus.put(def.id(), def);
+            recordOwnerContent("menu", def.id());
             registerCallbacks(def.id(), specVal.checkTable(), List.of("on_button", "on_slot_changed", "on_open", "on_close"));
             return LuaUtf8.toLua(def.id());
         }));
@@ -275,6 +290,7 @@ public final class ContentManager {
                     LuaValueCodec.optBool(t, "flat", false),
                     LuaValueCodec.optString(t, "ambient_sound", "minecraft:block.portal.ambient")
             ));
+            recordOwnerContent("portal", id);
             registerCallbacks(id, t, List.of("before_teleport", "after_teleport"));
             return LuaUtf8.toLua(id);
         }));
@@ -334,6 +350,7 @@ public final class ContentManager {
                     LuaValueCodec.toStringList(t.rawget("entities"))
             );
             curioSlots.put(slotDef.id(), slotDef);
+            recordOwnerContent("curio_slot", slotDef.id());
             return LuaUtf8.toLua(slotDef.id());
         }));
         lc.rawset("curios", curiosTbl);
@@ -503,6 +520,24 @@ public final class ContentManager {
     public boolean isNativeBootItem(String id) { return nativeBootItems.contains(ItemSpec.normalizeId(id)); }
     public boolean isNativeBootBlock(String id) { return nativeBootBlocks.contains(ItemSpec.normalizeId(id)); }
     public boolean isNativeBootEntity(String id) { return nativeBootEntities.contains(ItemSpec.normalizeId(id)); }
+
+    public Set<String> allNativeBootIds() {
+        Set<String> all = new HashSet<>(nativeBootItems);
+        all.addAll(nativeBootBlocks);
+        all.addAll(nativeBootEntities);
+        return all;
+    }
+
+    /**
+     * Removes dynamic-only (non-boot-native) definitions when switching world mod scopes or isolating a foreign LAN session.
+     */
+    public void clearDynamicOnlyDefinitions() {
+        items.keySet().removeIf(id -> !nativeBootItems.contains(id));
+        blocks.keySet().removeIf(id -> !nativeBootBlocks.contains(id));
+        entities.keySet().removeIf(id -> !nativeBootEntities.contains(id));
+        menus.clear();
+        portals.clear();
+    }
 
     public Collection<ContentDefinition.ItemDef> allItems() {
         if (remoteItems.isEmpty()) return Collections.unmodifiableCollection(items.values());
@@ -1069,6 +1104,7 @@ public final class ContentManager {
 
     private void registerItemDef(ContentDefinition.ItemDef def, LuaTable rawTable) throws LuaError {
         items.put(def.id(), def);
+        recordOwnerContent("item", def.id());
         registerCallbacks(def.id(), rawTable, List.of(
                 "on_use", "on_finish_using", "on_release_using", "on_hurt_enemy", "on_mine_block", "on_eat"
         ));
@@ -1098,6 +1134,7 @@ public final class ContentManager {
 
     private void registerBlockDef(ContentDefinition.BlockDef def, LuaTable rawTable) throws LuaError {
         blocks.put(def.id(), def);
+        recordOwnerContent("block", def.id());
         registerCallbacks(def.id(), rawTable, List.of(
                 "on_right_click", "on_step_on", "on_random_tick", "on_server_tick", "on_client_tick", "on_neighbor_change"
         ));
@@ -1111,6 +1148,7 @@ public final class ContentManager {
 
     private void registerEntityDef(ContentDefinition.EntityDef def, LuaTable rawTable) throws LuaError {
         entities.put(def.id(), def);
+        recordOwnerContent("entity", def.id());
         registerCallbacks(def.id(), rawTable, List.of(
                 "on_spawn", "on_tick", "on_client_tick", "on_hurt", "on_death", "on_attack",
                 "on_interact", "on_hit_entity", "on_hit_block", "on_ride_tick", "on_tamed",

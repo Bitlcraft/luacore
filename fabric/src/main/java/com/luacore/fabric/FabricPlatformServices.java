@@ -78,6 +78,13 @@ public final class FabricPlatformServices implements PlatformServices {
     }
 
     @Override
+    public String getModVersion(String modId) {
+        return FabricLoader.getInstance().getModContainer(modId)
+                .map(c -> c.getMetadata().getVersion().getFriendlyString())
+                .orElse("0.0.0");
+    }
+
+    @Override
     public void setModDisplayName(String modId, String displayName) {
         modNameOverrides.put(modId, displayName);
     }
@@ -125,6 +132,69 @@ public final class FabricPlatformServices implements PlatformServices {
     }
 
     @Override
+    public void sendWorldModOffer(ServerPlayer player, LuaCorePayloads.WorldModOfferPayload payload) {
+        ServerPlayNetworking.send(player, payload);
+    }
+
+    @Override
+    public void sendWorldModResponse(LuaCorePayloads.WorldModResponsePayload payload) {
+        if (isClientSide()) {
+            LuaCoreFabricClient.sendToServer(payload);
+        }
+    }
+
+    @Override
+    public void sendRemoteModChunk(ServerPlayer player, LuaCorePayloads.RemoteModChunkPayload payload) {
+        ServerPlayNetworking.send(player, payload);
+    }
+
+    @Override
+    public void disconnectClientFromServer(Component reason) {
+        if (isClientSide()) {
+            LuaCoreFabricClient.disconnectFromServer(reason);
+        }
+    }
+
+    @Override
+    public void showClientToast(Component title, Component subtitle, net.minecraft.world.item.ItemStack icon) {
+        if (isClientSide()) {
+            LuaCoreFabricClient.showToast(title, subtitle, icon);
+        }
+    }
+
+    @Override
+    public Object queryBlockCapability(
+            net.minecraft.world.level.Level level,
+            BlockPos pos,
+            String capabilityId,
+            @org.jetbrains.annotations.Nullable net.minecraft.core.Direction side
+    ) {
+        if (level == null || pos == null || capabilityId == null) return null;
+        String norm = capabilityId.trim().toLowerCase(Locale.ROOT);
+        var be = level.getBlockEntity(pos);
+        if (be instanceof com.luacore.mc.content.LuaCoreBlockEntity lbe) {
+            if ("energy".equals(norm) || "fe".equals(norm)) {
+                org.squiddev.cobalt.LuaTable t = new org.squiddev.cobalt.LuaTable();
+                t.rawset("get_stored", org.squiddev.cobalt.function.LibFunction.create(s -> org.squiddev.cobalt.ValueFactory.valueOf(lbe.energy())));
+                t.rawset("get_capacity", org.squiddev.cobalt.function.LibFunction.create(s -> org.squiddev.cobalt.ValueFactory.valueOf(lbe.energyCapacity())));
+                t.rawset("insert", org.squiddev.cobalt.function.LibFunction.createV((s, args) ->
+                        org.squiddev.cobalt.ValueFactory.valueOf(lbe.receiveEnergy(args.arg(2).checkInteger(), args.arg(3).optBoolean(false)))));
+                t.rawset("extract", org.squiddev.cobalt.function.LibFunction.createV((s, args) ->
+                        org.squiddev.cobalt.ValueFactory.valueOf(lbe.extractEnergy(args.arg(2).checkInteger(), args.arg(3).optBoolean(false)))));
+                return t;
+            }
+        }
+        if (("item".equals(norm) || "items".equals(norm)) && be instanceof net.minecraft.world.Container inv) {
+            org.squiddev.cobalt.LuaTable t = new org.squiddev.cobalt.LuaTable();
+            t.rawset("get_slots", org.squiddev.cobalt.function.LibFunction.create(s -> org.squiddev.cobalt.ValueFactory.valueOf(inv.getContainerSize())));
+            t.rawset("get_stack", org.squiddev.cobalt.function.LibFunction.create((s, self, slotVal) ->
+                    com.luacore.mc.bridge.ItemBridge.wrapItemStack(inv.getItem(slotVal.checkInteger()))));
+            return t;
+        }
+        return be;
+    }
+
+    @Override
     public void triggerClientResourceReload(String reason) {
         if (isClientSide()) {
             LuaCoreFabricClient.triggerResourceReload(reason);
@@ -167,6 +237,8 @@ public final class FabricPlatformServices implements PlatformServices {
             net.minecraft.world.entity.LivingEntity entity,
             @org.jetbrains.annotations.Nullable String slotFilter
     ) {
+        var mod = com.luacore.mc.LuaCoreMod.getOrNull();
+        if (mod != null && !mod.mainConfig().enableTrinketsIntegration) return List.of();
         if (FabricLoader.getInstance().isModLoaded("trinkets")) {
             return com.luacore.fabric.compat.TrinketsCompatFabric.getEquippedAccessories(entity, slotFilter);
         }

@@ -38,7 +38,7 @@ public abstract class ResultSlotMixin {
         if (used == null) return;
 
         LuaCoreMod mod = LuaCoreMod.getOrNull();
-        if (mod == null) return;
+        if (mod == null || !mod.mainConfig().enableCraftingAndResultMixins) return;
         String recipeId = used.id().toString();
 
         // Cross-loader `item.crafted` event (fires identically on NeoForge AND Fabric!)

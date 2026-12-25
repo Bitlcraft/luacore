@@ -66,6 +66,7 @@ export default defineConfig({
             text: 'Getting Started',
             items: [
               { text: 'Introduction & Installation', link: '/guide/getting-started' },
+              { text: 'Modloader, Addons & LAN Sync (v2.0)', link: '/guide/modloader-and-addons' },
               { text: 'Folder Structure & Reloading', link: '/guide/folders-and-reloading' },
               { text: 'Core Concepts (Items, NBT, Data)', link: '/guide/core-concepts' },
               { text: 'IDE Setup & LuaLS Autocomplete', link: '/guide/ide-and-tooling' },
@@ -151,6 +152,7 @@ export default defineConfig({
             text: 'Начало работы',
             items: [
               { text: 'Введение и установка', link: '/ru/guide/getting-started' },
+              { text: 'Модлоадер, аддоны и LAN (v2.0)', link: '/ru/guide/modloader-and-addons' },
               { text: 'Структура папок и перезагрузка', link: '/ru/guide/folders-and-reloading' },
               { text: 'Базовые концепты (ItemStack, NBT, Data)', link: '/ru/guide/core-concepts' },
               { text: 'VS Code и автодополнение LuaLS', link: '/ru/guide/ide-and-tooling' },
@@ -239,6 +241,7 @@ export default defineConfig({
             text: '快速开始',
             items: [
               { text: '简介与安装', link: '/zh/guide/getting-started' },
+              { text: '模组加载器、附属与 LAN (v2.0)', link: '/zh/guide/modloader-and-addons' },
               { text: '目录结构与热重载', link: '/zh/guide/folders-and-reloading' },
               { text: '核心概念 (物品/NBT/组件)', link: '/zh/guide/core-concepts' },
               { text: 'VS Code 与 LuaLS 自动补全', link: '/zh/guide/ide-and-tooling' },
