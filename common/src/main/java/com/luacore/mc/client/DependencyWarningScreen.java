@@ -40,8 +40,20 @@ public final class DependencyWarningScreen extends Screen {
     }
 
     @Override
+    public void renderBackground(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
+        super.renderBackground(g, mouseX, mouseY, partialTick);
+        int panelW = Math.min(460, this.width - 36);
+        int left = (this.width - panelW) / 2;
+        int top = 36;
+        int bottom = this.height - 44;
+        g.fill(left, top, left + panelW, bottom, 0xCC1A1218);
+        g.fill(left, top, left + panelW, top + 1, 0xFFFF5555);
+        g.fill(left, bottom - 1, left + panelW, bottom, 0xFF773333);
+    }
+
+    @Override
     public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
-        this.renderBackground(g, mouseX, mouseY, partialTick);
+        super.render(g, mouseX, mouseY, partialTick);
 
         int panelW = Math.min(460, this.width - 36);
         int left = (this.width - panelW) / 2;
@@ -50,10 +62,6 @@ public final class DependencyWarningScreen extends Screen {
 
         g.drawCenteredString(this.font, "§c§l⚠ Некоторые LuaCore-моды не были загружены", this.width / 2, 12, 0xFFFF5555);
         g.drawCenteredString(this.font, "§7Эти моды заблокированы из-за отсутствующих обязательных зависимостей или ошибок:", this.width / 2, 24, 0xFFCCCCCC);
-
-        g.fill(left, top, left + panelW, bottom, 0xCC1A1218);
-        g.fill(left, top, left + panelW, top + 1, 0xFFFF5555);
-        g.fill(left, bottom - 1, left + panelW, bottom, 0xFF773333);
 
         LuaCoreMod mod = LuaCoreMod.getOrNull();
         List<LuaModContainer> problems = mod != null ? mod.modManager().problemMods() : List.of();
@@ -85,8 +93,6 @@ public final class DependencyWarningScreen extends Screen {
             y += 8;
         }
         g.disableScissor();
-
-        super.render(g, mouseX, mouseY, partialTick);
     }
 
     @Override

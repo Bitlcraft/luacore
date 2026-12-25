@@ -151,14 +151,18 @@ public final class WorldModsSelectScreen extends Screen {
     }
 
     @Override
-    public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
-        this.renderBackground(g, mouseX, mouseY, partialTick);
-        g.drawCenteredString(this.font, "§lВыбор LuaCore-модов для нового мира", this.width / 2, 10, 0xFFFFFFFF);
-        g.drawCenteredString(this.font, "§7Выбранные моды сохранятся в мире и будут предложены к докачке игрокам по LAN", this.width / 2, 24, 0xFFB8C0DC);
-
+    public void renderBackground(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
+        super.renderBackground(g, mouseX, mouseY, partialTick);
         g.fill(listLeft, listTop, listLeft + listWidth, listTop + listHeight, 0xCC121520);
         g.fill(listLeft, listTop, listLeft + listWidth, listTop + 1, 0xFF4C5785);
         g.fill(listLeft, listTop + listHeight - 1, listLeft + listWidth, listTop + listHeight, 0xFF4C5785);
+    }
+
+    @Override
+    public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
+        super.render(g, mouseX, mouseY, partialTick);
+        g.drawCenteredString(this.font, "§lВыбор LuaCore-модов для нового мира", this.width / 2, 10, 0xFFFFFFFF);
+        g.drawCenteredString(this.font, "§7Сохраняется в мире и предлагается к докачке игрокам по LAN", this.width / 2, 24, 0xFFB8C0DC);
 
         if (allMods.isEmpty()) {
             g.drawCenteredString(this.font, "§7В папке luacore/mods/ пока нет установленных модов", this.width / 2, listTop + 26, 0xFFAAAAAA);
@@ -206,8 +210,6 @@ public final class WorldModsSelectScreen extends Screen {
             }
             g.disableScissor();
         }
-
-        super.render(g, mouseX, mouseY, partialTick);
     }
 
     @Override

@@ -91,28 +91,30 @@ public final class LuaModsScreen extends Screen {
         });
         addRenderableWidget(searchBox);
 
-        // 4 detail tabs
-        String[] tabNames = {"Описание", "Зависимости", "Контент", "Ошибки"};
-        int tabW = Math.min(96, (detailWidth - 12) / 4);
+        // 4 detail tabs (sized cleanly so zero text ever clips)
+        String[] tabNames = {"Описание", "Завис.", "Контент", "Ошибки"};
+        int tabGap = 3;
+        int tabW = Math.max(48, (detailWidth - tabGap * 3) / 4);
         for (int i = 0; i < 4; i++) {
             final int tabIdx = i;
+            int w = (i == 3) ? (detailWidth - (tabW + tabGap) * 3) : tabW;
             tabButtons[i] = Button.builder(Component.literal(tabNames[i]), b -> {
                 this.activeTab = tabIdx;
                 this.detailScroll = 0;
                 updateActionButtons();
-            }).bounds(detailLeft + i * (tabW + 3), 24, tabW, 18).build();
+            }).bounds(detailLeft + i * (tabW + tabGap), 24, w, 18).build();
             addRenderableWidget(tabButtons[i]);
         }
 
         // Per-mod action bar at bottom of detail panel
         int actionY = detailTop + detailHeight - 24;
-        int actW = Math.max(76, (detailWidth - 16) / 3);
+        int actW = Math.max(66, (detailWidth - 16) / 3);
         toggleBtn = Button.builder(Component.literal("Выключить"), b -> onToggleSelected())
                 .bounds(detailLeft + 4, actionY, actW, 20).build();
         configBtn = Button.builder(Component.literal("Настроить"), b -> onConfigureSelected())
                 .bounds(detailLeft + 8 + actW, actionY, actW, 20).build();
-        exportBtn = Button.builder(Component.literal("Упаковать .luamod"), b -> onExportSelected())
-                .bounds(detailLeft + 12 + actW * 2, actionY, Math.max(76, detailWidth - (16 + actW * 2)), 20).build();
+        exportBtn = Button.builder(Component.literal("В .luamod"), b -> onExportSelected())
+                .bounds(detailLeft + 12 + actW * 2, actionY, Math.max(66, detailWidth - (16 + actW * 2)), 20).build();
         addRenderableWidget(toggleBtn);
         addRenderableWidget(configBtn);
         addRenderableWidget(exportBtn);
@@ -236,33 +238,40 @@ public final class LuaModsScreen extends Screen {
     }
 
     @Override
+    public void renderBackground(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
+        super.renderBackground(g, mouseX, mouseY, partialTick);
+        // Draw dark framed panels BEFORE widgets & text so MC 1.21.1's blur only blurs the world/panorama behind!
+        drawPanel(g, listLeft, listTop, listWidth, listHeight, 0xCC12141E, 0xFF3A4160);
+        drawPanel(g, detailLeft, detailTop, detailWidth, detailHeight, 0xCC151824, 0xFF49527A);
+    }
+
+    @Override
     public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
-        this.renderBackground(g, mouseX, mouseY, partialTick);
+        // Call super.render FIRST (runs renderBackground ONCE + renders buttons/inputs cleanly),
+        // then render crisp unblurred header, mod list & details on top!
+        super.render(g, mouseX, mouseY, partialTick);
 
         LuaCoreMod mod = LuaCoreMod.getOrNull();
         int total = mod != null ? mod.modManager().allMods().size() : 0;
         int active = mod != null ? mod.modManager().activeMods().size() : 0;
         int problems = mod != null ? mod.modManager().problemMods().size() : 0;
 
-        // Header
+        // Header (right-aligned summary prevents any overlap with title!)
         g.drawString(this.font, "§lLuaCore Modloader §r§7v" + LuaCoreConstants.MOD_VERSION_FALLBACK, listLeft, 8, 0xFFFFFFFF, true);
         String summary = "Модов: §f" + total + "  §aАктивно: " + active + (problems > 0 ? "  §cПроблем: " + problems : "");
-        g.drawString(this.font, summary, detailLeft, 8, 0xFFCCCCCC, true);
+        g.drawString(this.font, summary, detailLeft + detailWidth - this.font.width(summary), 8, 0xFFCCCCCC, true);
 
-        // Left mod list panel
-        drawPanel(g, listLeft, listTop, listWidth, listHeight, 0xCC12141E, 0xFF3A4160);
         renderModList(g, mouseX, mouseY);
-
-        // Right detail panel
-        drawPanel(g, detailLeft, detailTop, detailWidth, detailHeight, 0xCC151824, 0xFF49527A);
         renderDetails(g);
-
-        super.render(g, mouseX, mouseY, partialTick);
     }
 
     private void renderModList(GuiGraphics g, int mouseX, int mouseY) {
         if (filteredMods.isEmpty()) {
-            g.drawCenteredString(this.font, "§7Моды в luacore/mods/ не найдены", listLeft + listWidth / 2, listTop + 20, 0xFFAAAAAA);
+            int y = listTop + 20;
+            for (FormattedCharSequence line : this.font.split(Component.literal("§7Моды в luacore/mods/ не найдены"), listWidth - 16)) {
+                g.drawCenteredString(this.font, line, listLeft + listWidth / 2, y, 0xFFAAAAAA);
+                y += 11;
+            }
             return;
         }
         g.enableScissor(listLeft + 1, listTop + 1, listLeft + listWidth - 1, listTop + listHeight - 1);

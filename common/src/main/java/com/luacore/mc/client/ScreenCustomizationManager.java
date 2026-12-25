@@ -190,15 +190,40 @@ public final class ScreenCustomizationManager {
                 String label = problems > 0
                         ? "§c(!) §fLuaCore Mods (" + total + ")"
                         : "LuaCore Mods (" + total + ")";
-                int bx = screen.width / 2 + 104 + cfg.titleScreenButtonOffsetX;
-                int by = screen.height / 4 + 48 + 48 + cfg.titleScreenButtonOffsetY;
-                // Keep within bounds on narrow windows
-                if (bx + 104 > screen.width - 4) {
-                    bx = screen.width - 108;
+
+                // Align pixel-perfectly on the exact row of the "Mods" button (NeoForge/ModMenu) or "Realms"/"Multiplayer"
+                AbstractWidget anchor = null;
+                for (GuiEventListener child : existingChildren) {
+                    if (child instanceof AbstractWidget aw) {
+                        String msg = aw.getMessage().getString().toLowerCase(Locale.ROOT);
+                        if (msg.equals("mods") || msg.contains("моды")) {
+                            anchor = aw;
+                            break;
+                        }
+                    }
+                }
+                if (anchor == null) {
+                    for (GuiEventListener child : existingChildren) {
+                        if (child instanceof AbstractWidget aw) {
+                            String msg = aw.getMessage().getString().toLowerCase(Locale.ROOT);
+                            if (msg.contains("realms") || msg.contains("multiplayer") || msg.contains("сетевая")) {
+                                anchor = aw;
+                            }
+                        }
+                    }
+                }
+
+                int btnW = 104;
+                int bx = (anchor != null ? anchor.getX() + anchor.getWidth() + 4 : screen.width / 2 + 104)
+                        + cfg.titleScreenButtonOffsetX;
+                int by = (anchor != null ? anchor.getY() : screen.height / 4 + 48 + 72)
+                        + cfg.titleScreenButtonOffsetY;
+                if (bx + btnW > screen.width - 4) {
+                    bx = screen.width - btnW - 4;
                 }
                 Button modsBtn = Button.builder(Component.literal(label), b ->
                                 Minecraft.getInstance().setScreen(new LuaModsScreen(screen, false)))
-                        .bounds(bx, by, 104, 20)
+                        .bounds(bx, by, btnW, 20)
                         .tooltip(Tooltip.create(Component.literal(
                                 problems > 0
                                         ? "Управление LuaCore-модами — обнаружено проблем: " + problems
@@ -228,13 +253,13 @@ public final class ScreenCustomizationManager {
             addWidget.accept(pauseModsBtn);
         }
 
-        // 3. Create World Screen: 'LuaCore Mods...' per-world selector button!
+        // 3. Create World Screen: 'LuaCore Mods...' placed cleanly below the top tab bar (y=32, zero overlap with Game/World/More tabs!)
         if (screen instanceof CreateWorldScreen && cfg.enableCreateWorldModsButton) {
             Set<String> pending = mod.worldModsStorage().pendingCreateWorldSelection();
             int selCount = pending != null ? pending.size() : mod.modManager().activeMods().size();
             Button worldModsBtn = Button.builder(Component.literal("LuaCore Mods (" + selCount + ")..."), b ->
                             Minecraft.getInstance().setScreen(new WorldModsSelectScreen(screen)))
-                    .bounds(screen.width - 134, 8, 126, 20)
+                    .bounds(screen.width - 134, 32, 126, 20)
                     .tooltip(Tooltip.create(Component.literal("Выбрать LuaCore-моды для этого мира (и для докачки по LAN)")))
                     .build();
             addWidget.accept(worldModsBtn);

@@ -61,8 +61,20 @@ public final class RemoteModsOfferScreen extends Screen {
     }
 
     @Override
+    public void renderBackground(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
+        super.renderBackground(g, mouseX, mouseY, partialTick);
+        int panelW = Math.min(460, this.width - 36);
+        int left = (this.width - panelW) / 2;
+        int top = 44;
+        int bottom = this.height - 72;
+        g.fill(left, top, left + panelW, bottom, 0xDD131623);
+        g.fill(left, top, left + panelW, top + 1, 0xFF5865F2);
+        g.fill(left, bottom - 1, left + panelW, bottom, 0xFF3E4668);
+    }
+
+    @Override
     public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
-        this.renderBackground(g, mouseX, mouseY, partialTick);
+        super.render(g, mouseX, mouseY, partialTick);
 
         int panelW = Math.min(460, this.width - 36);
         int left = (this.width - panelW) / 2;
@@ -71,10 +83,6 @@ public final class RemoteModsOfferScreen extends Screen {
 
         g.drawCenteredString(this.font, "§b§lМир «" + offer.hostName() + "» требует LuaCore-моды", this.width / 2, 10, 0xFFFFFFFF);
         g.drawCenteredString(this.font, "§7Моды сохранятся в luacore/mods/ (при совпадении имени с другой версией — с суффиксом _XXXXXX)", this.width / 2, 24, 0xFFB8C0DC);
-
-        g.fill(left, top, left + panelW, bottom, 0xDD131623);
-        g.fill(left, top, left + panelW, top + 1, 0xFF5865F2);
-        g.fill(left, bottom - 1, left + panelW, bottom, 0xFF3E4668);
 
         g.enableScissor(left + 4, top + 4, left + panelW - 4, bottom - 4);
         int y = top + 8 - scroll;
@@ -137,8 +145,6 @@ public final class RemoteModsOfferScreen extends Screen {
             g.fill(barX, barY, barX + (int) (barW * frac), barY + 10, 0xFF43B581);
             g.drawCenteredString(this.font, label, this.width / 2, barY + 1, 0xFFFFFFFF);
         }
-
-        super.render(g, mouseX, mouseY, partialTick);
     }
 
     @Override

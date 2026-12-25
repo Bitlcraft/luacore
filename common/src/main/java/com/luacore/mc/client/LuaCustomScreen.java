@@ -123,15 +123,15 @@ public final class LuaCustomScreen extends Screen {
     }
 
     @Override
-    public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        this.renderBackground(graphics, mouseX, mouseY, partialTick);
+    public void renderBackground(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+        super.renderBackground(graphics, mouseX, mouseY, partialTick);
 
         int panelW = LuaValueCodec.optInt(spec, "width", Math.min(340, this.width - 40));
         int panelH = LuaValueCodec.optInt(spec, "height", Math.min(220, this.height - 40));
         int left = (this.width - panelW) / 2;
         int top = (this.height - panelH) / 2;
 
-        // Background panel or custom texture
+        // Background panel or custom texture drawn BEFORE widgets & text so MC 1.21.1 never blurs them!
         String bgTex = LuaValueCodec.optString(spec, "background_texture", "");
         if (!bgTex.isBlank()) {
             ResourceLocation rl = LuaCoreConstants.parseId(bgTex);
@@ -145,6 +145,16 @@ public final class LuaCustomScreen extends Screen {
             graphics.fill(left, top, left + 1, top + panelH, 0xFF3A3F5C);
             graphics.fill(left + panelW - 1, top, left + panelW, top + panelH, 0xFF3A3F5C);
         }
+    }
+
+    @Override
+    public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+        super.render(graphics, mouseX, mouseY, partialTick);
+
+        int panelW = LuaValueCodec.optInt(spec, "width", Math.min(340, this.width - 40));
+        int panelH = LuaValueCodec.optInt(spec, "height", Math.min(220, this.height - 40));
+        int left = (this.width - panelW) / 2;
+        int top = (this.height - panelH) / 2;
 
         if (optBoolSafe(spec, "show_title", true)) {
             graphics.drawCenteredString(this.font, this.title, left + panelW / 2, top + 10, 0xFFFFFFFF);
@@ -184,8 +194,6 @@ public final class LuaCustomScreen extends Screen {
                 }
             }
         }
-
-        super.render(graphics, mouseX, mouseY, partialTick);
 
         LuaCoreMod mod = LuaCoreMod.getOrNull();
         LuaValue onRender = spec.rawget("on_render");

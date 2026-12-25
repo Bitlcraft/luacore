@@ -26,7 +26,7 @@ public final class LuaCoreGlobalConfigScreen extends Screen {
             "integrations", "modloader_ui", "networking_and_lan", "addon_bridge_and_sandbox", "general", "developer"
     };
     private static final String[] SECTION_LABELS = {
-            "Интеграции", "UI Модлоадера", "Сеть и LAN", "Аддоны", "Общие", "Разработка"
+            "Интеграции", "Интерфейс", "Сеть / LAN", "Аддоны", "Общие", "Dev"
     };
 
     private final @Nullable Screen parent;
@@ -147,9 +147,20 @@ public final class LuaCoreGlobalConfigScreen extends Screen {
     }
 
     @Override
+    public void renderBackground(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
+        super.renderBackground(g, mouseX, mouseY, partialTick);
+        int left = Math.max(16, this.width / 2 - 220);
+        int panelW = Math.min(440, this.width - 32);
+        int top = 50;
+        int bottomLimit = this.height - 38;
+        g.fill(left - 6, top - 4, left + panelW + 6, bottomLimit + 4, 0xCC141724);
+        g.fill(left - 6, top - 4, left + panelW + 6, top - 3, 0xFF49527A);
+        g.fill(left - 6, bottomLimit + 3, left + panelW + 6, bottomLimit + 4, 0xFF49527A);
+    }
+
+    @Override
     public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
-        this.renderBackground(g, mouseX, mouseY, partialTick);
-        g.drawCenteredString(this.font, "§l" + this.title.getString(), this.width / 2, 8, 0xFFFFFFFF);
+        super.render(g, mouseX, mouseY, partialTick);
 
         int left = Math.max(16, this.width / 2 - 220);
         int panelW = Math.min(440, this.width - 32);
@@ -157,7 +168,7 @@ public final class LuaCoreGlobalConfigScreen extends Screen {
         int bottomLimit = this.height - 38;
         int rowH = 26;
 
-        g.fill(left - 6, top - 4, left + panelW + 6, bottomLimit + 4, 0xBB141724);
+        g.drawString(this.font, "§l" + this.title.getString(), left, 8, 0xFFFFFFFF, true);
 
         List<LuaCoreMainConfig.OptionDescriptor> opts = currentOptions();
         int visibleRows = Math.max(1, (bottomLimit - top) / rowH);
@@ -172,11 +183,9 @@ public final class LuaCoreGlobalConfigScreen extends Screen {
         }
 
         if (opts.size() > visibleRows) {
-            g.drawString(this.font, "§7Колесо мыши: " + (scrollOffset + 1) + "-" + Math.min(opts.size(), scrollOffset + visibleRows) + " / " + opts.size(),
-                    left, bottomLimit - 8, 0xFF9EA6C4, false);
+            String hint = "§7" + (scrollOffset + 1) + "-" + Math.min(opts.size(), scrollOffset + visibleRows) + " / " + opts.size() + " ↕";
+            g.drawString(this.font, hint, left + panelW - this.font.width(hint), 8, 0xFF9EA6C4, false);
         }
-
-        super.render(g, mouseX, mouseY, partialTick);
     }
 
     @Override

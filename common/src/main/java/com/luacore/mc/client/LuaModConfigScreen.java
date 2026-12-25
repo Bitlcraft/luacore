@@ -149,16 +149,25 @@ public final class LuaModConfigScreen extends Screen {
     }
 
     @Override
-    public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
-        this.renderBackground(g, mouseX, mouseY, partialTick);
+    public void renderBackground(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
+        super.renderBackground(g, mouseX, mouseY, partialTick);
         int left = Math.max(20, this.width / 2 - 190);
         int panelW = Math.min(380, this.width - 40);
+        int top = 36;
+        int bottomLimit = this.height - 40;
+        g.fill(left - 6, top - 6, left + panelW + 6, bottomLimit + 4, 0xCC141724);
+        g.fill(left - 6, top - 6, left + panelW + 6, top - 5, 0xFF49527A);
+    }
+
+    @Override
+    public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
+        super.render(g, mouseX, mouseY, partialTick);
+        int left = Math.max(20, this.width / 2 - 190);
         int top = 36;
         int bottomLimit = this.height - 40;
         int rowH = 26;
 
         g.drawCenteredString(this.font, "§l" + this.title.getString(), this.width / 2, 12, 0xFFFFFFFF);
-        g.fill(left - 6, top - 6, left + panelW + 6, bottomLimit + 4, 0xBB141724);
 
         List<LuaModManifest.ConfigField> fields = modContainer.manifest().configSchema();
         int visibleRows = Math.max(1, (bottomLimit - top) / rowH);
@@ -167,8 +176,6 @@ public final class LuaModConfigScreen extends Screen {
             int y = top + (i - scrollOffset) * rowH;
             g.drawString(this.font, f.label(), left, y + 6, 0xFFEAEFF8, true);
         }
-
-        super.render(g, mouseX, mouseY, partialTick);
     }
 
     @Override
