@@ -24,7 +24,7 @@ luacore/
     └── create_brass_addon.luamod  # Packaged ZIP archive with the same structure!
 ```
 
-> Legacy flat folders directly under `./luacore/` (`content/`, `server_scripts/`, etc.) continue working as the implicit **LuaCore Root Workspace** mod (`__workspace__`), toggleable in `config/luacore.toml`.
+> All LuaCore mods live strictly inside `./luacore/mods/` (unpacked folders, `.luamod`, or `.zip` archives with `luacore.mod.lua`).
 
 ### Canonical Manifest (`luacore.mod.lua`)
 

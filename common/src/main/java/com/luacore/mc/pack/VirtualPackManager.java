@@ -109,43 +109,17 @@ public final class VirtualPackManager {
         if (modFile != null) {
             return Optional.of(modFile);
         }
-        if (!remoteIsolationActive) {
-            String rel = norm.substring("assets/".length());
-            Path diskFile = folders.assetsDir().resolve(rel);
-            if (Files.isRegularFile(diskFile)) {
-                try {
-                    return Optional.of(Files.readAllBytes(diskFile));
-                } catch (IOException e) {
-                    LuaCoreConstants.LOG.warn("Failed reading client asset {}: {}", diskFile, e.getMessage());
-                }
-            }
-        }
         byte[] gen = generatedAssets.get(norm);
         return Optional.ofNullable(gen);
     }
 
     /**
-     * Collects ALL client-side assets (both programmatically generated models/Base64/pixel-art PNGs,
-     * active LuaCore mod assets/, and legacy disk files in `luacore/assets/`) for server sync.
+     * Collects ALL client-side assets (generated models/Base64/pixel-art PNGs + active LuaCore mod assets/)
+     * so a server can stream them seamlessly to joining clients.
      */
     public Map<String, byte[]> collectAllClientAssets() {
         Map<String, byte[]> all = new TreeMap<>(generatedAssets);
         all.putAll(modAssets);
-        Path assetsDir = folders.assetsDir();
-        if (Files.isDirectory(assetsDir)) {
-            try (Stream<Path> walk = Files.walk(assetsDir)) {
-                walk.filter(Files::isRegularFile).forEach(file -> {
-                    try {
-                        String rel = assetsDir.relativize(file).toString().replace('\\', '/');
-                        all.put("assets/" + rel, Files.readAllBytes(file));
-                    } catch (IOException e) {
-                        LuaCoreConstants.LOG.warn("Failed reading asset file for server sync {}: {}", file, e.getMessage());
-                    }
-                });
-            } catch (IOException e) {
-                LuaCoreConstants.LOG.warn("Failed walking assets dir for server sync: {}", e.getMessage());
-            }
-        }
         return all;
     }
 
@@ -267,13 +241,6 @@ public final class VirtualPackManager {
             if (modBytes != null) {
                 return () -> new ByteArrayInputStream(modBytes);
             }
-            // Disk files override programmatically generated defaults (suppressed during remote isolation)
-            if (!(packType == PackType.CLIENT_RESOURCES && remoteIsolationActive)) {
-                Path diskFile = diskDir.resolve(loc.getNamespace()).resolve(loc.getPath());
-                if (Files.isRegularFile(diskFile)) {
-                    return () -> Files.newInputStream(diskFile);
-                }
-            }
             byte[] mem = memoryMap.get(fullKey);
             if (mem != null) {
                 return () -> new ByteArrayInputStream(mem);
@@ -309,25 +276,7 @@ public final class VirtualPackManager {
                     }
                 }
             }
-            // 2. On-disk folder entries (take precedence over generated; skipped during remote host isolation)
-            if (!(packType == PackType.CLIENT_RESOURCES && remoteIsolationActive)) {
-                Path nsDir = diskDir.resolve(namespace);
-                Path start = pathPrefix.isEmpty() ? nsDir : nsDir.resolve(pathPrefix);
-                if (Files.isDirectory(start)) {
-                    try (Stream<Path> walk = Files.walk(start)) {
-                        walk.filter(Files::isRegularFile).forEach(file -> {
-                            String rel = nsDir.relativize(file).toString().replace('\\', '/');
-                            ResourceLocation loc = ResourceLocation.tryBuild(namespace, rel);
-                            if (loc != null) {
-                                output.accept(loc, () -> Files.newInputStream(file));
-                            }
-                        });
-                    } catch (IOException e) {
-                        LuaCoreConstants.LOG.warn("Failed walking virtual pack dir {}", start, e);
-                    }
-                }
-            }
-            // 3. Remote server-pushed assets (highest precedence while connected to a server!)
+            // 2. Remote server-pushed assets (highest precedence while connected to a server!)
             if (packType == PackType.CLIENT_RESOURCES && !remoteServerAssets.isEmpty()) {
                 for (Map.Entry<String, byte[]> entry : remoteServerAssets.entrySet()) {
                     if (entry.getKey().startsWith(searchPrefix)) {

@@ -90,8 +90,7 @@ public final class WorldModsStorage {
         if (file == null) return;
         Set<String> keys = new LinkedHashSet<>();
         for (LuaModContainer c : modManager.activeMods()) {
-            if (!c.isLegacyWorkspace()) keys.add(c.uniqueKey());
-            else keys.add("__workspace__");
+            keys.add(c.uniqueKey());
         }
         saveWorldModKeys(file, keys, modManager);
     }

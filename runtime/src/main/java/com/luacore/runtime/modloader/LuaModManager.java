@@ -65,11 +65,10 @@ public final class LuaModManager {
     // Optional remote host allowlist (modId -> required sha256) when connected to a foreign LAN/server
     private volatile Map<String, String> remoteHostAllowlist = null;
 
-    private volatile boolean includeLegacyWorkspace = true;
     private volatile boolean includeModsFolder = true;
     private volatile boolean enforceDependencies = true;
     private volatile boolean clientSide = true;
-    private volatile String activeModContextId = "__workspace__";
+    private volatile String activeModContextId = "";
     private volatile LuaModContainer activeModContext = null;
 
     public LuaModManager(Path workspaceRoot) {
@@ -83,8 +82,7 @@ public final class LuaModManager {
     public Path modsDir() { return modsDir; }
     public Path workspaceRoot() { return workspaceRoot; }
 
-    public void configure(boolean includeLegacyWorkspace, boolean includeModsFolder, boolean enforceDependencies, boolean clientSide) {
-        this.includeLegacyWorkspace = includeLegacyWorkspace;
+    public void configure(boolean includeModsFolder, boolean enforceDependencies, boolean clientSide) {
         this.includeModsFolder = includeModsFolder;
         this.enforceDependencies = enforceDependencies;
         this.clientSide = clientSide;
@@ -95,7 +93,7 @@ public final class LuaModManager {
 
     public void setActiveModContext(LuaModContainer mod) {
         this.activeModContext = mod;
-        this.activeModContextId = mod != null ? mod.id() : "__workspace__";
+        this.activeModContextId = mod != null ? mod.id() : "";
     }
 
     public synchronized void discoverAndResolve(
@@ -114,13 +112,6 @@ public final class LuaModManager {
 
         discoveredMods.clear();
         byUniqueKey.clear();
-
-        if (includeLegacyWorkspace && hasAnyLegacyWorkspaceFiles()) {
-            LuaModContainer legacy = buildLegacyContainer();
-            if (prevBooted.getOrDefault(legacy.uniqueKey(), false)) legacy.setLoadedAtBoot(true);
-            discoveredMods.add(legacy);
-            byUniqueKey.put(legacy.uniqueKey(), legacy);
-        }
 
         if (includeModsFolder && Files.isDirectory(modsDir)) {
             List<Path> entries = new ArrayList<>();
@@ -590,8 +581,6 @@ public final class LuaModManager {
     public synchronized Map<String, byte[]> collectActivePackFiles(String rootSubDir) {
         Map<String, byte[]> files = new LinkedHashMap<>();
         for (LuaModContainer mod : activeMods()) {
-            // Legacy workspace assets/ and data/ are already read directly by VirtualPackManager from disk
-            if (mod.isLegacyWorkspace()) continue;
             for (String rel : mod.listFilesUnder(rootSubDir)) {
                 mod.readFileBytes(rel).ifPresent(bytes -> files.put(rel, bytes));
             }

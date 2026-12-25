@@ -2,9 +2,9 @@
 
 Изучите готовые к использованию примеры скриптов в директории [`examples/`](https://github.com/Bitlcraft/luacore/tree/main/examples) репозитория!
 
-## Встроенный стартовый набор (`examples/starter-pack/`)
+## Встроенный стартовый мод (`examples/starter-pack/`)
 
-Скопируйте содержимое `examples/starter-pack/` прямо в вашу папку `./luacore/`, чтобы опробовать:
+Скопируйте папку `examples/starter-pack/` в `./luacore/mods/starter_pack/` (внутри уже лежит готовый манифест `luacore.mod.lua`!), чтобы опробовать:
 - `lib/helpers.lua` — переиспользуемый модуль, подключаемый через `require("helpers")` (`register_metal_set`, помощник чата)
 - `content/ruby_kit.lua` — меч с Auto-Promotion, кастомная еда, механизм с BlockEntity, энергией FE и серверным тиком, а также GUI `DynamicContainerMenu` без перезапуска
 - `content/entities_and_3d.lua` + `assets/my_pack/models/**/*.bbmodel` — полная **3D Blockbench витрина без GeckoLib**: 3D-босс `Ember Golem` (Molang + BossBar + 2 способности + яйцо призыва), 3D-самонаводящийся снаряд `Ember Bolt` и посох `Ember Scepter`, 3D-корона `Crown of Embers`, 3D-анимированный BlockEntity `Arcane Pedestal`, приручаемый `Crystal Wisp`, плита `Orichalcum Slab`, реальная жидкость `Molten Orichalcum`, портал `Ruby Gate` и своя вкладка Creative
@@ -29,7 +29,7 @@
 
 > **Важно (прототип):** «рабочий» здесь в кавычках — это реальный стресс-тест движка (~189 файлов: 58 предметов, 26 блоков, 13 сущностей, 2 жидкости, 4 портала, 5 меню, 2 кастомных измерения, 104 рецепта и книга GuideME). GUI в нём ещё сыроват, встречаются баги самого пака, а 3D-модели черновые — зато это отличный живой референс того, как устроен крупный многофайловый проект на LuaCore!
 >
-> **Как запустить:** распакуйте архив в корень инстанса Minecraft (чтобы папка `luacore/` легла рядом с `mods/` и `config/`), поставьте LuaCore `1.0.0-beta.1+` и запустите игру.
+> **Как запустить:** распакуйте архив в корень инстанса Minecraft — мод сразу установится в `luacore/mods/sanguis_arcana/` с готовым манифестом `luacore.mod.lua` и появится в меню **LuaCore Mods**. Поставьте LuaCore `2.0.0-alpha.1+` и запускайте игру!
 
 ## Офлайн-ИИ и полный справочник в одном файле (`llms-full.txt`)
 

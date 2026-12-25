@@ -33,37 +33,25 @@ public final class LuaCoreFolders {
     public void ensureCreated() {
         try {
             Files.createDirectories(modsDir());
-            Files.createDirectories(startupScriptsDir());
-            Files.createDirectories(contentDir());
-            Files.createDirectories(serverScriptsDir());
-            Files.createDirectories(clientScriptsDir());
-            Files.createDirectories(libDir());
-            Files.createDirectories(assetsDir());
-            Files.createDirectories(dataDir());
             Files.createDirectories(configDir());
             Files.createDirectories(localDir());
-            Files.createDirectories(localScriptsDir());
             Files.createDirectories(exportedDir());
             Files.createDirectories(logsDir());
 
             Path readme = root.resolve("README.txt");
             if (!Files.exists(readme)) {
                 Files.writeString(readme, """
-                        === LuaCore Modloader & Workspace ===
-                        - mods/            : Packaged LuaCore Mods (folders, .luamod or .zip with luacore.mod.lua)!
+                        === LuaCore Modloader (v2.0) ===
+                        - mods/            : Drop LuaCore Mods here (folders, .luamod or .zip archives with luacore.mod.lua)!
+                                             Inside each mod: luacore.mod.lua, icon.png, content/, startup_scripts/,
+                                             server_scripts/, client_scripts/, lib/, assets/, data/
                                              Manage, toggle, configure & pack mods right from Title Screen -> LuaCore Mods!
-                        - content/         : Legacy root workspace content (items, blocks, entities, fluids, effects, GUIs)
-                        - startup_scripts/ : Boot-only startup hooks & vanilla content modifications
-                        - server_scripts/  : Recipes, tags, loot, worldgen, trades, commands & gameplay events (/reload)
-                        - client_scripts/  : Dynamic tooltips, HUD, lang, keybinds & client visuals (F3+T)
-                        - lib/             : Reusable Lua modules loaded with require("my_module")
-                        - assets/          : Virtual Resource Pack (also supports dropping .zip packs inside!)
-                        - data/            : Virtual Data Pack (also supports dropping .zip packs inside!)
-                        - config/          : Pack JSON configs, defaultoptions.txt, packicon.png
-                        - local/           : Developer-only flags (dev.json) — not shipped in modpacks
-                        - local_scripts/   : Dedicated server admin override scripts
-                        - exported/        : Generated offline HTML docs & dumps
+                        - config/          : Per-mod configs (mods/<id>.json), enabled_mods.json, luacore.classfilter.txt, packicon.png
+                        - local/           : Local runtime caches (not shipped in modpacks)
+                        - exported/        : Packed .luamod archives & generated offline HTML docs
+                        - logs/            : LuaCore diagnostic logs
 
+                        Main compatibility config: ./config/luacore.toml
                         Run `/luacore dump` in-game to generate VS Code / LuaLS autocomplete definitions!
                         Docs: https://bitlcraft.github.io/luacore/
                         """, StandardCharsets.UTF_8);

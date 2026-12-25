@@ -73,10 +73,9 @@ public final class ServerPackSync {
         Map<String, byte[]> clientAssets = mod.virtualPacks().collectAllClientAssets();
         entries.putAll(clientAssets);
 
-        // 3. Server's client_scripts/*.lua (both active LuaCore mods + legacy workspace!)
+        // 3. Active LuaCore mods' client_scripts/*.lua & shared lib/*.lua
         int clientScriptCount = 0;
         for (var luaMod : mod.modManager().activeMods()) {
-            if (luaMod.isLegacyWorkspace()) continue;
             for (String rel : luaMod.listFilesUnder("client_scripts")) {
                 if (!rel.toLowerCase(Locale.ROOT).endsWith(".lua")) continue;
                 String subRel = rel.substring("client_scripts/".length());
@@ -93,39 +92,6 @@ public final class ServerPackSync {
                 if (bytes.isPresent()) {
                     entries.put("__luacore__/lib/" + subRel, bytes.get());
                 }
-            }
-        }
-        Path clientDir = mod.folders().clientScriptsDir();
-        if (Files.isDirectory(clientDir)) {
-            try (Stream<Path> walk = Files.walk(clientDir)) {
-                List<Path> files = walk.filter(Files::isRegularFile)
-                        .filter(p -> p.toString().endsWith(".lua"))
-                        .sorted()
-                        .toList();
-                for (Path f : files) {
-                    String rel = clientDir.relativize(f).toString().replace('\\', '/');
-                    entries.put("__luacore__/client_scripts/" + rel, Files.readAllBytes(f));
-                    clientScriptCount++;
-                }
-            } catch (IOException e) {
-                LuaCoreConstants.LOG.warn("Failed collecting client_scripts for server sync: {}", e.getMessage());
-            }
-        }
-
-        // 4. Shared lib/*.lua so server-pushed client_scripts can require() helpers seamlessly
-        Path libDir = mod.folders().libDir();
-        if (Files.isDirectory(libDir)) {
-            try (Stream<Path> walk = Files.walk(libDir)) {
-                List<Path> files = walk.filter(Files::isRegularFile)
-                        .filter(p -> p.toString().endsWith(".lua"))
-                        .sorted()
-                        .toList();
-                for (Path f : files) {
-                    String rel = libDir.relativize(f).toString().replace('\\', '/');
-                    entries.put("__luacore__/lib/" + rel, Files.readAllBytes(f));
-                }
-            } catch (IOException e) {
-                LuaCoreConstants.LOG.warn("Failed collecting lib scripts for server sync: {}", e.getMessage());
             }
         }
 

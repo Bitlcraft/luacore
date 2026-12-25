@@ -8,22 +8,22 @@
 
 # Introduction & Installation
 
-**LuaCore** is a modern, high-performance Lua scripting and modpack customization engine for **Minecraft 1.21.1** on both **NeoForge** and **Fabric**.
+**LuaCore v2.0** is a full **Lua Modloader & Universal Addon Engine** for **Minecraft 1.21.1** running natively on both **NeoForge** and **Fabric**.
 
 ## Why LuaCore?
 
-| Capability | LuaCore v1.0 | Traditional JS Scripting |
+| Capability | LuaCore v2.0 | Traditional JS Scripting |
 |---|---|---|
 | **Loaders (1.21.1)** | Native **NeoForge + Fabric** | NeoForge-only (7.x) |
+| **Packaged Lua Mods** | `luacore/mods/` (folders, `.luamod`, `.zip` + `luacore.mod.lua` + in-game Manager GUI) | Flat loose scripts only |
+| **Universal Addons for ANY Mod** | `luacore.java`, `luacore.registries`, `get_capability`, `get/set_component`, `luacore.api` | Limited / requires Java addon jars |
+| **Per-World Mods & LAN Download** | Built-in Create World selector + SHA-256 LAN auto-download & host-world isolation | Manual install only |
+| **Screen Customization & Mod Configs** | Built-in `luacore.screens`, auto `config_schema` GUI, `config/luacore.toml` | Needs FancyMenu / external config mods |
 | **Add new item/block/GUI live** | **Zero-restart** via Auto-Promotion Dual-Engine | Full 2–5 min game restart |
-| **Hot-reload custom item/block callbacks** | Built-in `LiveCallbackRegistry` | Requires `global.fn` indirection |
+| **3D Blockbench Models & Entities** | Native `.bbmodel` / Molang for mobs, bosses, armor, items & blocks (zero GeckoLib!) | External Java mods required |
 | **IDE Autocomplete** | Built-in `/luacore dump` (LuaLS `---@meta`) | Requires external ProbeJS addon |
-| **Loot Tables** | Built-in `luacore.loot` engine | Requires LootJS addon |
-| **Worldgen (1.21.1)** | Built-in `luacore.worldgen` DSL | Disabled / raw JSON only |
-| **Villager Trades / Brewing / Fuels** | Built-in `luacore.gameplay` | Requires MoreJS addon |
-| **HUD Overlays & Container Menus** | Built-in `luacore.hud` + `luacore.menus` | Painter removed >1.21; needs ScreenJS |
-| **Persistent Data Syntax (1.21.1)** | `player.data.key = value` metatable | Verbose `putBoolean`/`getBoolean` |
-| **Infinite Loop Protection** | Built-in Cobalt instruction watchdog | Can freeze server thread |
+| **Loot, Worldgen, Structures, Trades** | All built-in (`luacore.loot`, `worldgen`, `structures`, `gameplay`, `guides`) | Requires LootJS / MoreJS / datapacks |
+| **Infinite Loop & VM Error Protection** | Cobalt instruction watchdog + DebugState unwind + event circuit-breaker | Can freeze server thread |
 
 ## Requirements
 
@@ -36,12 +36,24 @@
 
 1. Download the matching `.jar` (`luacore-neoforge-1.21.1-*.jar` or `luacore-fabric-1.21.1-*.jar`).
 2. Drop it into your Minecraft instance's `mods/` folder.
-3. Launch Minecraft once — LuaCore automatically generates the `./luacore/` workspace directory and configs.
+3. Launch Minecraft once — LuaCore creates `./luacore/mods/` and `./config/luacore.toml`, and adds the **LuaCore Mods** button to the Title Screen.
 4. Join a world and run `/luacore dump` to generate VS Code / LuaLS autocomplete definitions.
 
-## Your First Script (Zero Restart!)
+## Your First LuaCore Mod (Zero Restart!)
 
-Create `luacore/content/hello_item.lua`:
+1. Create `luacore/mods/my_pack/luacore.mod.lua`:
+
+```lua
+return {
+    id = "my_pack",
+    name = "My First Lua Mod",
+    version = "1.0.0",
+    authors = { "You" },
+    description = "Adds the Spark Wand without a single line of Java."
+}
+```
+
+2. Create `luacore/mods/my_pack/content/hello_item.lua`:
 
 ```lua
 luacore.items.register("my_pack:spark_wand", {
@@ -58,14 +70,7 @@ luacore.items.register("my_pack:spark_wand", {
 })
 ```
 
-In-game, run:
-
-```
-/luacore reload
-/luacore give @s my_pack:spark_wand
-```
-
-No restart required! And the next time you restart Minecraft, `my_pack:spark_wand` automatically promotes into a 100% native Minecraft registry item.
+3. In-game, run `/luacore reload` (or click **Hot-Reload Mods** inside **LuaCore Mods**) and `/luacore give @s my_pack:spark_wand` — it works immediately, and auto-promotes into a 100% native Minecraft registry item on next boot!
 
 
 ---
@@ -213,40 +218,41 @@ LuaCore generates a richly documented **`config/luacore.toml`** directly in Mine
 ---
 <!-- source: guide/folders-and-reloading.md -->
 
-# Folder Structure & Reloading
+# Folder Structure & Reloading (v2.0 Modloader)
 
-LuaCore creates a clean `./luacore/` directory inside your Minecraft game folder on first launch.
+On first launch, LuaCore generates a clean **Modloader layout** under `./luacore/` plus the main compatibility configuration at **`./config/luacore.toml`**.
 
-## Directory Layout
+## Root Directory Layout
 
-| Folder | Purpose | How to Reload |
+| Path | Purpose |
+|---|---|
+| `config/luacore.toml` | **Main LuaCore compatibility config** (all integrations, mixins, UI buttons, LAN sync, and sandbox toggles — every integration defaults to `true` with mod-conflict hints; also editable in-game via **LuaCore Mods -> LuaCore Settings**). |
+| `luacore/mods/` | **All LuaCore Mods** — drop unpacked mod folders, `.luamod`, or `.zip` archives here! |
+| `luacore/config/` | Per-mod configs (`mods/<mod_id>.json`), `enabled_mods.json`, `luacore.classfilter.txt`, `defaultoptions.txt`, `packicon.png`. **Only directory (+ world dir) writable by `luacore.io` / `luacore.json`.** |
+| `luacore/exported/` | One-click packed `.luamod` archives & offline HTML docs (`/luacore docs`). |
+| `luacore/local/` | Local caches (never shipped in modpacks). |
+| `luacore/logs/` | LuaCore diagnostic logs. |
+
+## Inside Every LuaCore Mod (`luacore/mods/<my_mod>/` or `.luamod`)
+
+| Sub-path inside a mod | Purpose | How to Reload |
 |---|---|---|
-| `luacore/content/` | **Auto-Promotion Dual-Engine** definitions (items, blocks, fluids, effects, menus, portals, tabs, tiers). | `/luacore reload` activates new items/blocks/menus live without restart & updates all callbacks; restarts promote `auto` items/blocks natively. |
-| `luacore/startup_scripts/` | Boot-only startup hooks and vanilla content modifications. | Full game restart (top-level callbacks update on reload). |
-| `luacore/server_scripts/` | Recipes, tags, loot, worldgen, trades, brewing, commands, stages, and gameplay events. | `/luacore reload` or vanilla `/reload`. |
-| `luacore/client_scripts/` | Client-only dynamic tooltips, HUD, lang overrides, keybinds, client visuals. | `/luacore reload client` or `F3 + T`. |
-| `luacore/lib/` | Reusable Lua modules imported anywhere via `require("module.name")`. | Automatically cleared & reloaded on `/luacore reload`. |
-| `luacore/assets/` | Forced virtual Resource Pack (supports dropping `.zip` packs inside!). | `F3 + T`. |
-| `luacore/data/` | Forced virtual Data Pack (supports dropping `.zip` packs inside!). | `/reload`. |
-| `luacore/config/` | Distributable JSON configs (`common.json`, `client.json`), `defaultoptions.txt`, `packicon.png`, `luacore.classfilter.txt`. **Only directory (+ world dir) writable by `luacore.io`/`luacore.json`.** | `/luacore reload config`. |
-| `luacore/local/` | Local developer flags (`dev.json`) — never accidentally shipped in modpacks! | `/luacore reload config`. |
-| `luacore/local_scripts/` | Dedicated server admin override scripts (survive modpack updates). | `/luacore reload`. |
-| `luacore/exported/` | Offline HTML docs (`/luacore docs`) and dumps. | Output folder. |
+| `luacore.mod.lua` | **Canonical Lua manifest** (`id`, `name`, `version`, `authors`, `description`, `icon`, `prefer_native`, `dependencies`, `conflicts`, `config_schema`). | **Hot-Reload Mods** button in `LuaCore Mods` or `/luacore reload mods`. |
+| `icon.png` | Optional mod icon shown in the **LuaCore Mods** manager (or use `icon_base64` / `icon_pixels`). | **Hot-Reload Mods**. |
+| `content/` | **Auto-Promotion Dual-Engine** definitions (items, blocks, entities, fluids, effects, menus, portals, tabs, tiers, Curios slots). | `/luacore reload` activates new content immediately via carriers; next boot auto-promotes to native registries. |
+| `startup_scripts/` | Boot-only startup hooks and vanilla content modifications. | Full game restart. |
+| `server_scripts/` | Recipes, tags, loot, worldgen, structures, trades, brewing, commands, stages, `luacore.api`, and gameplay events. | `/luacore reload` or vanilla `/reload`. |
+| `client_scripts/` | Screen customization (`luacore.screens`), dynamic tooltips, HUD, toasts, lang overrides, keybinds, custom sounds. | `/luacore reload client` or `F3 + T`. |
+| `lib/` | Reusable Lua modules imported via `require("module.name")` (works seamlessly inside `.luamod`/`.zip` archives!). | Automatically cleared & reloaded on `/luacore reload`. |
+| `assets/` | Virtual Resource Pack (textures, 3D `.bbmodel`, `.ogg` sounds, GuideME pages). | `F3 + T`. |
+| `data/` | Virtual Data Pack (custom JSON, dimensions, structures, Curios tags). | `/reload`. |
 
-## Virtual Pack Priority Order
+## Deterministic Mod & Script Ordering
 
-1. User-enabled Resource Packs / Data Packs (highest priority — players can always override pack textures)
-2. `.zip` packs placed inside `luacore/assets/` or `luacore/data/`
-3. Loose files inside `luacore/assets/` or `luacore/data/`
-4. Programmatically generated LuaCore assets/data (`luacore.data.json`, auto-generated models/recipes/worldgen)
-
-## Script Headers & Deterministic Cross-OS Loading
-
-LuaCore loads scripts in **strict deterministic order** on Windows, Linux, and macOS:
-1. Higher `--@priority` runs first (default `0`).
-2. Case-insensitive alphabetical path order (`/`-normalized).
-
-Place stackable directive comments at the top of any `.lua` file:
+1. **Mod order**: Topological sort by `dependencies` in `luacore.mod.lua` (base libraries always load before addons that depend on them).
+2. **Script order inside a mod**:
+   - Higher `--@priority` runs first (default `0`).
+   - Case-insensitive alphabetical path order (`/`-normalized) across Windows, Linux, and macOS.
 
 ```lua
 --@priority: 20
@@ -255,24 +261,17 @@ Place stackable directive comments at the top of any `.lua` file:
 --@ignored: false
 ```
 
-- `--@priority: <int>` — Controls load order across files.
-- `--@requires: <modid> [, <modid2>]` — Skips file unless **all** listed mods are installed (multiple `--@requires` lines act as logical AND).
-- `--@packmode: <mode>` — Loads only when `packMode` in `luacore/config/common.json` matches (switch live with `/luacore packmode <mode>`).
-- `--@ignored: true` — Completely skips loading the script.
-
 ## Reusable Modules with `require()`
 
-Unlike JS scripting mods that dump everything into a mutable `global` bag, LuaCore ships a **sandboxed `require()`**:
-
 ```lua
--- luacore/lib/utils/colors.lua
+-- luacore/mods/my_pack/lib/utils/colors.lua
 local M = {}
 M.ACCENT = "<#4F7CFF>"
 return M
 ```
 
 ```lua
--- luacore/server_scripts/welcome.lua
+-- luacore/mods/my_pack/server_scripts/welcome.lua
 local colors = require("utils.colors")
 luacore.events.on("player.logged_in", function(e)
     e.player:tell(colors.ACCENT .. "Welcome back!")
@@ -281,16 +280,12 @@ end)
 
 ## Auto-Reload on File Save
 
-Enable `"autoReloadOnSave": true` in `luacore/config/common.json` to automatically reload scripts 350 ms after saving any `.lua`, `.json`, or `.png` file in your editor!
+Enable `auto_reload_on_save = true` in `config/luacore.toml` to automatically hot-reload `luacore/mods/` 350 ms after saving any `.lua`, `.json`, or `.png` file!
 
-## Dedicated Server Pack Auto-Sync ("Plugin Mode")
+## Per-World Mods, LAN Auto-Download & Server Plugin Mode
 
-LuaCore works like a server plugin out of the box on NeoForge and Fabric servers (`"serverPluginMode": "auto"` in `luacore/config/common.json`):
-
-- Keep your entire pack (`content/`, `server_scripts/`, `client_scripts/`, `assets/`, `data/`) **only on the server** — players only need the LuaCore mod `.jar` installed with an empty `luacore/` folder!
-- On a Dedicated Server, `"serverPluginMode": "auto"` keeps `auto` items/blocks on pre-registered **Dynamic Carriers + `custom_model_data`**, so clients with zero local pack files pass the registry handshake seamlessly.
-- When a player joins, the server streams a SHA-256-cached bundle of all generated & disk textures (including `texture_base64` / `texture_pixels`), models, dynamic definitions, menus, and `client_scripts/`, and automatically reloads client textures.
-- Whenever an admin runs `/reload`, `/luacore reload`, `/luacore reload_textures [@a]`, or calls `server:reload_client_textures()` / `luacore.server.reload_textures()` from Lua, all connected clients automatically receive the update and refresh their textures live without reconnecting!
+- On **Create New World**, click **LuaCore Mods...** to choose which LuaCore mods are enabled for that world (`<world>/luacore_world_mods.json`).
+- When opened to **LAN** or hosted on a server, joining players receive a SHA-256 mod offer modal, download missing `.luamod` archives directly into `luacore/mods/` (with automatic `_XXXXXX.luamod` suffix on hash collisions so local versions are never overwritten), and have extra personal mods automatically isolated during the host session!
 
 
 ---
@@ -2621,9 +2616,9 @@ LuaCore merges these settings **once on first launch** (tracked via `luacore/loc
 
 Explore ready-to-drop example scripts inside the repository's [`examples/`](https://github.com/Bitlcraft/luacore/tree/main/examples) directory!
 
-## Included Starter Pack (`examples/starter-pack/`)
+## Included Starter Mod (`examples/starter-pack/`)
 
-Copy the contents of `examples/starter-pack/` directly into your `./luacore/` folder to test:
+Copy the `examples/starter-pack/` folder directly into `./luacore/mods/starter_pack/` (it includes a full `luacore.mod.lua` manifest!) to test:
 - `lib/helpers.lua` — Reusable module loaded via `require("helpers")` (`register_metal_set`, chat helper)
 - `content/ruby_kit.lua` — Auto-Promotion sword, custom food, BlockEntity machine with FE energy & server tick, and zero-restart `DynamicContainerMenu` GUI
 - `content/entities_and_3d.lua` + `assets/my_pack/models/**/*.bbmodel` — Complete zero-dependency **3D Blockbench showcase**: `Ember Golem` 3D animated boss (Molang + BossBar + 2 abilities + spawn egg), `Ember Bolt` 3D homing projectile + `Ember Scepter` staff, `Crown of Embers` 3D wearable armor, `Arcane Pedestal` 3D animated BlockEntity, `Crystal Wisp` tamable companion, `Orichalcum Slab`, `Molten Orichalcum` custom fluid, `Ruby Gate` cross-dimension portal, and custom Creative tab
@@ -2648,7 +2643,7 @@ Want to inspect a real, large-scale 0-Java-line mod built entirely in Lua on Lua
 
 > **Prototype Caveat:** This archive is a real stress-test **"working" prototype** (~189 files: 58 items, 26 blocks, 13 entities, 2 fluids, 4 portals, 5 menus, 2 custom dimensions, 104 recipes, and a GuideME book). Its custom GUI layout still has rough edges/bugs and the 3D models are early prototype drafts — use it as a live architectural reference for how large multi-file LuaCore packs are structured!
 >
-> **How to try it:** Extract the `.zip` into your Minecraft instance root (so its `luacore/` folder sits next to `mods/` and `config/`), install LuaCore `1.0.0-beta.1+`, and launch once.
+> **How to try it:** Extract the `.zip` into your Minecraft instance root — it installs directly into `luacore/mods/sanguis_arcana/` with a ready `luacore.mod.lua` manifest (visible immediately in **Title Screen -> LuaCore Mods**). Install LuaCore `2.0.0-alpha.1+` and launch!
 
 ## Offline AI & Full Single-File Reference (`llms-full.txt`)
 

@@ -3,15 +3,15 @@ layout: home
 
 hero:
   name: "LuaCore"
-  text: "Next-Gen Lua Scripting for Minecraft 1.21.1"
-  tagline: "Zero-restart item, block & GUI prototyping, native NeoForge + Fabric support, built-in LuaLS autocomplete, declarative recipe schemas, loot, worldgen, and HUD overlays — all in clean, safe Lua."
+  text: "Full Lua Modloader & Universal Addon Engine for Minecraft 1.21.1"
+  tagline: "Packaged .luamod mods in luacore/mods/ with in-game Mod Manager, universal Java & LuaCore addon bridge, screen customization, per-world mod selection, SHA-256 LAN auto-download, 3D Blockbench entities, and zero-restart Dual-Engine — natively on NeoForge & Fabric."
   actions:
     - theme: brand
       text: Get Started
       link: /guide/getting-started
     - theme: alt
-      text: Zero-Restart Dual-Engine
-      link: /content/dual-engine
+      text: Modloader & Addons (v2.0)
+      link: /guide/modloader-and-addons
     - theme: alt
       text: Example Mod (.zip)
       link: /examples/
@@ -30,11 +30,11 @@ features:
     title: Built-in LuaLS Autocomplete & Offline Docs
     details: Run `/luacore dump` to auto-generate chunked `---@meta` stubs + `.luarc.json` for VS Code, Neovim, Zed, and IntelliJ — plus `/luacore docs` for a single-file offline HTML pack reference.
   - icon: 📦
-    title: All-in-One Modpack Toolkit
-    details: Recipes + Lua/JSON Declarative Schemas, Tags, built-in LootJS-grade Loot Engine, live Worldgen DSL, Villager Trades, Brewing, Compostables, Fuels, Stages, BlockEntities (FE/Fluids/Inventory), HUD/Painter v2, and unified JEI/REI/EMI.
-  - icon: 🛡️
-    title: Safe, Idiomatic Pure-Java Lua (Cobalt)
-    details: Powered by SquidDev's Cobalt VM with an instruction/timeout watchdog preventing infinite loops from freezing servers, sandboxed `require()`, deterministic cross-OS ordering, and `pcall`-safe events.
+    title: Full Modloader, Per-World Mods & LAN Auto-Download
+    details: Drop folders or `.luamod`/`.zip` archives into `luacore/mods/` with `luacore.mod.lua`, enforce Java/Lua dependencies, auto-generate Config GUIs, customize Title/Pause screens (`luacore.screens`), pick mods per world, and stream missing mods over LAN with SHA-256 collision safety & isolation.
+  - icon: 🔌
+    title: Universal Addons for ANY Mod + config/luacore.toml
+    details: Build addons for Create, Mekanism, Botania, Curios, GuideME, or any LuaCore mod via `luacore.java`, `luacore.registries`, `get_capability`, `get/set_component`, and `luacore.api` — with every integration toggleable in `config/luacore.toml`.
   - icon: 🔬
     title: Built-in Profiler & Hand Inspector
     details: Measure exact millisecond cost per Lua listener with `/luacore profile`, and copy ready-to-paste Lua literals and tags straight from `/luacore hand`.
@@ -43,8 +43,8 @@ features:
 ## Quick Taste
 
 ```lua
--- luacore/content/ruby_blade.lua
--- Add this file while Minecraft is running, run `/luacore reload`, and hold it immediately!
+-- luacore/mods/my_pack/content/ruby_blade.lua
+-- Add this inside your LuaCore mod while Minecraft is running, run `/luacore reload`, and hold it immediately!
 luacore.items.register("my_pack:ruby_blade", {
     type = "sword",
     name = "<red><bold>Ruby Flameblade</bold></red>",

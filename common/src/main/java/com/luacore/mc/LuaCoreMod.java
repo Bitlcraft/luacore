@@ -130,7 +130,6 @@ public final class LuaCoreMod {
         runtime.eventBus().setCircuitBreakerThreshold(mainConfig.eventErrorCircuitBreakerLimit);
         runtime.classFilter().setAutoAllowModClasses(mainConfig.autoAllowLoadedModPackages);
         modManager.configure(
-                mainConfig.enableLegacyRootWorkspace,
                 mainConfig.enableLuaModsFolder,
                 mainConfig.checkModDependencies,
                 PlatformServices.INSTANCE.isClientSide()
@@ -1056,7 +1055,7 @@ public final class LuaCoreMod {
         if (!config.common().autoReloadOnSave || fileWatcher != null) {
             return;
         }
-        fileWatcher = new ScriptFileWatcher(folders.root(), 350L, changedPath -> {
+        fileWatcher = new ScriptFileWatcher(folders.modsDir(), 350L, changedPath -> {
             MinecraftServer srv = activeServer;
             if (srv != null) {
                 srv.execute(() -> {

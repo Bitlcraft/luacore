@@ -3,15 +3,15 @@ layout: home
 
 hero:
   name: "LuaCore"
-  text: "面向 Minecraft 1.21.1 的新一代 Lua 脚本引擎"
-  tagline: "零重启原型设计物品、方块与 GUI，原生支持 NeoForge + Fabric，内置 LuaLS 自动补全、声明式配方 Schema、战利品、世界生成与 HUD 叠加层——一切皆以简洁、安全的 Lua 编写。"
+  text: "面向 Minecraft 1.21.1 的完整 Lua 模组加载器与通用附属引擎"
+  tagline: "支持 luacore/mods/ 独立 .luamod 模组与内置模组管理器、通用 Java/LuaCore 附属桥、界面定制、按世界选模组、SHA-256 校验 LAN 自动下载与零重启双引擎——原生支持 NeoForge & Fabric。"
   actions:
     - theme: brand
       text: 快速开始
       link: /zh/guide/getting-started
     - theme: alt
-      text: 零重启双引擎
-      link: /zh/content/dual-engine
+      text: 模组加载器与附属 (v2.0)
+      link: /zh/guide/modloader-and-addons
     - theme: alt
       text: 示例模组 (.zip)
       link: /zh/examples/
@@ -30,11 +30,11 @@ features:
     title: 内置 LuaLS 自动补全与离线文档
     details: 运行 `/luacore dump` 即可为 VS Code、Neovim、Zed 与 IntelliJ 自动生成分块 `---@meta` 类型存根与 `.luarc.json`；运行 `/luacore docs` 可生成单文件离线 HTML 整合包参考文档。
   - icon: 📦
-    title: 一站式整合包开发工具箱
-    details: 涵盖配方 + Lua/JSON 声明式 Schema、标签、内置 LootJS 级战利品引擎、实时世界生成 DSL、村民交易、酿造、堆肥、燃料、进度阶段（Stages）、方块实体（FE 能量/流体/物品栏）、HUD/Painter v2 以及统一的 JEI/REI/EMI 集成。
-  - icon: 🛡️
-    title: 安全、地道的纯 Java Lua 虚拟机（Cobalt）
-    details: 由 SquidDev 的 Cobalt VM 驱动，内置指令数/超时看门狗以防死循环冻结服务器，提供沙盒化 `require()`、跨操作系统确定性加载顺序，以及 `pcall` 安全事件机制。
+    title: 完整模组加载器、按世界选模组与 LAN 自动下载
+    details: 将文件夹或 `.luamod`/`.zip` 放入 `luacore/mods/`（配 `luacore.mod.lua`），自动强依赖检测与配置界面生成、`luacore.screens` 界面定制、创建世界按世界选模组，以及带 SHA-256 防覆盖与本地隔离的 LAN 自动下载。
+  - icon: 🔌
+    title: 面向任意模组的通用附属 + config/luacore.toml
+    details: 通过 `luacore.java`、`luacore.registries`、`get_capability`、`get/set_component` 与 `luacore.api` 为 Create、Mekanism、Curios、GuideME 或其它 LuaCore 模组编写附属，所有集成均可在 `config/luacore.toml` 中按需开关。
   - icon: 🔬
     title: 内置性能分析器与手持物品检查器
     details: 使用 `/luacore profile` 精确测量每个 Lua 监听器的毫秒开销，并通过 `/luacore hand` 直接复制即贴即用的 Lua 字面量与标签。
@@ -43,8 +43,8 @@ features:
 ## 快速体验
 
 ```lua
--- luacore/content/ruby_blade.lua
--- 在 Minecraft 运行时添加此文件，执行 `/luacore reload`，即可立刻获取并挥舞它！
+-- luacore/mods/my_pack/content/ruby_blade.lua
+-- 在 Minecraft 运行时添加到你的 LuaCore 模组中，执行 `/luacore reload`，即可立刻获取并挥舞它！
 luacore.items.register("my_pack:ruby_blade", {
     type = "sword",
     name = "<red><bold>红宝石烈焰剑</bold></red>",

@@ -24,7 +24,7 @@ luacore/
     └── create_brass_addon.luamod  # Упакованный ZIP-архив с той же структурой!
 ```
 
-> Старая плоская структура прямо в `./luacore/` продолжает полностью работать как встроенный мод **LuaCore Root Workspace** (`__workspace__`), который можно отключить в `config/luacore.toml`.
+> Все LuaCore-моды хранятся строго внутри `./luacore/mods/` (распакованные папки, архивы `.luamod` или `.zip` с манифестом `luacore.mod.lua`).
 
 ### Манифест `luacore.mod.lua`
 

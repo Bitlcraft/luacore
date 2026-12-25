@@ -484,8 +484,6 @@ public final class LuaCoreRuntime {
         eventBus.clearSide(side);
         callbackRegistry.clearSide(side);
         moduleLoader.clearCache();
-        moduleLoader.addSearchRoot(luacoreRootDir.resolve(ScriptSide.LIB.folderName()));
-        moduleLoader.addSearchRoot(luacoreRootDir.resolve(side.folderName()));
         moduleLoader.setInMemoryModules(modManager.collectActiveLibModules());
 
         List<String> errors = new ArrayList<>();

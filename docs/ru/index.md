@@ -3,15 +3,15 @@ layout: home
 
 hero:
   name: "LuaCore"
-  text: "Скриптинг нового поколения на Lua для Minecraft 1.21.1"
-  tagline: "Прототипирование предметов, блоков и GUI без перезапуска игры, нативная поддержка NeoForge + Fabric, встроенное автодополнение LuaLS, декларативные схемы рецептов, лут, генерация мира и HUD-оверлеи — всё на чистом и безопасном Lua."
+  text: "Полноценный Lua-модлоадер и движок аддонов для Minecraft 1.21.1"
+  tagline: "Отдельные .luamod-моды в luacore/mods/ с менеджером в главном меню, универсальный мост к любым Java- и LuaCore-модам, кастомизация экранов, выбор модов мира, авто-докачка по LAN с SHA-256 и Dual-Engine без перезапуска — нативно на NeoForge и Fabric."
   actions:
     - theme: brand
       text: Начать работу
       link: /ru/guide/getting-started
     - theme: alt
-      text: Dual-Engine без перезапуска
-      link: /ru/content/dual-engine
+      text: Модлоадер и аддоны (v2.0)
+      link: /ru/guide/modloader-and-addons
     - theme: alt
       text: Пример мода (.zip)
       link: /ru/examples/
@@ -30,11 +30,11 @@ features:
     title: Встроенное автодополнение LuaLS и офлайн-документация
     details: Выполните `/luacore dump` для автоматической генерации разбитых на части `---@meta`-стабов и `.luarc.json` для VS Code, Neovim, Zed и IntelliJ — а также `/luacore docs` для создания однофайлового офлайн-справочника вашей сборки в HTML.
   - icon: 📦
-    title: Всё в одном для создателей модпаков
-    details: Рецепты + декларативные схемы на Lua/JSON, теги, встроенный движок лута уровня LootJS, живой DSL генерации мира, торговля с жителями, зельеварение, компост, топливо, стадии прогрессии, BlockEntity (FE/жидкости/инвентарь), HUD/Painter v2 и единый API для JEI/REI/EMI.
-  - icon: 🛡️
-    title: Безопасный и идиоматичный pure-Java Lua (Cobalt)
-    details: Работает на базе VM Cobalt от SquidDev с вотчдогом по числу инструкций и таймауту (защита сервера от бесконечных циклов), изолированным `require()`, детерминированным порядком загрузки на всех ОС и безопасными событиями с `pcall`.
+    title: Модлоадер, выбор модов мира и авто-докачка по LAN
+    details: Кладите папки или `.luamod`/`.zip` в `luacore/mods/` с манифестом `luacore.mod.lua`, проверяйте зависимости, настраивайте моды через авто-GUI, меняйте любые экраны (`luacore.screens`), выбирайте моды при создании мира и докачивайте их по LAN с проверкой SHA-256 и изоляцией.
+  - icon: 🔌
+    title: Аддоны к ЛЮБЫМ модам + главный config/luacore.toml
+    details: Пишите аддоны для Create, Mekanism, Botania, Curios, GuideME и других LuaCore-модов через `luacore.java`, `luacore.registries`, `get_capability`, `get/set_component` и `luacore.api` — а любую интеграцию можно отключить в `config/luacore.toml`.
   - icon: 🔬
     title: Встроенный профайлер и инспектор руки
     details: Измеряйте точное время выполнения каждого Lua-обработчика в миллисекундах через `/luacore profile` и копируйте готовые Lua-литералы и теги прямо из `/luacore hand`.
@@ -43,8 +43,8 @@ features:
 ## Быстрый пример
 
 ```lua
--- luacore/content/ruby_blade.lua
--- Добавьте этот файл при запущенном Minecraft, выполните `/luacore reload` — и предмет сразу у вас в руках!
+-- luacore/mods/my_pack/content/ruby_blade.lua
+-- Добавьте этот файл в ваш LuaCore-мод при запущенном Minecraft, выполните `/luacore reload` — и предмет сразу у вас в руках!
 luacore.items.register("my_pack:ruby_blade", {
     type = "sword",
     name = "<red><bold>Рубиновый огненный клинок</bold></red>",

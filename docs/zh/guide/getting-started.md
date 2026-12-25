@@ -1,40 +1,33 @@
 # 简介与安装
 
-**LuaCore** 是一款面向 **Minecraft 1.21.1** 的现代化高性能 Lua 脚本与整合包定制引擎，同时原生支持 **NeoForge** 与 **Fabric**。
+**LuaCore v2.0** 是一款运行于 **Minecraft 1.21.1（NeoForge & Fabric）** 之上的完整 **Lua 模组加载器与通用附属引擎**。
 
-## 为什么选择 LuaCore？
+## 为什么选择 LuaCore v2.0？
 
-| 能力 | LuaCore v1.0 | 传统 JS 脚本模组 |
-|---|---|---|
-| **加载器支持 (1.21.1)** | 原生支持 **NeoForge + Fabric** | 仅支持 NeoForge (7.x) |
-| **实时新增物品 / 方块 / GUI** | 通过自动晋升双引擎实现 **零重启** | 需完整重启游戏（2–5 分钟） |
-| **热重载自定义物品 / 方块回调** | 内置 `LiveCallbackRegistry` | 需通过 `global.fn` 间接转发 |
-| **IDE 自动补全** | 内置 `/luacore dump`（LuaLS `---@meta`） | 需安装外部 ProbeJS 扩展 |
-| **战利品表** | 内置 `luacore.loot` 引擎 | 需安装 LootJS 扩展 |
-| **世界生成 (1.21.1)** | 内置 `luacore.worldgen` DSL | 已禁用 / 仅支持手写原生 JSON |
-| **村民交易 / 酿造 / 燃料** | 内置 `luacore.gameplay` | 需安装 MoreJS 扩展 |
-| **HUD 叠加层与容器菜单** | 内置 `luacore.hud` + `luacore.menus` | 1.21 后移除了 Painter；需 ScreenJS |
-| **持久化数据语法 (1.21.1)** | `player.data.key = value` 元表直写 | 繁琐的 `putBoolean`/`getBoolean` |
-| **死循环保护** | 内置 Cobalt 指令看门狗 | 可能导致服务端主线程卡死 |
-
-## 环境要求
-
-- **Minecraft：** `1.21.1`
-- **Java：** `21`
-- **NeoForge：** `21.1.x`（无需任何前置库模组！）
-- **Fabric：** Fabric Loader `0.16+` + **Fabric API**
+- **独立打包的 Lua 模组**：将模组文件夹、`.luamod` 或 `.zip` 放入 `luacore/mods/`，通过 `luacore.mod.lua` 声明元数据、强依赖、冲突与自动生成配置界面的 `config_schema`。
+- **面向任意模组的通用附属桥**：`luacore.java`、`luacore.registries`、`get_capability`、`get/set_component` 与 `luacore.api`。
+- **按世界选模组 + LAN 自动下载**：创建世界时勾选模组，联机时向加入玩家弹出 SHA-256 校验下载，同名不同版本自动追加 `_XXXXXX.luamod` 并隔离玩家多余本地模组。
+- **界面定制与主兼容配置**：`luacore.screens` 定制主菜单与任意界面，`config/luacore.toml` 可按需开关所有集成与 Mixin。
+- **免重启双引擎 + 原生 3D Blockbench**：无需重启即可热添加物品/方块/实体/GUI，并原生支持 `.bbmodel` 与 Molang。
 
 ## 安装步骤
 
-1. 下载对应加载器的 `.jar` 文件（`luacore-neoforge-1.21.1-*.jar` 或 `luacore-fabric-1.21.1-*.jar`）。
-2. 将其放入 Minecraft 实例的 `mods/` 目录。
-3. 启动一次 Minecraft——LuaCore 会自动生成 `./luacore/` 工作目录与默认配置。
-4. 进入世界并运行 `/luacore dump`，生成 VS Code / LuaLS 自动补全定义文件。
+1. 下载对应加载器的 `.jar`（`luacore-neoforge-1.21.1-*.jar` 或 `luacore-fabric-1.21.1-*.jar`）放入 `mods/`。
+2. 启动游戏——LuaCore 自动创建 `./luacore/mods/` 与 `./config/luacore.toml`，并在主菜单添加 **LuaCore Mods** 按钮。
 
-## 你的第一个脚本（无需重启！）
+## 你的第一个 LuaCore 模组
 
-创建文件 `luacore/content/hello_item.lua`：
-
+1. 创建 `luacore/mods/my_pack/luacore.mod.lua`：
+```lua
+return {
+    id = "my_pack",
+    name = "My First Lua Mod",
+    version = "1.0.0",
+    authors = { "You" },
+    description = "零行 Java 添加星火法杖。"
+}
+```
+2. 创建 `luacore/mods/my_pack/content/hello_item.lua`：
 ```lua
 luacore.items.register("my_pack:spark_wand", {
     name = "<aqua><bold>星火法杖</bold></aqua>",
@@ -43,18 +36,9 @@ luacore.items.register("my_pack:spark_wand", {
     on_use = function(ctx)
         if not ctx.is_client then
             ctx.player:actionbar("<gold>滋啦！</gold>")
-            ctx.player:play_sound("minecraft:entity.experience_orb.pickup", 1.0, 1.2)
         end
         return true
     end,
 })
 ```
-
-在游戏中运行：
-
-```
-/luacore reload
-/luacore give @s my_pack:spark_wand
-```
-
-全程无需重启游戏！并且在你下次重启 Minecraft 时，`my_pack:spark_wand` 会自动晋升为 100% 原生的 Minecraft 注册表物品。
+3. 在游戏内执行 `/luacore reload` 与 `/luacore give @s my_pack:spark_wand` 即可立刻使用！

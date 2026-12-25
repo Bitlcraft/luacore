@@ -37,7 +37,6 @@ public final class LuaCoreMainConfig {
     // ── [general] ────────────────────────────────────────────────────────────
     public String packMode = "default";
     public boolean autoReloadOnSave = false;
-    public boolean enableLegacyRootWorkspace = true;
     public boolean enableLuaModsFolder = true;
     public boolean enableDynamicHotAdd = true;
     public boolean enableAutoPromotion = true;
@@ -147,7 +146,6 @@ public final class LuaCoreMainConfig {
             // general
             case "general.pack_mode" -> packMode;
             case "general.auto_reload_on_save" -> autoReloadOnSave;
-            case "general.enable_legacy_root_workspace" -> enableLegacyRootWorkspace;
             case "general.enable_lua_mods_folder" -> enableLuaModsFolder;
             case "general.enable_dynamic_hot_add" -> enableDynamicHotAdd;
             case "general.enable_auto_promotion" -> enableAutoPromotion;
@@ -215,7 +213,6 @@ public final class LuaCoreMainConfig {
             // general
             case "general.pack_mode" -> packMode = String.valueOf(value);
             case "general.auto_reload_on_save" -> autoReloadOnSave = asBool(value, false);
-            case "general.enable_legacy_root_workspace" -> enableLegacyRootWorkspace = asBool(value, true);
             case "general.enable_lua_mods_folder" -> enableLuaModsFolder = asBool(value, true);
             case "general.enable_dynamic_hot_add" -> enableDynamicHotAdd = asBool(value, true);
             case "general.enable_auto_promotion" -> enableAutoPromotion = asBool(value, true);
@@ -418,9 +415,6 @@ public final class LuaCoreMainConfig {
         list.add(boolOpt("general", "enable_lua_mods_folder", "Load LuaCore Mods (luacore/mods/)",
                 "Discovers and loads packaged LuaCore mods (folders, .luamod, .zip with luacore.mod.lua) from luacore/mods/.",
                 "Disable only if you want to temporarily run zero LuaCore mods.", true));
-        list.add(boolOpt("general", "enable_legacy_root_workspace", "Legacy Root Workspace (./luacore/)",
-                "Keeps loading loose scripts/assets directly from ./luacore/content/, server_scripts/, client_scripts/ alongside luacore/mods/.",
-                "Disable if migrating fully to packaged luacore/mods/ packs to avoid duplicate scripts.", true));
         list.add(boolOpt("general", "enable_dynamic_hot_add", "Zero-Restart Dynamic Carriers (Dual-Engine)",
                 "Allows hot-adding items, blocks, entities, and menus via /luacore reload or per-world toggles without restarting.",
                 "Disable only if a mod strictly requires every item/block to be natively registered at boot.", true));

@@ -2,9 +2,9 @@
 
 Explore ready-to-drop example scripts inside the repository's [`examples/`](https://github.com/Bitlcraft/luacore/tree/main/examples) directory!
 
-## Included Starter Pack (`examples/starter-pack/`)
+## Included Starter Mod (`examples/starter-pack/`)
 
-Copy the contents of `examples/starter-pack/` directly into your `./luacore/` folder to test:
+Copy the `examples/starter-pack/` folder directly into `./luacore/mods/starter_pack/` (it includes a full `luacore.mod.lua` manifest!) to test:
 - `lib/helpers.lua` — Reusable module loaded via `require("helpers")` (`register_metal_set`, chat helper)
 - `content/ruby_kit.lua` — Auto-Promotion sword, custom food, BlockEntity machine with FE energy & server tick, and zero-restart `DynamicContainerMenu` GUI
 - `content/entities_and_3d.lua` + `assets/my_pack/models/**/*.bbmodel` — Complete zero-dependency **3D Blockbench showcase**: `Ember Golem` 3D animated boss (Molang + BossBar + 2 abilities + spawn egg), `Ember Bolt` 3D homing projectile + `Ember Scepter` staff, `Crown of Embers` 3D wearable armor, `Arcane Pedestal` 3D animated BlockEntity, `Crystal Wisp` tamable companion, `Orichalcum Slab`, `Molten Orichalcum` custom fluid, `Ruby Gate` cross-dimension portal, and custom Creative tab
@@ -29,7 +29,7 @@ Want to inspect a real, large-scale 0-Java-line mod built entirely in Lua on Lua
 
 > **Prototype Caveat:** This archive is a real stress-test **"working" prototype** (~189 files: 58 items, 26 blocks, 13 entities, 2 fluids, 4 portals, 5 menus, 2 custom dimensions, 104 recipes, and a GuideME book). Its custom GUI layout still has rough edges/bugs and the 3D models are early prototype drafts — use it as a live architectural reference for how large multi-file LuaCore packs are structured!
 >
-> **How to try it:** Extract the `.zip` into your Minecraft instance root (so its `luacore/` folder sits next to `mods/` and `config/`), install LuaCore `1.0.0-beta.1+`, and launch once.
+> **How to try it:** Extract the `.zip` into your Minecraft instance root — it installs directly into `luacore/mods/sanguis_arcana/` with a ready `luacore.mod.lua` manifest (visible immediately in **Title Screen -> LuaCore Mods**). Install LuaCore `2.0.0-alpha.1+` and launch!
 
 ## Offline AI & Full Single-File Reference (`llms-full.txt`)
 
