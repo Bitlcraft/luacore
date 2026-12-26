@@ -59,7 +59,12 @@ public final class LuaCoreDataComponents {
 
     public static Item carrierItemFor(String itemType) {
         Item exact = DYNAMIC_ITEM_CARRIERS.get(itemType);
-        return exact != null ? exact : DYNAMIC_ITEM_CARRIERS.get("basic");
+        if (exact != null) return exact;
+        if ("paxel".equals(itemType)) {
+            Item pick = DYNAMIC_ITEM_CARRIERS.get("pickaxe");
+            if (pick != null) return pick;
+        }
+        return DYNAMIC_ITEM_CARRIERS.get("basic");
     }
 
     public static Block carrierBlockFor(String renderType, boolean noCollision, String blockType) {

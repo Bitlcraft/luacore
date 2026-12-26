@@ -44,9 +44,18 @@ public abstract class ResultSlotMixin {
         // Cross-loader `item.crafted` event (fires identically on NeoForge AND Fabric!)
         String craftedId = ItemBridge.logicalItemId(takenStack);
         if (mod.runtime().eventBus().hasListeners("item.crafted", craftedId)) {
+            LuaTable gridTbl = new LuaTable();
+            int gi = 1;
+            for (int i = 0; i < craftSlots.getContainerSize(); i++) {
+                ItemStack in = craftSlots.getItem(i);
+                if (!in.isEmpty()) {
+                    gridTbl.rawset(gi++, ItemBridge.wrapItemStack(in));
+                }
+            }
             LuaTable payload = new LuaTable();
             payload.rawset("player", WorldBridge.wrapPlayer(player));
             payload.rawset("item", ItemBridge.wrapItemStack(takenStack));
+            payload.rawset("grid", gridTbl);
             payload.rawset("recipe_id", LuaUtf8.toLua(recipeId));
             payload.rawset("level", WorldBridge.wrapLevel(player.level()));
             mod.runtime().dispatchLuaEvent("item.crafted", craftedId, false, payload);

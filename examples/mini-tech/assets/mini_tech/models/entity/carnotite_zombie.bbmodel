@@ -1,0 +1,1257 @@
+{
+  "meta": {
+    "format_version": "4.10",
+    "model_format": "free",
+    "box_uv": false
+  },
+  "name": "carnotite_zombie",
+  "resolution": {
+    "width": 64,
+    "height": 64
+  },
+  "elements": [
+    {
+      "name": "head_main",
+      "from": [
+        -4,
+        24,
+        -4
+      ],
+      "to": [
+        4,
+        32,
+        4
+      ],
+      "origin": [
+        0,
+        24,
+        0
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            33,
+            33,
+            47,
+            47
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            33,
+            33,
+            47,
+            47
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            33,
+            33,
+            47,
+            47
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            33,
+            33,
+            47,
+            47
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            33,
+            33,
+            47,
+            47
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            33,
+            33,
+            47,
+            47
+          ],
+          "texture": 0
+        }
+      },
+      "uuid": "el_head_main_873761"
+    },
+    {
+      "name": "head_crystal_1",
+      "from": [
+        1.5,
+        30.5,
+        -1
+      ],
+      "to": [
+        4.5,
+        36.5,
+        2
+      ],
+      "origin": [
+        3,
+        31,
+        0
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            17,
+            17,
+            31,
+            31
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            17,
+            17,
+            31,
+            31
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            17,
+            17,
+            31,
+            31
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            17,
+            17,
+            31,
+            31
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            17,
+            17,
+            31,
+            31
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            17,
+            17,
+            31,
+            31
+          ],
+          "texture": 0
+        }
+      },
+      "uuid": "el_head_crystal_1_618030",
+      "rotation": [
+        12,
+        18,
+        -22
+      ]
+    },
+    {
+      "name": "head_crystal_2",
+      "from": [
+        -5,
+        27,
+        0.5
+      ],
+      "to": [
+        -2.5,
+        31.5,
+        3
+      ],
+      "origin": [
+        -3.5,
+        28,
+        1.5
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            17,
+            17,
+            31,
+            31
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            17,
+            17,
+            31,
+            31
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            17,
+            17,
+            31,
+            31
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            17,
+            17,
+            31,
+            31
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            17,
+            17,
+            31,
+            31
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            17,
+            17,
+            31,
+            31
+          ],
+          "texture": 0
+        }
+      },
+      "uuid": "el_head_crystal_2_570631",
+      "rotation": [
+        -10,
+        0,
+        28
+      ]
+    },
+    {
+      "name": "torso",
+      "from": [
+        -4,
+        12,
+        -2.2
+      ],
+      "to": [
+        4,
+        24,
+        2.2
+      ],
+      "origin": [
+        0,
+        24,
+        0
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            17,
+            33,
+            31,
+            47
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            17,
+            33,
+            31,
+            47
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            17,
+            33,
+            31,
+            47
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            17,
+            33,
+            31,
+            47
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            17,
+            33,
+            31,
+            47
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            17,
+            33,
+            31,
+            47
+          ],
+          "texture": 0
+        }
+      },
+      "uuid": "el_torso_194589"
+    },
+    {
+      "name": "chest_rib_glow",
+      "from": [
+        -2.2,
+        16,
+        -2.6
+      ],
+      "to": [
+        2.2,
+        20.5,
+        -1.8
+      ],
+      "origin": [
+        0,
+        18,
+        -2
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            17,
+            17,
+            31,
+            31
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            17,
+            17,
+            31,
+            31
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            17,
+            17,
+            31,
+            31
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            17,
+            17,
+            31,
+            31
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            17,
+            17,
+            31,
+            31
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            17,
+            17,
+            31,
+            31
+          ],
+          "texture": 0
+        }
+      },
+      "uuid": "el_chest_rib_glow_460598"
+    },
+    {
+      "name": "back_crystal_1",
+      "from": [
+        -2,
+        18,
+        2
+      ],
+      "to": [
+        2.5,
+        26,
+        5.5
+      ],
+      "origin": [
+        0,
+        20,
+        2.5
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            17,
+            17,
+            31,
+            31
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            17,
+            17,
+            31,
+            31
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            17,
+            17,
+            31,
+            31
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            17,
+            17,
+            31,
+            31
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            17,
+            17,
+            31,
+            31
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            17,
+            17,
+            31,
+            31
+          ],
+          "texture": 0
+        }
+      },
+      "uuid": "el_back_crystal_1_44502",
+      "rotation": [
+        -24,
+        10,
+        8
+      ]
+    },
+    {
+      "name": "back_crystal_2",
+      "from": [
+        -4,
+        14,
+        2
+      ],
+      "to": [
+        -1,
+        19.5,
+        4.8
+      ],
+      "origin": [
+        -2.5,
+        16,
+        2.5
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            17,
+            17,
+            31,
+            31
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            17,
+            17,
+            31,
+            31
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            17,
+            17,
+            31,
+            31
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            17,
+            17,
+            31,
+            31
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            17,
+            17,
+            31,
+            31
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            17,
+            17,
+            31,
+            31
+          ],
+          "texture": 0
+        }
+      },
+      "uuid": "el_back_crystal_2_431862",
+      "rotation": [
+        -18,
+        -14,
+        -15
+      ]
+    },
+    {
+      "name": "left_arm_main",
+      "from": [
+        4,
+        12,
+        -2
+      ],
+      "to": [
+        8,
+        24,
+        2
+      ],
+      "origin": [
+        6,
+        22,
+        0
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            1,
+            33,
+            15,
+            47
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            1,
+            33,
+            15,
+            47
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            1,
+            33,
+            15,
+            47
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            1,
+            33,
+            15,
+            47
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            1,
+            33,
+            15,
+            47
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            1,
+            33,
+            15,
+            47
+          ],
+          "texture": 0
+        }
+      },
+      "uuid": "el_left_arm_main_994030",
+      "rotation": [
+        -72,
+        0,
+        0
+      ]
+    },
+    {
+      "name": "left_arm_cryst",
+      "from": [
+        6.5,
+        18,
+        -4.5
+      ],
+      "to": [
+        9,
+        22,
+        -1.8
+      ],
+      "origin": [
+        6,
+        22,
+        0
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            17,
+            17,
+            31,
+            31
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            17,
+            17,
+            31,
+            31
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            17,
+            17,
+            31,
+            31
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            17,
+            17,
+            31,
+            31
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            17,
+            17,
+            31,
+            31
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            17,
+            17,
+            31,
+            31
+          ],
+          "texture": 0
+        }
+      },
+      "uuid": "el_left_arm_cryst_196111",
+      "rotation": [
+        -60,
+        0,
+        -25
+      ]
+    },
+    {
+      "name": "right_arm_main",
+      "from": [
+        -8,
+        12,
+        -2
+      ],
+      "to": [
+        -4,
+        24,
+        2
+      ],
+      "origin": [
+        -6,
+        22,
+        0
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            1,
+            33,
+            15,
+            47
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            1,
+            33,
+            15,
+            47
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            1,
+            33,
+            15,
+            47
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            1,
+            33,
+            15,
+            47
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            1,
+            33,
+            15,
+            47
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            1,
+            33,
+            15,
+            47
+          ],
+          "texture": 0
+        }
+      },
+      "uuid": "el_right_arm_main_338052",
+      "rotation": [
+        -78,
+        0,
+        0
+      ]
+    },
+    {
+      "name": "right_arm_cryst",
+      "from": [
+        -9.2,
+        16,
+        -5.5
+      ],
+      "to": [
+        -6.8,
+        20,
+        -3
+      ],
+      "origin": [
+        -6,
+        22,
+        0
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            17,
+            17,
+            31,
+            31
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            17,
+            17,
+            31,
+            31
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            17,
+            17,
+            31,
+            31
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            17,
+            17,
+            31,
+            31
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            17,
+            17,
+            31,
+            31
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            17,
+            17,
+            31,
+            31
+          ],
+          "texture": 0
+        }
+      },
+      "uuid": "el_right_arm_cryst_561928",
+      "rotation": [
+        -65,
+        0,
+        22
+      ]
+    },
+    {
+      "name": "left_leg_main",
+      "from": [
+        0.1,
+        0,
+        -2
+      ],
+      "to": [
+        4.1,
+        12,
+        2
+      ],
+      "origin": [
+        2,
+        12,
+        0
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            49,
+            33,
+            63,
+            47
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            49,
+            33,
+            63,
+            47
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            49,
+            33,
+            63,
+            47
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            49,
+            33,
+            63,
+            47
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            49,
+            33,
+            63,
+            47
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            49,
+            33,
+            63,
+            47
+          ],
+          "texture": 0
+        }
+      },
+      "uuid": "el_left_leg_main_236647"
+    },
+    {
+      "name": "right_leg_main",
+      "from": [
+        -4.1,
+        0,
+        -2
+      ],
+      "to": [
+        -0.1,
+        12,
+        2
+      ],
+      "origin": [
+        -2,
+        12,
+        0
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            49,
+            33,
+            63,
+            47
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            49,
+            33,
+            63,
+            47
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            49,
+            33,
+            63,
+            47
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            49,
+            33,
+            63,
+            47
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            49,
+            33,
+            63,
+            47
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            49,
+            33,
+            63,
+            47
+          ],
+          "texture": 0
+        }
+      },
+      "uuid": "el_right_leg_main_538567"
+    }
+  ],
+  "outliner": [
+    {
+      "name": "head",
+      "origin": [
+        0,
+        24,
+        0
+      ],
+      "children": [
+        "el_head_main_873761",
+        "el_head_crystal_1_618030",
+        "el_head_crystal_2_570631"
+      ]
+    },
+    {
+      "name": "body",
+      "origin": [
+        0,
+        24,
+        0
+      ],
+      "children": [
+        "el_torso_194589",
+        "el_chest_rib_glow_460598",
+        "el_back_crystal_1_44502",
+        "el_back_crystal_2_431862"
+      ]
+    },
+    {
+      "name": "left_arm",
+      "origin": [
+        6,
+        22,
+        0
+      ],
+      "children": [
+        "el_left_arm_main_994030",
+        "el_left_arm_cryst_196111"
+      ]
+    },
+    {
+      "name": "right_arm",
+      "origin": [
+        -6,
+        22,
+        0
+      ],
+      "children": [
+        "el_right_arm_main_338052",
+        "el_right_arm_cryst_561928"
+      ]
+    },
+    {
+      "name": "left_leg",
+      "origin": [
+        2,
+        12,
+        0
+      ],
+      "children": [
+        "el_left_leg_main_236647"
+      ]
+    },
+    {
+      "name": "right_leg",
+      "origin": [
+        -2,
+        12,
+        0
+      ],
+      "children": [
+        "el_right_leg_main_538567"
+      ]
+    }
+  ],
+  "textures": [
+    {
+      "name": "carnotite_zombie.png",
+      "id": "0",
+      "source": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAACkElEQVR4nOWYTWgTURDH/zs8gvgBCkWhoqcKEkKIPaoYkSiCKNXDFj2IeKlI7UEMeJAqRURo8VCLKHiQImJz0CAoqEGaoiJSSpCylAqh1J4kiAdNqxcluzSNn0nevDSbzO+wk7ePX3Z3duZlN9b6jW0/wKBlQytHx9xHxfJPtk6xfFXY7D5wTEsefXzPjafOXtLyb17zvIg94MZuexOGEh+K8+XGmcQ5N/Yd36l1/N7hl14CCjiZ1+AwmnrC8qfH7gN23IuLlBuXsGZdoKrjpdNe5ajSncHI9opkbrJ+Z0XgK8Kxg7idnHLjIuXGb+6O/3FB1aKqvbhKk1QNC99XuXd2cCiOnu7+4v5yYxMoNAnR6FZ+C5QymXj+yzhk74WfMdYC9cDEGqCLgg8wsQYYb4FGw3gLhHze86ZQaJI1wFgLBGvwO78ca4CRFnAMP+E1AgThWNJfhy30PWUloDd0lHUC264ssPxvAxmWrwqbxPl9WrJ99ZkbLxy+ruVffnjGjR13jmj5yRMP3NgZ3aLlj6TfLy2C9jRYOPmLvC8YTrH03LyeRxAOQTgE4RCEQxAOQTgE4RCEQxAOQTgE4RCEY0l/HbYi+4OsBEQCOdYJjOfXsvyZt59ZvipsYh3tWnIqOeHGntN6/uANz99zSM9/8cjzQ+27tPzJibGl/wNmsrw76ThZlj83+4nlz2YdLY8gHIJwCMJR8BG3+vPFz13xlRXPNVUFtCChNdc0CcjB1pprihbo+k9pmyx7X1fAcqPgQ96l/v5QE44FZVXAyKvVNT8Gwcd07vgiswXCNSj1f2FJfx22NreFWQlodAjCIQiHIByCcAjCIQiHIByCcAjCIQiHIByCcAjCIQiH6n0C9eYnnnX4e2OitjUAAAAASUVORK5CYII=",
+      "uv_width": 64,
+      "uv_height": 64
+    }
+  ],
+  "animations": [
+    {
+      "name": "walk",
+      "loop": "loop",
+      "length": 1.6,
+      "animators": {
+        "left_leg": {
+          "name": "left_leg",
+          "keyframes": [
+            {
+              "channel": "rotation",
+              "time": 0.0,
+              "data_points": [
+                {
+                  "x": "math.sin(query.anim_time * 360) * 32",
+                  "y": "0",
+                  "z": "0"
+                }
+              ]
+            }
+          ]
+        },
+        "right_leg": {
+          "name": "right_leg",
+          "keyframes": [
+            {
+              "channel": "rotation",
+              "time": 0.0,
+              "data_points": [
+                {
+                  "x": "-math.sin(query.anim_time * 360) * 32",
+                  "y": "0",
+                  "z": "0"
+                }
+              ]
+            }
+          ]
+        },
+        "left_arm": {
+          "name": "left_arm",
+          "keyframes": [
+            {
+              "channel": "rotation",
+              "time": 0.0,
+              "data_points": [
+                {
+                  "x": "math.sin(query.anim_time * 360) * 10",
+                  "y": "0",
+                  "z": "4"
+                }
+              ]
+            }
+          ]
+        },
+        "right_arm": {
+          "name": "right_arm",
+          "keyframes": [
+            {
+              "channel": "rotation",
+              "time": 0.0,
+              "data_points": [
+                {
+                  "x": "-math.sin(query.anim_time * 360) * 10",
+                  "y": "0",
+                  "z": "-4"
+                }
+              ]
+            }
+          ]
+        },
+        "head": {
+          "name": "head",
+          "keyframes": [
+            {
+              "channel": "rotation",
+              "time": 0.0,
+              "data_points": [
+                {
+                  "x": "math.sin(query.anim_time * 180) * 6",
+                  "y": "0",
+                  "z": "math.cos(query.anim_time * 180) * 5"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "idle",
+      "loop": "loop",
+      "length": 2.4,
+      "animators": {
+        "head": {
+          "name": "head",
+          "keyframes": [
+            {
+              "channel": "rotation",
+              "time": 0.0,
+              "data_points": [
+                {
+                  "x": "math.sin(query.anim_time * 150) * 5",
+                  "y": "math.cos(query.anim_time * 100) * 7",
+                  "z": "0"
+                }
+              ]
+            }
+          ]
+        },
+        "left_arm": {
+          "name": "left_arm",
+          "keyframes": [
+            {
+              "channel": "rotation",
+              "time": 0.0,
+              "data_points": [
+                {
+                  "x": "math.sin(query.anim_time * 180) * 5",
+                  "y": "0",
+                  "z": "3"
+                }
+              ]
+            }
+          ]
+        },
+        "right_arm": {
+          "name": "right_arm",
+          "keyframes": [
+            {
+              "channel": "rotation",
+              "time": 0.0,
+              "data_points": [
+                {
+                  "x": "-math.sin(query.anim_time * 180) * 5",
+                  "y": "0",
+                  "z": "-3"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

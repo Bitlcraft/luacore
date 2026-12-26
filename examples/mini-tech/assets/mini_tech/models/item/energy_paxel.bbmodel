@@ -1,0 +1,806 @@
+{
+  "meta": {
+    "format_version": "4.10",
+    "model_format": "free",
+    "box_uv": false
+  },
+  "name": "energy_paxel",
+  "resolution": {
+    "width": 64,
+    "height": 64
+  },
+  "elements": [
+    {
+      "name": "handle",
+      "from": [
+        7.1,
+        1,
+        7.1
+      ],
+      "to": [
+        8.9,
+        13,
+        8.9
+      ],
+      "origin": [
+        8.0,
+        7.0,
+        8.0
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            1,
+            1,
+            15,
+            15
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            1,
+            1,
+            15,
+            15
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            1,
+            1,
+            15,
+            15
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            1,
+            1,
+            15,
+            15
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            1,
+            1,
+            15,
+            15
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            1,
+            1,
+            15,
+            15
+          ],
+          "texture": 0
+        }
+      },
+      "uuid": "el_handle_391255"
+    },
+    {
+      "name": "pommel",
+      "from": [
+        6.6,
+        0.2,
+        6.6
+      ],
+      "to": [
+        9.4,
+        2.0,
+        9.4
+      ],
+      "origin": [
+        8.0,
+        1.1,
+        8.0
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            17,
+            1,
+            31,
+            15
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            17,
+            1,
+            31,
+            15
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            17,
+            1,
+            31,
+            15
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            17,
+            1,
+            31,
+            15
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            17,
+            1,
+            31,
+            15
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            17,
+            1,
+            31,
+            15
+          ],
+          "texture": 0
+        }
+      },
+      "uuid": "el_pommel_970991"
+    },
+    {
+      "name": "energy_grip",
+      "from": [
+        6.9,
+        4.0,
+        6.9
+      ],
+      "to": [
+        9.1,
+        7.2,
+        9.1
+      ],
+      "origin": [
+        8.0,
+        5.6,
+        8.0
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            1,
+            17,
+            15,
+            31
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            1,
+            17,
+            15,
+            31
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            1,
+            17,
+            15,
+            31
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            1,
+            17,
+            15,
+            31
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            1,
+            17,
+            15,
+            31
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            1,
+            17,
+            15,
+            31
+          ],
+          "texture": 0
+        }
+      },
+      "uuid": "el_energy_grip_585740"
+    },
+    {
+      "name": "head_core",
+      "from": [
+        6.2,
+        11.8,
+        6.2
+      ],
+      "to": [
+        9.8,
+        15.2,
+        9.8
+      ],
+      "origin": [
+        8.0,
+        13.5,
+        8.0
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            1,
+            1,
+            15,
+            15
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            1,
+            1,
+            15,
+            15
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            1,
+            1,
+            15,
+            15
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            1,
+            1,
+            15,
+            15
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            1,
+            1,
+            15,
+            15
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            1,
+            1,
+            15,
+            15
+          ],
+          "texture": 0
+        }
+      },
+      "uuid": "el_head_core_23128"
+    },
+    {
+      "name": "carnotite_cell",
+      "from": [
+        6.8,
+        12.6,
+        5.7
+      ],
+      "to": [
+        9.2,
+        14.4,
+        10.3
+      ],
+      "origin": [
+        8.0,
+        13.5,
+        8.0
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            17,
+            17,
+            31,
+            31
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            17,
+            17,
+            31,
+            31
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            17,
+            17,
+            31,
+            31
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            17,
+            17,
+            31,
+            31
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            17,
+            17,
+            31,
+            31
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            17,
+            17,
+            31,
+            31
+          ],
+          "texture": 0
+        }
+      },
+      "uuid": "el_carnotite_cell_979783"
+    },
+    {
+      "name": "pick_arm",
+      "from": [
+        7.0,
+        12.4,
+        9.8
+      ],
+      "to": [
+        9.0,
+        14.4,
+        14.4
+      ],
+      "origin": [
+        8.0,
+        13.4,
+        12.100000000000001
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            17,
+            1,
+            31,
+            15
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            17,
+            1,
+            31,
+            15
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            17,
+            1,
+            31,
+            15
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            17,
+            1,
+            31,
+            15
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            17,
+            1,
+            31,
+            15
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            17,
+            1,
+            31,
+            15
+          ],
+          "texture": 0
+        }
+      },
+      "uuid": "el_pick_arm_748224",
+      "rotation": [
+        -8,
+        0,
+        0
+      ]
+    },
+    {
+      "name": "pick_plasma",
+      "from": [
+        7.3,
+        12.0,
+        13.8
+      ],
+      "to": [
+        8.7,
+        13.8,
+        16.5
+      ],
+      "origin": [
+        8.0,
+        12.9,
+        15.15
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            1,
+            17,
+            15,
+            31
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            1,
+            17,
+            15,
+            31
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            1,
+            17,
+            15,
+            31
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            1,
+            17,
+            15,
+            31
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            1,
+            17,
+            15,
+            31
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            1,
+            17,
+            15,
+            31
+          ],
+          "texture": 0
+        }
+      },
+      "uuid": "el_pick_plasma_192136",
+      "rotation": [
+        -14,
+        0,
+        0
+      ]
+    },
+    {
+      "name": "axe_body",
+      "from": [
+        7.2,
+        10.4,
+        2.0
+      ],
+      "to": [
+        8.8,
+        15.4,
+        6.2
+      ],
+      "origin": [
+        8.0,
+        12.9,
+        4.1
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            17,
+            1,
+            31,
+            15
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            17,
+            1,
+            31,
+            15
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            17,
+            1,
+            31,
+            15
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            17,
+            1,
+            31,
+            15
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            17,
+            1,
+            31,
+            15
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            17,
+            1,
+            31,
+            15
+          ],
+          "texture": 0
+        }
+      },
+      "uuid": "el_axe_body_820462"
+    },
+    {
+      "name": "axe_plasma",
+      "from": [
+        7.4,
+        9.8,
+        0.4
+      ],
+      "to": [
+        8.6,
+        15.8,
+        2.2
+      ],
+      "origin": [
+        8.0,
+        12.8,
+        1.3
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            1,
+            17,
+            15,
+            31
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            1,
+            17,
+            15,
+            31
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            1,
+            17,
+            15,
+            31
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            1,
+            17,
+            15,
+            31
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            1,
+            17,
+            15,
+            31
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            1,
+            17,
+            15,
+            31
+          ],
+          "texture": 0
+        }
+      },
+      "uuid": "el_axe_plasma_709284"
+    },
+    {
+      "name": "shovel_blade",
+      "from": [
+        6.8,
+        15.2,
+        6.4
+      ],
+      "to": [
+        9.2,
+        17.8,
+        9.6
+      ],
+      "origin": [
+        8.0,
+        16.5,
+        8.0
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            1,
+            17,
+            15,
+            31
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            1,
+            17,
+            15,
+            31
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            1,
+            17,
+            15,
+            31
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            1,
+            17,
+            15,
+            31
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            1,
+            17,
+            15,
+            31
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            1,
+            17,
+            15,
+            31
+          ],
+          "texture": 0
+        }
+      },
+      "uuid": "el_shovel_blade_144138"
+    }
+  ],
+  "outliner": [
+    {
+      "name": "paxel",
+      "origin": [
+        8,
+        8,
+        8
+      ],
+      "children": [
+        "el_handle_391255",
+        "el_pommel_970991",
+        "el_energy_grip_585740",
+        "el_head_core_23128",
+        "el_carnotite_cell_979783",
+        "el_pick_arm_748224",
+        "el_pick_plasma_192136",
+        "el_axe_body_820462",
+        "el_axe_plasma_709284",
+        "el_shovel_blade_144138"
+      ]
+    }
+  ],
+  "textures": [
+    {
+      "name": "energy_paxel.png",
+      "id": "0",
+      "source": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAACkElEQVR4nOWYTWgTURDH/zs8gvgBCkWhoqcKEkKIPaoYkSiCKNXDFj2IeKlI7UEMeJAqRURo8VCLKHiQImJz0CAoqEGaoiJSSpCylAqh1J4kiAdNqxcluzSNn0nevDSbzO+wk7ePX3Z3duZlN9b6jW0/wKBlQytHx9xHxfJPtk6xfFXY7D5wTEsefXzPjafOXtLyb17zvIg94MZuexOGEh+K8+XGmcQ5N/Yd36l1/N7hl14CCjiZ1+AwmnrC8qfH7gN23IuLlBuXsGZdoKrjpdNe5ajSncHI9opkbrJ+Z0XgK8Kxg7idnHLjIuXGb+6O/3FB1aKqvbhKk1QNC99XuXd2cCiOnu7+4v5yYxMoNAnR6FZ+C5QymXj+yzhk74WfMdYC9cDEGqCLgg8wsQYYb4FGw3gLhHze86ZQaJI1wFgLBGvwO78ca4CRFnAMP+E1AgThWNJfhy30PWUloDd0lHUC264ssPxvAxmWrwqbxPl9WrJ99ZkbLxy+ruVffnjGjR13jmj5yRMP3NgZ3aLlj6TfLy2C9jRYOPmLvC8YTrH03LyeRxAOQTgE4RCEQxAOQTgE4RCEQxAOQTgE4RCEY0l/HbYi+4OsBEQCOdYJjOfXsvyZt59ZvipsYh3tWnIqOeHGntN6/uANz99zSM9/8cjzQ+27tPzJibGl/wNmsrw76ThZlj83+4nlz2YdLY8gHIJwCMJR8BG3+vPFz13xlRXPNVUFtCChNdc0CcjB1pprihbo+k9pmyx7X1fAcqPgQ96l/v5QE44FZVXAyKvVNT8Gwcd07vgiswXCNSj1f2FJfx22NreFWQlodAjCIQiHIByCcAjCIQiHIByCcAjCIQiHIByCcAjCIQiH6n0C9eYnnnX4e2OitjUAAAAASUVORK5CYII=",
+      "uv_width": 64,
+      "uv_height": 64
+    }
+  ],
+  "animations": []
+}

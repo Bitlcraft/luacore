@@ -1,0 +1,416 @@
+{
+  "meta": {
+    "format_version": "4.10",
+    "model_format": "free",
+    "box_uv": false
+  },
+  "name": "energy_armor",
+  "resolution": {
+    "width": 64,
+    "height": 64
+  },
+  "elements": [
+    {
+      "name": "plate_main",
+      "from": [
+        3,
+        4,
+        3
+      ],
+      "to": [
+        13,
+        12,
+        13
+      ],
+      "origin": [
+        8.0,
+        8.0,
+        8.0
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            1,
+            1,
+            15,
+            15
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            1,
+            1,
+            15,
+            15
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            1,
+            1,
+            15,
+            15
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            1,
+            1,
+            15,
+            15
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            1,
+            1,
+            15,
+            15
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            1,
+            1,
+            15,
+            15
+          ],
+          "texture": 0
+        }
+      },
+      "uuid": "el_plate_main_108379"
+    },
+    {
+      "name": "visor_glow",
+      "from": [
+        4,
+        7,
+        2.2
+      ],
+      "to": [
+        12,
+        9.5,
+        3.4
+      ],
+      "origin": [
+        8.0,
+        8.25,
+        2.8
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            1,
+            17,
+            15,
+            31
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            1,
+            17,
+            15,
+            31
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            1,
+            17,
+            15,
+            31
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            1,
+            17,
+            15,
+            31
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            1,
+            17,
+            15,
+            31
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            1,
+            17,
+            15,
+            31
+          ],
+          "texture": 0
+        }
+      },
+      "uuid": "el_visor_glow_582438"
+    },
+    {
+      "name": "arc_core",
+      "from": [
+        6.5,
+        6.5,
+        12.6
+      ],
+      "to": [
+        9.5,
+        9.5,
+        13.8
+      ],
+      "origin": [
+        8.0,
+        8.0,
+        13.2
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            17,
+            17,
+            31,
+            31
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            17,
+            17,
+            31,
+            31
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            17,
+            17,
+            31,
+            31
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            17,
+            17,
+            31,
+            31
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            17,
+            17,
+            31,
+            31
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            17,
+            17,
+            31,
+            31
+          ],
+          "texture": 0
+        }
+      },
+      "uuid": "el_arc_core_636410"
+    },
+    {
+      "name": "pauldron_l",
+      "from": [
+        1.2,
+        8.5,
+        4.5
+      ],
+      "to": [
+        3.4,
+        12.2,
+        11.5
+      ],
+      "origin": [
+        2.3,
+        10.35,
+        8.0
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            17,
+            1,
+            31,
+            15
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            17,
+            1,
+            31,
+            15
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            17,
+            1,
+            31,
+            15
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            17,
+            1,
+            31,
+            15
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            17,
+            1,
+            31,
+            15
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            17,
+            1,
+            31,
+            15
+          ],
+          "texture": 0
+        }
+      },
+      "uuid": "el_pauldron_l_127226"
+    },
+    {
+      "name": "pauldron_r",
+      "from": [
+        12.6,
+        8.5,
+        4.5
+      ],
+      "to": [
+        14.8,
+        12.2,
+        11.5
+      ],
+      "origin": [
+        13.7,
+        10.35,
+        8.0
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            17,
+            1,
+            31,
+            15
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            17,
+            1,
+            31,
+            15
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            17,
+            1,
+            31,
+            15
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            17,
+            1,
+            31,
+            15
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            17,
+            1,
+            31,
+            15
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            17,
+            1,
+            31,
+            15
+          ],
+          "texture": 0
+        }
+      },
+      "uuid": "el_pauldron_r_648975"
+    }
+  ],
+  "outliner": [
+    {
+      "name": "armor_core",
+      "origin": [
+        8,
+        8,
+        8
+      ],
+      "children": [
+        "el_plate_main_108379",
+        "el_visor_glow_582438",
+        "el_arc_core_636410",
+        "el_pauldron_l_127226",
+        "el_pauldron_r_648975"
+      ]
+    }
+  ],
+  "textures": [
+    {
+      "name": "energy_armor.png",
+      "id": "0",
+      "source": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAACkElEQVR4nOWYTWgTURDH/zs8gvgBCkWhoqcKEkKIPaoYkSiCKNXDFj2IeKlI7UEMeJAqRURo8VCLKHiQImJz0CAoqEGaoiJSSpCylAqh1J4kiAdNqxcluzSNn0nevDSbzO+wk7ePX3Z3duZlN9b6jW0/wKBlQytHx9xHxfJPtk6xfFXY7D5wTEsefXzPjafOXtLyb17zvIg94MZuexOGEh+K8+XGmcQ5N/Yd36l1/N7hl14CCjiZ1+AwmnrC8qfH7gN23IuLlBuXsGZdoKrjpdNe5ajSncHI9opkbrJ+Z0XgK8Kxg7idnHLjIuXGb+6O/3FB1aKqvbhKk1QNC99XuXd2cCiOnu7+4v5yYxMoNAnR6FZ+C5QymXj+yzhk74WfMdYC9cDEGqCLgg8wsQYYb4FGw3gLhHze86ZQaJI1wFgLBGvwO78ca4CRFnAMP+E1AgThWNJfhy30PWUloDd0lHUC264ssPxvAxmWrwqbxPl9WrJ99ZkbLxy+ruVffnjGjR13jmj5yRMP3NgZ3aLlj6TfLy2C9jRYOPmLvC8YTrH03LyeRxAOQTgE4RCEQxAOQTgE4RCEQxAOQTgE4RCEY0l/HbYi+4OsBEQCOdYJjOfXsvyZt59ZvipsYh3tWnIqOeHGntN6/uANz99zSM9/8cjzQ+27tPzJibGl/wNmsrw76ThZlj83+4nlz2YdLY8gHIJwCMJR8BG3+vPFz13xlRXPNVUFtCChNdc0CcjB1pprihbo+k9pmyx7X1fAcqPgQ96l/v5QE44FZVXAyKvVNT8Gwcd07vgiswXCNSj1f2FJfx22NreFWQlodAjCIQiHIByCcAjCIQiHIByCcAjCIQiHIByCcAjCIQiH6n0C9eYnnnX4e2OitjUAAAAASUVORK5CYII=",
+      "uv_width": 64,
+      "uv_height": 64
+    }
+  ],
+  "animations": []
+}

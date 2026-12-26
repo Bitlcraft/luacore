@@ -13,7 +13,7 @@ hero:
       text: Modloader & Addons (v2.0)
       link: /guide/modloader-and-addons
     - theme: alt
-      text: Example Mod (.zip)
+      text: Showcase Mod (Mini-Tech)
       link: /examples/
     - theme: alt
       text: GitHub Repository

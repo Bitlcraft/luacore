@@ -207,8 +207,30 @@ public final class ContentDefinition {
             String projectileId,
             String spawnEntityId,
             // Optional Curios (NeoForge) / Trinkets (Fabric) accessory definition
-            CurioDef curio
+            CurioDef curio,
+            // Optional built-in FE energy storage (batteries, energy tools/paxel, energy armor!)
+            int energyCapacity,
+            int energyBarColor
     ) {
+        public ItemDef(
+                String id, RegistrationMode mode, String itemType, String displayName, String translationKey,
+                int maxStackSize, int durability, int burnTime, boolean fireResistant, boolean glow,
+                String rarity, String containerItem, String tier, double attackDamage, double attackSpeed,
+                String texture, Map<String, String> textureLayers, String parentModel,
+                Map<String, Object> customModelJson, List<String> tags, List<String> tooltips,
+                Map<Integer, Integer> tintColors, String creativeTab, FoodDef food,
+                String useAnimation, int useDuration, String jukeboxSong, List<AttributeModDef> attributes,
+                String model3d, String animations3d, String emissiveTexture, String modelBbmodelBase64,
+                String armorModel3d, String projectileId, String spawnEntityId, CurioDef curio
+        ) {
+            this(id, mode, itemType, displayName, translationKey, maxStackSize, durability, burnTime,
+                    fireResistant, glow, rarity, containerItem, tier, attackDamage, attackSpeed,
+                    texture, textureLayers, parentModel, customModelJson, tags, tooltips, tintColors,
+                    creativeTab, food, useAnimation, useDuration, jukeboxSong, attributes,
+                    model3d, animations3d, emissiveTexture, modelBbmodelBase64, armorModel3d,
+                    projectileId, spawnEntityId, curio, 0, 0x00E5FF);
+        }
+
         public ItemDef(
                 String id, RegistrationMode mode, String itemType, String displayName, String translationKey,
                 int maxStackSize, int durability, int burnTime, boolean fireResistant, boolean glow,
@@ -225,7 +247,7 @@ public final class ContentDefinition {
                     texture, textureLayers, parentModel, customModelJson, tags, tooltips, tintColors,
                     creativeTab, food, useAnimation, useDuration, jukeboxSong, attributes,
                     model3d, animations3d, emissiveTexture, modelBbmodelBase64, armorModel3d,
-                    projectileId, spawnEntityId, null);
+                    projectileId, spawnEntityId, null, 0, 0x00E5FF);
         }
 
         public ItemDef(
@@ -241,7 +263,7 @@ public final class ContentDefinition {
                     fireResistant, glow, rarity, containerItem, tier, attackDamage, attackSpeed,
                     texture, textureLayers, parentModel, customModelJson, tags, tooltips, tintColors,
                     creativeTab, food, useAnimation, useDuration, jukeboxSong, attributes,
-                    null, null, null, null, null, null, null, null);
+                    null, null, null, null, null, null, null, null, 0, 0x00E5FF);
         }
 
         public ItemDef {
@@ -256,6 +278,8 @@ public final class ContentDefinition {
             tooltips = tooltips == null ? List.of() : List.copyOf(tooltips);
             tintColors = tintColors == null ? Map.of() : Map.copyOf(tintColors);
             attributes = attributes == null ? List.of() : List.copyOf(attributes);
+            energyCapacity = Math.max(0, energyCapacity);
+            energyBarColor = energyBarColor == 0 ? 0x00E5FF : (energyBarColor & 0xFFFFFF);
         }
     }
 

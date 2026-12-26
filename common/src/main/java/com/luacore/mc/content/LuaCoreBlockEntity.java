@@ -251,6 +251,27 @@ public class LuaCoreBlockEntity extends BlockEntity implements WorldlyContainer 
                     ValueFactory.valueOf(receiveEnergy(amt.checkInteger(), false)));
             case "extract_energy" -> LibFunction.create((st, s2, amt) ->
                     ValueFactory.valueOf(extractEnergy(amt.checkInteger(), false)));
+            case "push_energy" -> LibFunction.createV((st, args) -> {
+                int maxPerSide = args.count() >= 2 ? Math.max(1, args.arg(2).optInteger(energyMaxExtract)) : energyMaxExtract;
+                int totalSent = 0;
+                if (level != null && !level.isClientSide() && energy > 0) {
+                    for (Direction dir : Direction.values()) {
+                        if (energy <= 0) break;
+                        BlockPos nPos = worldPosition.relative(dir);
+                        BlockEntity nBe = level.getBlockEntity(nPos);
+                        if (nBe instanceof LuaCoreBlockEntity target && target.energyCapacity() > 0) {
+                            int canSend = Math.min(energy, maxPerSide);
+                            int accepted = target.receiveEnergy(canSend, false);
+                            if (accepted > 0) {
+                                energy -= accepted;
+                                totalSent += accepted;
+                                setChanged();
+                            }
+                        }
+                    }
+                }
+                return ValueFactory.valueOf(totalSent);
+            });
             case "fill_fluid" -> LibFunction.create((st, s2, fId, amt) ->
                     ValueFactory.valueOf(fillFluid(LuaUtf8.checkString(fId), amt.checkInteger(), false)));
             case "drain_fluid" -> LibFunction.create((st, s2, amt) ->

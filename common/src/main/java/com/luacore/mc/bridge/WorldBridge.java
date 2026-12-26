@@ -54,7 +54,13 @@ public final class WorldBridge {
     private WorldBridge() {}
 
     public static void attachSavedData(@Nullable LuaCoreSavedData savedData) {
-        activeSavedData = savedData;
+        if (savedData != null) {
+            activeSavedData = savedData;
+        }
+    }
+
+    public static boolean hasAttachedSavedData() {
+        return activeSavedData != null;
     }
 
     public static void detachSavedData() {
@@ -147,6 +153,10 @@ public final class WorldBridge {
                     var mod = LuaCoreMod.getOrNull();
                     return (be != null && mod != null) ? mod.runtime().javaBridge().wrapObject(be) : Constants.NIL;
                 });
+                case "be" -> {
+                    var be = level.getBlockEntity(pos);
+                    yield be instanceof com.luacore.mc.content.LuaCoreBlockEntity lbe ? lbe.asLuaUserdata() : Constants.NIL;
+                }
                 default -> Constants.NIL;
             };
         }));
@@ -162,8 +172,13 @@ public final class WorldBridge {
                 case "is_client" -> ValueFactory.valueOf(lvl.isClientSide());
                 case "day_time" -> ValueFactory.valueOf((double) lvl.getDayTime());
                 case "game_time" -> ValueFactory.valueOf((double) lvl.getGameTime());
+                case "is_day" -> ValueFactory.valueOf(lvl.isDay());
                 case "is_raining" -> ValueFactory.valueOf(lvl.isRaining());
                 case "is_thundering" -> ValueFactory.valueOf(lvl.isThundering());
+                case "can_see_sky" -> LibFunction.createV((st, args) ->
+                        ValueFactory.valueOf(lvl.canSeeSky(extractPos(args, 2))));
+                case "sky_light" -> LibFunction.createV((st, args) ->
+                        ValueFactory.valueOf(lvl.getBrightness(net.minecraft.world.level.LightLayer.SKY, extractPos(args, 2))));
                 case "data" -> NbtBridge.wrapCompound(levelData(lvl), WorldBridge::markPersistentDirty);
                 case "get_block" -> LibFunction.createV((st, args) -> {
                     BlockPos p = extractPos(args, 2);
@@ -468,6 +483,14 @@ public final class WorldBridge {
                 case "xp_level" -> ValueFactory.valueOf(p.experienceLevel);
                 case "main_hand" -> ItemBridge.wrapItemStack(p.getMainHandItem());
                 case "off_hand" -> ItemBridge.wrapItemStack(p.getOffhandItem());
+                case "armor" -> {
+                    LuaTable arm = new LuaTable();
+                    int idx = 1;
+                    for (ItemStack piece : p.getInventory().armor) {
+                        arm.rawset(idx++, ItemBridge.wrapItemStack(piece));
+                    }
+                    yield arm;
+                }
                 case "inventory" -> wrapPlayerInventory(p);
                 case "data" -> NbtBridge.wrapCompound(playerData(p.getUUID()), WorldBridge::markPersistentDirty);
                 case "tell" -> LibFunction.create((st, s2, msg) -> {
@@ -592,6 +615,16 @@ public final class WorldBridge {
                     }
                     return Constants.NIL;
                 });
+                case "hud_remove" -> LibFunction.create((st, s2, idVal) -> {
+                    if (p instanceof ServerPlayer sp) {
+                        HudWidgetSpec hide = new HudWidgetSpec(
+                                LuaUtf8.checkString(idVal), "rect", false,
+                                0f, 0f, 0f, 0f, 0f, "left", "top", "ingame",
+                                0, 0, "", 1f, false, false, "", "", 0f, 0, 0f, 0f, false);
+                        PlatformServices.INSTANCE.syncHudToPlayer(sp, List.of(hide), false);
+                    }
+                    return Constants.NIL;
+                });
                 case "hud_clear" -> LibFunction.create((st, s2) -> {
                     if (p instanceof ServerPlayer sp) {
                         PlatformServices.INSTANCE.syncHudToPlayer(sp, List.of(), true);
@@ -667,8 +700,10 @@ public final class WorldBridge {
                     // Callable 1-indexed table: supports BOTH `server:players()` / `server.players()` AND `#server.players` / `ipairs(server.players)`!
                     LuaTable out = new LuaTable();
                     int i = 1;
-                    for (ServerPlayer sp : srv.getPlayerList().getPlayers()) {
-                        out.rawset(i++, wrapPlayer(sp));
+                    if (srv.getPlayerList() != null) {
+                        for (ServerPlayer sp : srv.getPlayerList().getPlayers()) {
+                            out.rawset(i++, wrapPlayer(sp));
+                        }
                     }
                     LuaTable listMt = new LuaTable();
                     listMt.rawset("__call", LibFunction.createV((st, args) -> out));
@@ -676,7 +711,9 @@ public final class WorldBridge {
                     yield out;
                 }
                 case "tell_all" -> LibFunction.create((st, s2, msg) -> {
-                    srv.getPlayerList().broadcastSystemMessage(TextBridge.fromLua(msg), false);
+                    if (srv.getPlayerList() != null) {
+                        srv.getPlayerList().broadcastSystemMessage(TextBridge.fromLua(msg), false);
+                    }
                     return Constants.NIL;
                 });
                 case "run_command" -> LibFunction.create((st, s2, cmd) -> {
@@ -731,7 +768,10 @@ public final class WorldBridge {
                 LuaValueCodec.optString(tbl, "item", ""),
                 LuaValueCodec.optString(tbl, "texture", ""),
                 LuaValueCodec.optFloat(tbl, "progress", 1.0f),
-                maxW
+                maxW,
+                LuaValueCodec.optFloat(tbl, "width_pct", LuaValueCodec.optFloat(tbl, "w_pct", 0f)),
+                LuaValueCodec.optFloat(tbl, "height_pct", LuaValueCodec.optFloat(tbl, "h_pct", 0f)),
+                LuaValueCodec.optBool(tbl, "shimmer", false)
         );
     }
 

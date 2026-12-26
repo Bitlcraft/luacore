@@ -393,7 +393,54 @@ public class DynamicCarrierItem extends Item implements Equipable {
     }
 
     @Override
+    public boolean isBarVisible(ItemStack stack) {
+        int cap = ItemBridge.getMaxEnergy(stack);
+        if (cap > 0) {
+            return true;
+        }
+        return super.isBarVisible(stack);
+    }
+
+    @Override
+    public int getBarWidth(ItemStack stack) {
+        int cap = ItemBridge.getMaxEnergy(stack);
+        if (cap > 0) {
+            int stored = ItemBridge.getEnergy(stack);
+            return Math.max(0, Math.min(13, Math.round(13.0f * stored / (float) cap)));
+        }
+        return super.getBarWidth(stack);
+    }
+
+    @Override
+    public int getBarColor(ItemStack stack) {
+        int cap = ItemBridge.getMaxEnergy(stack);
+        if (cap > 0) {
+            Optional<ContentDefinition.ItemDef> def = lookupDef(stack);
+            int customColor = def.map(ContentDefinition.ItemDef::energyBarColor).orElse(0x00E5FF);
+            float ratio = Math.max(0f, Math.min(1f, ItemBridge.getEnergy(stack) / (float) cap));
+            if (ratio < 0.15f) return 0xFF3B30;
+            if (ratio < 0.35f) return 0xFFB020;
+            return customColor;
+        }
+        return super.getBarColor(stack);
+    }
+
+    @Override
+    public float getDestroySpeed(ItemStack stack, BlockState state) {
+        int cap = ItemBridge.getMaxEnergy(stack);
+        if (cap > 0 && ItemBridge.getEnergy(stack) <= 0) {
+            return 1.0f;
+        }
+        return super.getDestroySpeed(stack, state);
+    }
+
+    @Override
     public void postHurtEnemy(ItemStack stack, LivingEntity target, LivingEntity attacker) {
+        int cap = ItemBridge.getMaxEnergy(stack);
+        if (cap > 0) {
+            ItemBridge.extractEnergy(stack, 120);
+            return;
+        }
         if (stack.isDamageableItem()) {
             stack.hurtAndBreak(1, attacker, EquipmentSlot.MAINHAND);
         }
@@ -401,8 +448,13 @@ public class DynamicCarrierItem extends Item implements Equipable {
 
     @Override
     public boolean mineBlock(ItemStack stack, Level level, BlockState state, BlockPos pos, LivingEntity entity) {
-        if (!level.isClientSide() && state.getDestroySpeed(level, pos) != 0.0F && stack.isDamageableItem()) {
-            stack.hurtAndBreak(1, entity, EquipmentSlot.MAINHAND);
+        if (!level.isClientSide() && state.getDestroySpeed(level, pos) != 0.0F) {
+            int cap = ItemBridge.getMaxEnergy(stack);
+            if (cap > 0) {
+                ItemBridge.extractEnergy(stack, 80);
+            } else if (stack.isDamageableItem()) {
+                stack.hurtAndBreak(1, entity, EquipmentSlot.MAINHAND);
+            }
         }
         String id = resolveLogicalId(stack);
         LuaCoreMod mod = LuaCoreMod.getOrNull();

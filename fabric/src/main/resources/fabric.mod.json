@@ -27,7 +27,8 @@
     ]
   },
   "mixins": [
-    "luacore.mixins.json"
+    "luacore.mixins.json",
+    "luacore.fabric.mixins.json"
   ],
   "depends": {
     "fabricloader": ">=${fabric_loader_version}",

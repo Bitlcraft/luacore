@@ -960,6 +960,10 @@ public final class ContentManager {
             case "axe" -> new Tool(List.of(Tool.Rule.minesAndDrops(BlockTags.MINEABLE_WITH_AXE, speed)), 1.0f, 1);
             case "shovel" -> new Tool(List.of(Tool.Rule.minesAndDrops(BlockTags.MINEABLE_WITH_SHOVEL, speed)), 1.0f, 1);
             case "hoe" -> new Tool(List.of(Tool.Rule.minesAndDrops(BlockTags.MINEABLE_WITH_HOE, speed)), 1.0f, 1);
+            case "paxel" -> new Tool(List.of(
+                    Tool.Rule.minesAndDrops(BlockTags.MINEABLE_WITH_PICKAXE, speed),
+                    Tool.Rule.minesAndDrops(BlockTags.MINEABLE_WITH_AXE, speed),
+                    Tool.Rule.minesAndDrops(BlockTags.MINEABLE_WITH_SHOVEL, speed)), 1.0f, 1);
             case "sword" -> new Tool(List.of(Tool.Rule.overrideSpeed(BlockTags.SWORD_EFFICIENT, 1.5f)), 1.0f, 2);
             case "shears" -> new Tool(List.of(
                     Tool.Rule.minesAndDrops(BlockTags.LEAVES, 15.0f),
@@ -1058,6 +1062,7 @@ public final class ContentManager {
         return switch (type) {
             case "sword" -> 7.0;
             case "axe" -> 9.0;
+            case "paxel" -> 8.0;
             case "pickaxe" -> 5.0;
             case "shovel" -> 4.5;
             default -> 2.0;
@@ -1068,6 +1073,7 @@ public final class ContentManager {
         return switch (type) {
             case "sword" -> -2.4;
             case "axe" -> -3.0;
+            case "paxel" -> -2.6;
             case "pickaxe" -> -2.8;
             case "shovel" -> -3.0;
             default -> -2.0;
@@ -1636,7 +1642,7 @@ public final class ContentManager {
 
     private static boolean isHandheldType(String type) {
         return switch (type) {
-            case "sword", "pickaxe", "axe", "shovel", "hoe" -> true;
+            case "sword", "pickaxe", "axe", "shovel", "hoe", "paxel" -> true;
             default -> false;
         };
     }
@@ -1727,13 +1733,16 @@ public final class ContentManager {
                     null, true, "auto", null, null, 1.0f);
         }
 
+        int energyCapacity = LuaValueCodec.optInt(t, "energy_capacity", LuaValueCodec.optInt(t, "max_energy", 0));
+        int energyBarColor = TextBridge.parseColorInt(LuaValueCodec.optString(t, "energy_bar_color", "#00E5FF"), 0x00E5FF) & 0xFFFFFF;
+
         return new ContentDefinition.ItemDef(
                 id,
                 parseMode(LuaValueCodec.optString(t, "mode", "auto")),
                 LuaValueCodec.optString(t, "type", "basic"),
                 LuaValueCodec.optString(t, "name", null),
                 LuaValueCodec.optString(t, "translation_key", null),
-                LuaValueCodec.optInt(t, "max_stack_size", LuaValueCodec.optInt(t, "stack_size", curio != null ? 1 : 64)),
+                LuaValueCodec.optInt(t, "max_stack_size", LuaValueCodec.optInt(t, "stack_size", (curio != null || energyCapacity > 0) ? 1 : 64)),
                 LuaValueCodec.optInt(t, "durability", LuaValueCodec.optInt(t, "max_damage", 0)),
                 LuaValueCodec.optInt(t, "burn_time", 0),
                 LuaValueCodec.optBool(t, "fire_resistant", false),
@@ -1763,7 +1772,9 @@ public final class ContentManager {
                 LuaValueCodec.optString(t, "armor_model", null),
                 LuaValueCodec.optString(t, "projectile", null),
                 LuaValueCodec.optString(t, "spawn_entity", null),
-                curio
+                curio,
+                energyCapacity,
+                energyBarColor
         );
     }
 

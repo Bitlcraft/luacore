@@ -102,9 +102,16 @@ tasks.named('processResources', ProcessResources) {
     filesMatching(['fabric.mod.json', 'pack.mcmeta']) {
         expand replaceProperties
     }
-    filesMatching('luacore.mixins.json') {
+    filesMatching(['luacore.mixins.json', 'luacore.fabric.mixins.json']) {
         filter { String line ->
             line.contains('"compatibilityLevel"') ? line + '\n  "refmap": "' + project.mod_id + '.refmap.json",' : line
         }
+    }
+    from(rootProject.file('LICENSE')) {
+        into 'META-INF'
+        rename { 'LICENSE.txt' }
+    }
+    from(rootProject.file('THIRD_PARTY_LICENSES.txt')) {
+        into 'META-INF'
     }
 }

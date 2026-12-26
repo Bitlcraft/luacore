@@ -110,4 +110,11 @@ tasks.named('processResources', ProcessResources) {
     filesMatching(['META-INF/neoforge.mods.toml', 'pack.mcmeta']) {
         expand replaceProperties
     }
+    from(rootProject.file('LICENSE')) {
+        into 'META-INF'
+        rename { 'LICENSE.txt' }
+    }
+    from(rootProject.file('THIRD_PARTY_LICENSES.txt')) {
+        into 'META-INF'
+    }
 }

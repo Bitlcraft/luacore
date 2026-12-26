@@ -176,7 +176,7 @@ public final class LuaCoreRuntime {
 
         // luacore.shared (cross-script constants)
         luacoreTable.rawset("shared", sharedTable);
-        luacoreTable.rawset("version", LuaUtf8.toLua("2.0.0-alpha.1"));
+        luacoreTable.rawset("version", LuaUtf8.toLua("1.0.0-beta.1"));
 
         // luacore.java (universal safe Java mod addon reflection bridge!)
         luacoreTable.rawset("java", javaBridge.buildLuaTable());

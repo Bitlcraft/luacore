@@ -402,8 +402,9 @@ public final class LuaCoreFabric implements ModInitializer {
 
     private void registerEvents(LuaCoreMod mod) {
         CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, env) -> LuaCoreCommands.register(dispatcher));
-        ServerLifecycleEvents.SERVER_STARTING.register(server -> {
+        ServerLifecycleEvents.SERVER_STARTED.register(server -> {
             mod.onServerStarting(server);
+            mod.onServerStarted(server);
             applyFabricGameplayHooks(mod);
         });
 

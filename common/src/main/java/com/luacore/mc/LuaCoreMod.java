@@ -369,7 +369,10 @@ public final class LuaCoreMod {
 
     public void onServerStarting(MinecraftServer server) {
         this.activeServer = server;
-        WorldBridge.attachSavedData(LuaCoreSavedData.attach(server, runtime.stageStore()));
+        LuaCoreSavedData saved = LuaCoreSavedData.attach(server, runtime.stageStore());
+        if (saved != null) {
+            WorldBridge.attachSavedData(saved);
+        }
         onBootRegistriesFinished();
         worldModsStorage.attachToWorld(server, modManager);
         modManager.resolveStatusesAndOrder(PlatformServices.INSTANCE::isModLoaded, PlatformServices.INSTANCE::getModVersion);
@@ -383,6 +386,16 @@ public final class LuaCoreMod {
         LuaTable payload = new LuaTable();
         payload.rawset("server", WorldBridge.wrapServer(server));
         runtime.dispatchLuaEvent("server.loaded", null, false, payload);
+    }
+
+    public void onServerStarted(MinecraftServer server) {
+        this.activeServer = server;
+        if (!WorldBridge.hasAttachedSavedData()) {
+            LuaCoreSavedData saved = LuaCoreSavedData.attach(server, runtime.stageStore());
+            if (saved != null) {
+                WorldBridge.attachSavedData(saved);
+            }
+        }
     }
 
     public void onServerStopping(MinecraftServer server) {
@@ -426,7 +439,7 @@ public final class LuaCoreMod {
         }
 
         // Cross-loader `player.tick` event (zero-allocation fast-path when no listener registered!)
-        if (runtime.eventBus().hasListeners("player.tick")) {
+        if (runtime.eventBus().hasListeners("player.tick") && server.getPlayerList() != null) {
             int tick = server.getTickCount();
             for (ServerPlayer sp : server.getPlayerList().getPlayers()) {
                 LuaTable pPayload = new LuaTable();
@@ -507,9 +520,11 @@ public final class LuaCoreMod {
                     syncServerPackToAll(server, shouldPushTextures);
                 } else {
                     String dynJson = contentManager.serializeDynamicSnapshotJson();
-                    for (ServerPlayer player : server.getPlayerList().getPlayers()) {
-                        PlatformServices.INSTANCE.syncDynamicContentToPlayer(player, dynJson);
-                        PlatformServices.INSTANCE.syncTooltipsToPlayer(player, clientSystems.tooltipRules());
+                    if (server.getPlayerList() != null) {
+                        for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+                            PlatformServices.INSTANCE.syncDynamicContentToPlayer(player, dynJson);
+                            PlatformServices.INSTANCE.syncTooltipsToPlayer(player, clientSystems.tooltipRules());
+                        }
                     }
                 }
             });
@@ -659,6 +674,7 @@ public final class LuaCoreMod {
         boolean assetHashChanged = !bundle.sha256().equals(lastLocalAssetSha256);
         boolean firstBundle = lastLocalAssetSha256.isEmpty();
         lastLocalAssetSha256 = bundle.sha256();
+        if (server.getPlayerList() == null) return;
 
         for (ServerPlayer player : server.getPlayerList().getPlayers()) {
             if (isLocalSingleplayerHost(server, player)) {

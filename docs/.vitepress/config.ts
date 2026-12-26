@@ -8,12 +8,14 @@ export default defineConfig({
   cleanUrls: true,
 
   head: [
-    ['meta', { name: 'theme-color', content: '#5865F2' }],
+    ['link', { rel: 'icon', type: 'image/png', href: '/luacore/favicon.png' }],
+    ['meta', { name: 'theme-color', content: '#000080' }],
     ['meta', { name: 'og:type', content: 'website' }],
     ['meta', { name: 'og:site_name', content: 'LuaCore Wiki' }]
   ],
 
   themeConfig: {
+    logo: '/logo.svg',
     search: {
       provider: 'local',
       options: {

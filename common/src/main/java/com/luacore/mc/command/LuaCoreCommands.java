@@ -267,12 +267,16 @@ public final class LuaCoreCommands {
      */
     public static void syncBasicCommandsLive(MinecraftServer server) {
         if (server == null) return;
-        CommandDispatcher<CommandSourceStack> dispatcher = server.getCommands().getDispatcher();
-        for (String cmdName : LuaCoreMod.get().registeredBasicCommands()) {
-            registerBasicCommandNode(dispatcher, cmdName);
-        }
-        for (ServerPlayer player : server.getPlayerList().getPlayers()) {
-            server.getCommands().sendCommands(player);
+        if (server.getCommands() != null) {
+            CommandDispatcher<CommandSourceStack> dispatcher = server.getCommands().getDispatcher();
+            for (String cmdName : LuaCoreMod.get().registeredBasicCommands()) {
+                registerBasicCommandNode(dispatcher, cmdName);
+            }
+            if (server.getPlayerList() != null) {
+                for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+                    server.getCommands().sendCommands(player);
+                }
+            }
         }
     }
 

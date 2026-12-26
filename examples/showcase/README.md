@@ -1,7 +1,5 @@
-# LuaCore Showcase Mod Slot
+# LuaCore Flagship Showcase
 
-This folder is reserved for the full-scale showcase mod (`.zip` + gallery screenshots) built directly from the LuaCore Wiki to validate v1.0 completeness before publishing on Modrinth & CurseForge.
+The official compact showcase mod lives in [`examples/mini-tech/`](../mini-tech/) and is distributed as a drop-in archive at [`docs/public/examples/mini-tech.luamod`](../../docs/public/examples/mini-tech.luamod).
 
-Once ready, place:
-- `showcase-mod.zip` here
-- Gallery screenshots in `docs/public/showcase/`
+Drop `mini-tech.luamod` into `luacore/mods/`, launch Minecraft 1.21.1 (NeoForge or Fabric) with **LuaCore `1.0.0-beta.1+`**, and run `/minitech` in-game for an instant demo kit!

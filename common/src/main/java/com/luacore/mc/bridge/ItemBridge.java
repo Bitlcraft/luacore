@@ -264,6 +264,57 @@ public final class ItemBridge {
         return BuiltInRegistries.ITEM.getKey(stack.getItem()).toString();
     }
 
+    /**
+     * Built-in item FE energy storage helpers (stored cleanly in `DataComponents.CUSTOM_DATA["energy"]`).
+     */
+    public static int getMaxEnergy(ItemStack stack) {
+        if (stack == null || stack.isEmpty() || contentManager == null) return 0;
+        var def = contentManager.getItemDef(logicalItemId(stack));
+        return def.map(com.luacore.runtime.dsl.ContentDefinition.ItemDef::energyCapacity).orElse(0);
+    }
+
+    public static int getEnergy(ItemStack stack) {
+        if (stack == null || stack.isEmpty()) return 0;
+        CustomData cd = stack.get(DataComponents.CUSTOM_DATA);
+        if (cd == null || cd.isEmpty()) return 0;
+        int raw = cd.copyTag().getInt("energy");
+        int cap = getMaxEnergy(stack);
+        return cap > 0 ? Math.max(0, Math.min(cap, raw)) : Math.max(0, raw);
+    }
+
+    public static int setEnergy(ItemStack stack, int amount) {
+        if (stack == null || stack.isEmpty()) return 0;
+        int cap = getMaxEnergy(stack);
+        int clamped = cap > 0 ? Math.max(0, Math.min(cap, amount)) : Math.max(0, amount);
+        CustomData cd = stack.getOrDefault(DataComponents.CUSTOM_DATA, CustomData.EMPTY);
+        CompoundTag tag = cd.copyTag();
+        tag.putInt("energy", clamped);
+        stack.set(DataComponents.CUSTOM_DATA, CustomData.of(tag));
+        return clamped;
+    }
+
+    public static int receiveEnergy(ItemStack stack, int amount) {
+        if (stack == null || stack.isEmpty() || amount <= 0) return 0;
+        int cap = getMaxEnergy(stack);
+        if (cap <= 0) return 0;
+        int cur = getEnergy(stack);
+        int accepted = Math.min(cap - cur, amount);
+        if (accepted > 0) {
+            setEnergy(stack, cur + accepted);
+        }
+        return accepted;
+    }
+
+    public static int extractEnergy(ItemStack stack, int amount) {
+        if (stack == null || stack.isEmpty() || amount <= 0) return 0;
+        int cur = getEnergy(stack);
+        int taken = Math.min(cur, amount);
+        if (taken > 0) {
+            setEnergy(stack, cur - taken);
+        }
+        return taken;
+    }
+
     public static LuaUserdata wrapItemStack(ItemStack stack) {
         LuaTable mt = new LuaTable();
         mt.rawset("__index", LibFunction.create((LuaState state, LuaValue self, LuaValue keyVal) -> {
@@ -280,6 +331,11 @@ public final class ItemBridge {
                 case "max_stack_size" -> ValueFactory.valueOf(st.getMaxStackSize());
                 case "damage" -> ValueFactory.valueOf(st.getDamageValue());
                 case "max_damage" -> ValueFactory.valueOf(st.getMaxDamage());
+                case "energy" -> ValueFactory.valueOf(getEnergy(st));
+                case "max_energy", "energy_capacity" -> ValueFactory.valueOf(getMaxEnergy(st));
+                case "set_energy" -> LibFunction.create((s, s2, amt) -> ValueFactory.valueOf(setEnergy(st, amt.checkInteger())));
+                case "receive_energy" -> LibFunction.create((s, s2, amt) -> ValueFactory.valueOf(receiveEnergy(st, amt.checkInteger())));
+                case "extract_energy" -> LibFunction.create((s, s2, amt) -> ValueFactory.valueOf(extractEnergy(st, amt.checkInteger())));
                 case "is_empty" -> ValueFactory.valueOf(st.isEmpty());
                 case "is_dynamic" -> ValueFactory.valueOf(st.has(LuaCoreDataComponents.DYNAMIC_ID));
                 case "display_name" -> LuaUtf8.toLua(st.getHoverName().getString());
@@ -363,6 +419,7 @@ public final class ItemBridge {
             switch (LuaUtf8.checkString(keyVal)) {
                 case "count" -> st.setCount(val.checkInteger());
                 case "damage" -> st.setDamageValue(val.checkInteger());
+                case "energy" -> setEnergy(st, val.checkInteger());
                 default -> throw new LuaError("Read-only or unknown ItemStack property: " + LuaUtf8.formatValue(keyVal));
             }
             return Constants.NIL;

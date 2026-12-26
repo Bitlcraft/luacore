@@ -61,22 +61,15 @@ public final class HudOverlayRenderer {
 
             int x = resolveX(w, sw);
             int y = resolveY(w, sh);
-            int wi = Math.round(w.width());
-            int hi = Math.round(w.height());
+            int wi = w.widthPct() > 0f ? Math.max(1, Math.round(sw * w.widthPct())) : Math.round(w.width());
+            int hi = w.heightPct() > 0f ? Math.max(1, Math.round(sh * w.heightPct())) : Math.round(w.height());
             float sc = w.scale();
 
             switch (w.type()) {
                 case "rect" -> graphics.fill(x, y, x + wi, y + hi, ensureAlpha(w.color()));
                 case "gradient" -> graphics.fillGradient(x, y, x + wi, y + hi, ensureAlpha(w.color()), ensureAlpha(w.colorBottom()));
-                case "bar" -> {
-                    graphics.fill(x, y, x + wi, y + hi, 0xCC11141C);
-                    float pct = Math.max(0.0f, Math.min(1.0f, w.progress()));
-                    int fillW = Math.round(wi * pct);
-                    if (fillW > 0) {
-                        graphics.fill(x, y, x + fillW, y + hi, ensureAlpha(w.color()));
-                    }
-                    graphics.renderOutline(x, y, wi, hi, 0xAAFFFFFF);
-                }
+                case "bar" -> renderHorizontalBar(graphics, w, x, y, wi, hi);
+                case "vbar" -> renderVerticalBar(graphics, w, x, y, wi, hi);
                 case "text" -> renderTextWidget(graphics, font, w, x, y, sc);
                 case "item" -> {
                     if (w.itemId() != null && !w.itemId().isBlank()) {
@@ -177,11 +170,92 @@ public final class HudOverlayRenderer {
         };
     }
 
+    private static void renderHorizontalBar(GuiGraphics graphics, HudWidgetSpec w, int x, int y, int wi, int hi) {
+        graphics.fill(x, y, x + wi, y + hi, 0xCC11141C);
+        float pct = Math.max(0.0f, Math.min(1.0f, w.progress()));
+        int fillW = Math.round(wi * pct);
+        if (fillW > 0) {
+            if (w.shimmer()) {
+                double phase = (System.currentTimeMillis() % 2400L) / 2400.0;
+                int cTop = ensureAlpha(w.color());
+                int cBot = w.colorBottom() != 0xFF000000 ? ensureAlpha(w.colorBottom()) : shiftHue(cTop, 0.14f);
+                int bands = Math.max(4, Math.min(24, fillW / 3));
+                for (int i = 0; i < bands; i++) {
+                    int x0 = x + (fillW * i) / bands;
+                    int x1 = x + (fillW * (i + 1)) / bands;
+                    if (x1 <= x0) continue;
+                    float t = (float) ((i / (double) bands + phase) % 1.0);
+                    float wave = (float) (0.5 + 0.5 * Math.sin(t * Math.PI * 2.0));
+                    int col = lerpArgb(cTop, cBot, wave);
+                    graphics.fill(x0, y, x1, y + hi, col);
+                }
+            } else {
+                graphics.fill(x, y, x + fillW, y + hi, ensureAlpha(w.color()));
+            }
+        }
+        graphics.renderOutline(x, y, wi, hi, 0xAAFFFFFF);
+    }
+
+    private static void renderVerticalBar(GuiGraphics graphics, HudWidgetSpec w, int x, int y, int wi, int hi) {
+        // Sleek dark translucent rail spanning the vertical region
+        graphics.fill(x, y, x + wi, y + hi, 0xB80B0F18);
+        float pct = Math.max(0.0f, Math.min(1.0f, w.progress()));
+        int fillH = Math.round(hi * pct);
+        if (fillH > 0) {
+            int topY = y + hi - fillH;
+            int cTop = ensureAlpha(w.color());
+            int cBot = w.colorBottom() != 0xFF000000 ? ensureAlpha(w.colorBottom()) : shiftHue(cTop, 0.18f);
+            if (w.shimmer()) {
+                double phase = (System.currentTimeMillis() % 2600L) / 2600.0;
+                int bands = Math.max(8, Math.min(48, fillH / 4));
+                for (int i = 0; i < bands; i++) {
+                    int y0 = topY + (fillH * i) / bands;
+                    int y1 = topY + (fillH * (i + 1)) / bands;
+                    if (y1 <= y0) continue;
+                    double pos = i / (double) bands;
+                    float wave = (float) (0.5 + 0.5 * Math.sin((pos * 2.0 - phase * 2.0) * Math.PI));
+                    int base = lerpArgb(cTop, cBot, wave);
+                    // Bright traveling plasma crest moving upward along the energy rail
+                    double crestDist = Math.abs(((1.0 - pos) - phase + 1.0) % 1.0 - 0.5);
+                    float glow = (float) Math.max(0.0, 1.0 - crestDist * 7.5);
+                    int finalCol = glow > 0.01f ? lerpArgb(base, 0xFFFFFFFF, glow * 0.55f) : base;
+                    graphics.fill(x, y0, x + wi, y1, finalCol);
+                }
+                // Crisp bright cap line at the active charge meniscus
+                graphics.fill(x, topY, x + wi, Math.min(y + hi, topY + 1), 0xEEFFFFFF);
+            } else {
+                graphics.fillGradient(x, topY, x + wi, y + hi, cTop, cBot);
+            }
+        }
+        // Subtle vertical glass edge accent on the right side
+        if (wi >= 2) {
+            graphics.fill(x + wi - 1, y, x + wi, y + hi, 0x66DCEBFF);
+        }
+    }
+
+    private static int lerpArgb(int a, int b, float t) {
+        t = Math.max(0f, Math.min(1f, t));
+        int aa = (a >>> 24) & 0xFF, ar = (a >>> 16) & 0xFF, ag = (a >>> 8) & 0xFF, ab = a & 0xFF;
+        int ba = (b >>> 24) & 0xFF, br = (b >>> 16) & 0xFF, bg = (b >>> 8) & 0xFF, bb = b & 0xFF;
+        int oa = Math.round(aa + (ba - aa) * t);
+        int or = Math.round(ar + (br - ar) * t);
+        int og = Math.round(ag + (bg - ag) * t);
+        int ob = Math.round(ab + (bb - ab) * t);
+        return (oa << 24) | (or << 16) | (og << 8) | ob;
+    }
+
+    private static int shiftHue(int argb, float shift) {
+        int a = (argb >>> 24) & 0xFF;
+        float[] hsb = java.awt.Color.RGBtoHSB((argb >>> 16) & 0xFF, (argb >>> 8) & 0xFF, argb & 0xFF, null);
+        int rgb = java.awt.Color.HSBtoRGB((hsb[0] + shift) % 1.0f, Math.min(1.0f, hsb[1]), Math.min(1.0f, hsb[2]));
+        return (a << 24) | (rgb & 0x00FFFFFF);
+    }
+
     private static int typeLayerOrder(String type) {
         return switch (type) {
             case "rect", "gradient" -> 0;
             case "texture", "image" -> 1;
-            case "bar" -> 2;
+            case "bar", "vbar" -> 2;
             case "item" -> 3;
             case "text" -> 4;
             default -> 5;

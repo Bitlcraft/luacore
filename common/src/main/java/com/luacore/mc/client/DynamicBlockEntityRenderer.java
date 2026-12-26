@@ -44,6 +44,21 @@ public final class DynamicBlockEntityRenderer implements BlockEntityRenderer<Lua
 
     public DynamicBlockEntityRenderer(BlockEntityRendererProvider.Context ctx) {}
 
+    @Override
+    public boolean shouldRenderOffScreen(LuaCoreBlockEntity be) {
+        LuaCoreMod mod = LuaCoreMod.getOrNull();
+        if (mod == null) return false;
+        return mod.contentManager().getBlockDef(be.logicalBlockId())
+                .map(d -> (d.model3d() != null && !d.model3d().isBlank())
+                        || (d.modelBbmodelBase64() != null && !d.modelBbmodelBase64().isBlank()))
+                .orElse(false);
+    }
+
+    @Override
+    public int getViewDistance() {
+        return 128;
+    }
+
     public static void clearCache() {
         DISPLAY_STACK_CACHE.clear();
         BlockbenchModelManager.clearCache();

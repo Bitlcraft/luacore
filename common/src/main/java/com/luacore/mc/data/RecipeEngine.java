@@ -461,6 +461,14 @@ public final class RecipeEngine {
             return Constants.TRUE;
         }));
 
+        // Dynamic crafting result modifier (e.g. preserving FE energy/NBT on tier upgrades!)
+        tbl.rawset("modify_result", LibFunction.create((s, idVal, fnVal) -> {
+            String fullId = ItemSpec.normalizeId(idVal.checkString());
+            runtime.callbackRegistry().register(fullId, "modify_result", runtime.activeLoadingSide(),
+                    fnVal.checkFunction(), runtime.activeChunkName());
+            return Constants.TRUE;
+        }));
+
         runtime.luacoreTable().rawset("recipes", tbl);
     }
 
@@ -510,6 +518,11 @@ public final class RecipeEngine {
             if (!keep.isEmpty()) keepRules.put(fullId, keep);
             List<String> dmg = LuaValueCodec.toStringList(opts.rawget("damage"));
             if (!dmg.isEmpty()) damageRules.put(fullId, dmg);
+            LuaValue modFn = opts.rawget("modify_result");
+            if (!modFn.isNil() && modFn.type() == Constants.TFUNCTION) {
+                runtime.callbackRegistry().register(fullId, "modify_result", runtime.activeLoadingSide(),
+                        modFn, runtime.activeChunkName());
+            }
         }
 
         // Remove LuaCore-only helper keys from custom JSON if present
@@ -517,6 +530,7 @@ public final class RecipeEngine {
         json.remove("stage");
         json.remove("keep");
         json.remove("damage");
+        json.remove("modify_result");
 
         generatedRecipes.put(fullId, json);
         String[] parts = fullId.split(":", 2);

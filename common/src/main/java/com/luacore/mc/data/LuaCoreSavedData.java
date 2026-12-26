@@ -39,8 +39,11 @@ public final class LuaCoreSavedData extends SavedData {
 
     public LuaCoreSavedData() {}
 
+    @Nullable
     public static LuaCoreSavedData attach(MinecraftServer server, StageStore stageStore) {
+        if (server == null) return null;
         ServerLevel overworld = server.overworld();
+        if (overworld == null) return null;
         LuaCoreSavedData data = overworld.getDataStorage().computeIfAbsent(FACTORY, DATA_NAME);
         data.bindStageStore(stageStore);
         return data;

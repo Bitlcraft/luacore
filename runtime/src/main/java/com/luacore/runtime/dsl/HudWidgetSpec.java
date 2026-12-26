@@ -9,7 +9,7 @@ import java.util.Locale;
  */
 public record HudWidgetSpec(
         String id,
-        String type, // rect, gradient, text, item, texture, bar
+        String type, // rect, gradient, text, item, texture, bar, vbar
         boolean visible,
         float x,
         float y,
@@ -27,9 +27,23 @@ public record HudWidgetSpec(
         boolean centered,
         String itemId,
         String texture,
-        float progress, // 0..1 for "bar" widgets
-        int maxWidth    // > 0 enables word wrapping for "text" widgets!
+        float progress, // 0..1 for "bar" / "vbar" widgets
+        int maxWidth,   // > 0 enables word wrapping for "text" widgets!
+        float widthPct, // > 0 resolves width as fraction of guiWidth (e.g. 1.0 = full width)
+        float heightPct,// > 0 resolves height as fraction of guiHeight (e.g. 1.0 = full height)
+        boolean shimmer // animates a smooth shimmering gradient wave on bar/vbar widgets!
 ) {
+    public HudWidgetSpec(
+            String id, String type, boolean visible, float x, float y, float z,
+            float width, float height, String alignX, String alignY, String drawLayer,
+            int color, int colorBottom, String text, float scale, boolean shadow,
+            boolean centered, String itemId, String texture, float progress, int maxWidth
+    ) {
+        this(id, type, visible, x, y, z, width, height, alignX, alignY, drawLayer,
+                color, colorBottom, text, scale, shadow, centered, itemId, texture, progress,
+                maxWidth, 0f, 0f, false);
+    }
+
     public HudWidgetSpec(
             String id, String type, boolean visible, float x, float y, float z,
             float width, float height, String alignX, String alignY, String drawLayer,
@@ -37,7 +51,8 @@ public record HudWidgetSpec(
             boolean centered, String itemId, String texture, float progress
     ) {
         this(id, type, visible, x, y, z, width, height, alignX, alignY, drawLayer,
-                color, colorBottom, text, scale, shadow, centered, itemId, texture, progress, 0);
+                color, colorBottom, text, scale, shadow, centered, itemId, texture, progress,
+                0, 0f, 0f, false);
     }
 
     public HudWidgetSpec {
@@ -48,5 +63,7 @@ public record HudWidgetSpec(
         scale = scale <= 0f ? 1.0f : scale;
         progress = Math.max(0f, Math.min(1f, progress));
         maxWidth = Math.max(0, maxWidth);
+        widthPct = Math.max(0f, Math.min(1f, widthPct));
+        heightPct = Math.max(0f, Math.min(1f, heightPct));
     }
 }
