@@ -193,6 +193,15 @@ public final class ScreenCustomizationManager {
         SCREEN_IMAGES.remove(screen);
         TAB_SYNCED_BUTTONS.remove(screen);
 
+        // Deduplicate: Fabric's ScreenEvents.AFTER_INIT (and resize/return from child screens) can
+        // re-fire on the same Screen instance without clearing prior widgets — strip any existing
+        // LuaCore-injected buttons first so they NEVER stack or duplicate!
+        for (GuiEventListener child : new ArrayList<>(existingChildren)) {
+            if (child instanceof LuaCoreInjectedWidget) {
+                removeWidget.accept(child);
+            }
+        }
+
         // 1. Title Screen: Dependency Warning Screen (once per launch) + 'LuaCore Mods' button
         if (screen instanceof TitleScreen) {
             if (cfg.showDependencyWarningScreen && !dependencyWarningShownThisSession && !mod.modManager().problemMods().isEmpty()) {
@@ -239,10 +248,11 @@ public final class ScreenCustomizationManager {
         // 2. Pause Screen: compact 'LuaCore Mods' button
         if (screen instanceof PauseScreen && cfg.enablePauseScreenModsButton) {
             int activeCount = mod.modManager().activeMods().size();
-            Button pauseModsBtn = Button.builder(Component.translatable("luacore.gui.mods_button", activeCount), b ->
-                            Minecraft.getInstance().setScreen(new LuaModsScreen(screen, true)))
-                    .bounds(screen.width - 122, 8, 114, 20)
-                    .build();
+            Button pauseModsBtn = new LuaCoreManagedButton(
+                    screen.width - 122, 8, 114, 20,
+                    Component.translatable("luacore.gui.mods_button", activeCount),
+                    b -> Minecraft.getInstance().setScreen(new LuaModsScreen(screen, true))
+            );
             addWidget.accept(pauseModsBtn);
         }
 
@@ -254,7 +264,7 @@ public final class ScreenCustomizationManager {
 
             AbstractWidget gameTabAnchor = null;
             for (GuiEventListener child : existingChildren) {
-                if (child instanceof AbstractWidget aw && aw.visible) {
+                if (child instanceof AbstractWidget aw && !(aw instanceof LuaCoreInjectedWidget) && aw.visible) {
                     int centerX = aw.getX() + aw.getWidth() / 2;
                     if (aw.getWidth() >= 180 && aw.getWidth() <= 230
                             && Math.abs(centerX - screen.width / 2) <= 14
@@ -277,11 +287,11 @@ public final class ScreenCustomizationManager {
                 TAB_SYNCED_BUTTONS.put(screen, worldModsBtn);
                 addWidget.accept(worldModsBtn);
             } else {
-                Button worldModsBtn = Button.builder(label, b ->
-                                Minecraft.getInstance().setScreen(new WorldModsSelectScreen(screen)))
-                        .bounds(screen.width - 134, 32, 126, 20)
-                        .tooltip(tip)
-                        .build();
+                Button worldModsBtn = new LuaCoreManagedButton(
+                        screen.width - 134, 32, 126, 20, label,
+                        b -> Minecraft.getInstance().setScreen(new WorldModsSelectScreen(screen))
+                );
+                worldModsBtn.setTooltip(tip);
                 addWidget.accept(worldModsBtn);
             }
         }
@@ -606,11 +616,20 @@ public final class ScreenCustomizationManager {
         return fallback;
     }
 
+    /** Marker interface for LuaCore-injected screen buttons so re-init/resize never duplicates them. */
+    private interface LuaCoreInjectedWidget {}
+
+    private static final class LuaCoreManagedButton extends Button implements LuaCoreInjectedWidget {
+        LuaCoreManagedButton(int x, int y, int w, int h, Component label, OnPress onPress) {
+            super(x, y, w, h, label, onPress, DEFAULT_NARRATION);
+        }
+    }
+
     /**
      * Compact 20x20 Minecraft button displaying LuaCore's custom Lua+Gear logo icon
      * (plus an optional red alert dot when mod dependency problems exist).
      */
-    private static final class LuaCoreIconButton extends Button {
+    private static final class LuaCoreIconButton extends Button implements LuaCoreInjectedWidget {
         private final boolean hasProblems;
 
         LuaCoreIconButton(int x, int y, int w, int h, Component narration, boolean hasProblems, OnPress onPress) {
@@ -666,7 +685,7 @@ public final class ScreenCustomizationManager {
      * Button anchored directly beneath a CreateWorldScreen Game-tab widget (`Allow Commands`)
      * that mirrors the anchor's visibility and geometry across tab switches (`Game` / `World` / `More`).
      */
-    private static final class TabSyncedButton extends Button {
+    private static final class TabSyncedButton extends Button implements LuaCoreInjectedWidget {
         private final Screen hostScreen;
         private final AbstractWidget anchor;
         private final int gapY;

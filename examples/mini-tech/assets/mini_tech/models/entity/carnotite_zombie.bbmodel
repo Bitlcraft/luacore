@@ -39,51 +39,51 @@
         },
         "east": {
           "uv": [
+            1,
             33,
-            33,
-            47,
+            15,
             47
           ],
           "texture": 0
         },
         "south": {
           "uv": [
+            1,
             33,
-            33,
-            47,
+            15,
             47
           ],
           "texture": 0
         },
         "west": {
           "uv": [
+            1,
             33,
-            33,
-            47,
+            15,
             47
           ],
           "texture": 0
         },
         "up": {
           "uv": [
+            1,
             33,
-            33,
-            47,
+            15,
             47
           ],
           "texture": 0
         },
         "down": {
           "uv": [
+            1,
             33,
-            33,
-            47,
+            15,
             47
           ],
           "texture": 0
         }
       },
-      "uuid": "el_head_main_873761"
+      "uuid": "el_head_main_42630"
     },
     {
       "name": "head_crystal_1",
@@ -158,7 +158,7 @@
           "texture": 0
         }
       },
-      "uuid": "el_head_crystal_1_618030",
+      "uuid": "el_head_crystal_1_138690",
       "rotation": [
         12,
         18,
@@ -238,7 +238,7 @@
           "texture": 0
         }
       },
-      "uuid": "el_head_crystal_2_570631",
+      "uuid": "el_head_crystal_2_552531",
       "rotation": [
         -10,
         0,
@@ -318,7 +318,7 @@
           "texture": 0
         }
       },
-      "uuid": "el_torso_194589"
+      "uuid": "el_torso_734020"
     },
     {
       "name": "chest_rib_glow",
@@ -393,7 +393,7 @@
           "texture": 0
         }
       },
-      "uuid": "el_chest_rib_glow_460598"
+      "uuid": "el_chest_rib_glow_244311"
     },
     {
       "name": "back_crystal_1",
@@ -468,7 +468,7 @@
           "texture": 0
         }
       },
-      "uuid": "el_back_crystal_1_44502",
+      "uuid": "el_back_crystal_1_271101",
       "rotation": [
         -24,
         10,
@@ -548,7 +548,7 @@
           "texture": 0
         }
       },
-      "uuid": "el_back_crystal_2_431862",
+      "uuid": "el_back_crystal_2_14184",
       "rotation": [
         -18,
         -14,
@@ -628,9 +628,9 @@
           "texture": 0
         }
       },
-      "uuid": "el_left_arm_main_994030",
+      "uuid": "el_left_arm_main_335631",
       "rotation": [
-        -72,
+        78,
         0,
         0
       ]
@@ -638,14 +638,14 @@
     {
       "name": "left_arm_cryst",
       "from": [
-        6.5,
-        18,
-        -4.5
+        7.2,
+        15.5,
+        -1.2
       ],
       "to": [
-        9,
-        22,
-        -1.8
+        9.4,
+        19.2,
+        1.2
       ],
       "origin": [
         6,
@@ -708,11 +708,11 @@
           "texture": 0
         }
       },
-      "uuid": "el_left_arm_cryst_196111",
+      "uuid": "el_left_arm_cryst_482196",
       "rotation": [
-        -60,
+        78,
         0,
-        -25
+        0
       ]
     },
     {
@@ -788,9 +788,9 @@
           "texture": 0
         }
       },
-      "uuid": "el_right_arm_main_338052",
+      "uuid": "el_right_arm_main_691919",
       "rotation": [
-        -78,
+        82,
         0,
         0
       ]
@@ -798,14 +798,14 @@
     {
       "name": "right_arm_cryst",
       "from": [
-        -9.2,
-        16,
-        -5.5
+        -9.4,
+        15.0,
+        -1.2
       ],
       "to": [
-        -6.8,
-        20,
-        -3
+        -7.2,
+        18.8,
+        1.2
       ],
       "origin": [
         -6,
@@ -868,11 +868,11 @@
           "texture": 0
         }
       },
-      "uuid": "el_right_arm_cryst_561928",
+      "uuid": "el_right_arm_cryst_35151",
       "rotation": [
-        -65,
+        82,
         0,
-        22
+        0
       ]
     },
     {
@@ -948,7 +948,7 @@
           "texture": 0
         }
       },
-      "uuid": "el_left_leg_main_236647"
+      "uuid": "el_left_leg_main_245324"
     },
     {
       "name": "right_leg_main",
@@ -1023,7 +1023,7 @@
           "texture": 0
         }
       },
-      "uuid": "el_right_leg_main_538567"
+      "uuid": "el_right_leg_main_252494"
     }
   ],
   "outliner": [
@@ -1035,9 +1035,9 @@
         0
       ],
       "children": [
-        "el_head_main_873761",
-        "el_head_crystal_1_618030",
-        "el_head_crystal_2_570631"
+        "el_head_main_42630",
+        "el_head_crystal_1_138690",
+        "el_head_crystal_2_552531"
       ]
     },
     {
@@ -1048,10 +1048,10 @@
         0
       ],
       "children": [
-        "el_torso_194589",
-        "el_chest_rib_glow_460598",
-        "el_back_crystal_1_44502",
-        "el_back_crystal_2_431862"
+        "el_torso_734020",
+        "el_chest_rib_glow_244311",
+        "el_back_crystal_1_271101",
+        "el_back_crystal_2_14184"
       ]
     },
     {
@@ -1062,8 +1062,8 @@
         0
       ],
       "children": [
-        "el_left_arm_main_994030",
-        "el_left_arm_cryst_196111"
+        "el_left_arm_main_335631",
+        "el_left_arm_cryst_482196"
       ]
     },
     {
@@ -1074,8 +1074,8 @@
         0
       ],
       "children": [
-        "el_right_arm_main_338052",
-        "el_right_arm_cryst_561928"
+        "el_right_arm_main_691919",
+        "el_right_arm_cryst_35151"
       ]
     },
     {
@@ -1086,7 +1086,7 @@
         0
       ],
       "children": [
-        "el_left_leg_main_236647"
+        "el_left_leg_main_245324"
       ]
     },
     {
@@ -1097,7 +1097,7 @@
         0
       ],
       "children": [
-        "el_right_leg_main_538567"
+        "el_right_leg_main_252494"
       ]
     }
   ],
