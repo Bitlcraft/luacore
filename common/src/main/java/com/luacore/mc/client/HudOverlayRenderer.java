@@ -129,15 +129,20 @@ public final class HudOverlayRenderer {
         }
         int baseX = scaled ? 0 : x;
         int curY = scaled ? 0 : y;
-        int lineStep = font.lineHeight + 2;
+        int lineStep = font.lineHeight + 1;
+        int blankStep = Math.max(4, (font.lineHeight / 2) + 1);
 
         String[] paragraphs = raw.split("\\r?\\n", -1);
         for (String para : paragraphs) {
+            if (para.isEmpty()) {
+                curY += blankStep;
+                continue;
+            }
             Component comp = TextBridge.parseMiniString(para);
             if (wrapPx > 0) {
                 List<FormattedCharSequence> wrapped = font.split(comp, wrapPx);
                 if (wrapped.isEmpty()) {
-                    curY += lineStep;
+                    curY += blankStep;
                 } else {
                     for (FormattedCharSequence line : wrapped) {
                         int drawX = w.centered() ? baseX - (font.width(line) / 2) : baseX;

@@ -18,6 +18,7 @@ import net.minecraft.client.gui.components.events.GuiEventListener;
 import net.minecraft.client.gui.screens.PauseScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.gui.screens.worldselection.CreateWorldScreen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
@@ -118,7 +119,18 @@ public final class ScreenCustomizationManager {
             }
             LuaTable spec = CUSTOM_SCREENS.get(id);
             if (spec == null) return Constants.FALSE;
-            mc.execute(() -> mc.setScreen(new LuaCustomScreen(id, spec, mc.screen, params)));
+            mc.execute(() -> {
+                Screen parentScreen = mc.screen;
+                // Properly close any open server-backed container menu (e.g. DynamicMenuScreen) so
+                // ServerboundContainerClosePacket fires `on_close` and clears its `draw="screen"` HUD overlays!
+                if (parentScreen instanceof AbstractContainerScreen<?>) {
+                    if (mc.player != null) {
+                        mc.player.closeContainer();
+                    }
+                    parentScreen = null;
+                }
+                mc.setScreen(new LuaCustomScreen(id, spec, parentScreen, params));
+            });
             return Constants.TRUE;
         }));
         screensTbl.rawset("close", LibFunction.create(s -> {

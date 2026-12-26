@@ -74,6 +74,7 @@ public final class LuaCustomScreen extends Screen {
         int top = (this.height - panelH) / 2;
 
         // Declarative widgets array
+        boolean hasCustomButton = false;
         LuaValue widgetsVal = spec.rawget("widgets");
         if (widgetsVal instanceof LuaTable wt) {
             for (int i = 1; i <= wt.length(); i++) {
@@ -87,6 +88,7 @@ public final class LuaCustomScreen extends Screen {
                 int bh = LuaValueCodec.optInt(w, "h", LuaValueCodec.optInt(w, "height", 20));
 
                 if ("button".equals(kind)) {
+                    hasCustomButton = true;
                     Component txt = safeText(w.rawget("text"), "Button");
                     LuaValue onClick = w.rawget("on_click");
                     String wid = LuaValueCodec.optString(w, "id", "btn_" + i);
@@ -109,8 +111,11 @@ public final class LuaCustomScreen extends Screen {
             }
         }
 
-        // Optional close button when requested (defaults to true)
-        if (optBoolSafe(spec, "show_close_button", true)) {
+        // Only auto-add a fallback "Done" button when `show_close_button` is explicitly true, OR when
+        // omitted and the screen defines no buttons of its own (avoids colliding with custom layouts & hints!).
+        LuaValue showCloseVal = spec.rawget("show_close_button");
+        boolean showFallbackDone = showCloseVal.isNil() ? !hasCustomButton : showCloseVal.toBoolean();
+        if (showFallbackDone) {
             addRenderableWidget(Button.builder(Component.translatable("gui.done"), b -> onClose())
                     .bounds(left + panelW / 2 - 50, top + panelH - 26, 100, 20).build());
         }
