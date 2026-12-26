@@ -620,20 +620,44 @@ public final class ScreenCustomizationManager {
 
         @Override
         protected void renderWidget(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-            super.renderWidget(graphics, mouseX, mouseY, partialTick);
+            int x = this.getX();
+            int y = this.getY();
+            int w = this.width;
+            int h = this.height;
+            int a = Math.max(0, Math.min(255, Math.round(this.alpha * 255.0f)));
+            if (a <= 2) {
+                return;
+            }
+            int alphaShift = a << 24;
+            boolean highlighted = this.active && this.isHoveredOrFocused();
+
+            // High-contrast light Minecraft-beveled button plate so LuaCore's navy + steel-gear
+            // logo reads crisply instead of blending into the vanilla dark-stone button fill.
+            int border = alphaShift | (highlighted ? 0x00FFFFFF : 0x00000000);
+            int bevelHi = alphaShift | 0x00FFFFFF;
+            int bevelLo = alphaShift | (highlighted ? 0x0092A8CE : 0x009EA9BA);
+            int face = alphaShift | (highlighted ? 0x00FAFCFF : 0x00E8EEF6);
+
+            graphics.fill(x, y, x + w, y + h, border);
+            graphics.fill(x + 1, y + 1, x + w - 1, y + h - 1, bevelLo);
+            graphics.fill(x + 1, y + 1, x + w - 2, y + h - 2, bevelHi);
+            graphics.fill(x + 2, y + 2, x + w - 2, y + h - 2, face);
+
             RenderSystem.enableBlend();
             RenderSystem.defaultBlendFunc();
-            int ix = this.getX() + 2;
-            int iy = this.getY() + 2;
+            graphics.setColor(1.0f, 1.0f, 1.0f, this.alpha);
+            int ix = x + 2;
+            int iy = y + 2;
             graphics.blit(LUACORE_ICON_TEX, ix, iy, 0, 0, 16, 16, 16, 16);
+            graphics.setColor(1.0f, 1.0f, 1.0f, 1.0f);
             RenderSystem.disableBlend();
 
             if (hasProblems) {
-                int bx = this.getX() + this.width - 7;
-                int by = this.getY() + 1;
-                graphics.fill(bx, by, bx + 6, by + 6, 0xFFE53935);
-                graphics.fill(bx + 2, by + 1, bx + 4, by + 3, 0xFFFFFFFF);
-                graphics.fill(bx + 2, by + 4, bx + 4, by + 5, 0xFFFFFFFF);
+                int bx = x + w - 7;
+                int by = y + 1;
+                graphics.fill(bx, by, bx + 6, by + 6, alphaShift | 0x00E53935);
+                graphics.fill(bx + 2, by + 1, bx + 4, by + 3, alphaShift | 0x00FFFFFF);
+                graphics.fill(bx + 2, by + 4, bx + 4, by + 5, alphaShift | 0x00FFFFFF);
             }
         }
     }
