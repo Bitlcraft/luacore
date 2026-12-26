@@ -1029,6 +1029,7 @@
   "outliner": [
     {
       "name": "head",
+      "uuid": "grp_z_head",
       "origin": [
         0,
         24,
@@ -1042,6 +1043,7 @@
     },
     {
       "name": "body",
+      "uuid": "grp_z_body",
       "origin": [
         0,
         24,
@@ -1056,6 +1058,7 @@
     },
     {
       "name": "left_arm",
+      "uuid": "grp_z_larm",
       "origin": [
         6,
         22,
@@ -1068,6 +1071,7 @@
     },
     {
       "name": "right_arm",
+      "uuid": "grp_z_rarm",
       "origin": [
         -6,
         22,
@@ -1080,6 +1084,7 @@
     },
     {
       "name": "left_leg",
+      "uuid": "grp_z_lleg",
       "origin": [
         2,
         12,
@@ -1091,6 +1096,7 @@
     },
     {
       "name": "right_leg",
+      "uuid": "grp_z_rleg",
       "origin": [
         -2,
         12,
@@ -1116,8 +1122,9 @@
       "loop": "loop",
       "length": 1.6,
       "animators": {
-        "left_leg": {
+        "grp_z_lleg": {
           "name": "left_leg",
+          "type": "bone",
           "keyframes": [
             {
               "channel": "rotation",
@@ -1132,8 +1139,9 @@
             }
           ]
         },
-        "right_leg": {
+        "grp_z_rleg": {
           "name": "right_leg",
+          "type": "bone",
           "keyframes": [
             {
               "channel": "rotation",
@@ -1148,8 +1156,9 @@
             }
           ]
         },
-        "left_arm": {
+        "grp_z_larm": {
           "name": "left_arm",
+          "type": "bone",
           "keyframes": [
             {
               "channel": "rotation",
@@ -1164,8 +1173,9 @@
             }
           ]
         },
-        "right_arm": {
+        "grp_z_rarm": {
           "name": "right_arm",
+          "type": "bone",
           "keyframes": [
             {
               "channel": "rotation",
@@ -1180,8 +1190,9 @@
             }
           ]
         },
-        "head": {
+        "grp_z_head": {
           "name": "head",
+          "type": "bone",
           "keyframes": [
             {
               "channel": "rotation",
@@ -1203,8 +1214,9 @@
       "loop": "loop",
       "length": 2.4,
       "animators": {
-        "head": {
+        "grp_z_head": {
           "name": "head",
+          "type": "bone",
           "keyframes": [
             {
               "channel": "rotation",
@@ -1219,8 +1231,9 @@
             }
           ]
         },
-        "left_arm": {
+        "grp_z_larm": {
           "name": "left_arm",
+          "type": "bone",
           "keyframes": [
             {
               "channel": "rotation",
@@ -1235,8 +1248,9 @@
             }
           ]
         },
-        "right_arm": {
+        "grp_z_rarm": {
           "name": "right_arm",
+          "type": "bone",
           "keyframes": [
             {
               "channel": "rotation",

@@ -1159,6 +1159,7 @@
   "outliner": [
     {
       "name": "dock_base",
+      "uuid": "grp_dk_base",
       "origin": [
         8,
         0,
@@ -1180,6 +1181,7 @@
     },
     {
       "name": "holo_ring",
+      "uuid": "grp_dk_holo",
       "origin": [
         8,
         12,
@@ -1208,8 +1210,9 @@
       "loop": "loop",
       "length": 3.0,
       "animators": {
-        "holo_ring": {
+        "grp_dk_holo": {
           "name": "holo_ring",
+          "type": "bone",
           "keyframes": [
             {
               "channel": "rotation",
