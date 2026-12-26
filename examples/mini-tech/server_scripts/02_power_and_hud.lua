@@ -229,12 +229,222 @@ luacore.events.on("player.logged_out", function(e)
     end
 end)
 
--- Showcase Helper Command (`/minitech`): gives a ready-to-test starter kit (fully charged Battery T1, Paxel, Armor, Reactor + 8 Casings + Dock + Fuel Rods!)
+-- =============================================================================
+-- Tri-Core 3x3x3 Multiblock Auto-Assembly (Right-click 3x3x3 Casing Cube OR 3x3 Ring!)
+-- + Clean 3x3x3 Proxy Hitbox Teardown when ANY part is broken!
+-- =============================================================================
+local function clear_3x3x3_proxies(level, core_pos)
+    for dy = 0, 2 do
+        for dx = -1, 1 do
+            for dz = -1, 1 do
+                if not (dx == 0 and dy == 0 and dz == 0) then
+                    local p = core_pos:offset(dx, dy, dz)
+                    local b = level:get_block(p)
+                    if b and (b.id == "mini_tech:tricore_part" or b.id == "mini_tech:tricore_part_top") then
+                        level:set_block(p, "minecraft:air")
+                    end
+                end
+            end
+        end
+    end
+end
+
+local function spawn_3x3x3_reactor_at(level, core_pos, cube_assembled, builtin_thermo, player)
+    -- Clear 3x3x3 volume and install master core + 26 solid proxy hitboxes!
+    for dy = 0, 2 do
+        local part_id = (dy == 2) and "mini_tech:tricore_part_top" or "mini_tech:tricore_part"
+        for dx = -1, 1 do
+            for dz = -1, 1 do
+                local p = core_pos:offset(dx, dy, dz)
+                if dx == 0 and dy == 0 and dz == 0 then
+                    level:set_block(p, "mini_tech:tricore_reactor")
+                else
+                    level:set_block(p, part_id)
+                    local pbe = level:get_block(p).be
+                    if pbe then
+                        pbe.data.cx = core_pos.x
+                        pbe.data.cy = core_pos.y
+                        pbe.data.cz = core_pos.z
+                        pbe.data.linked = 1
+                        pbe:mark_dirty()
+                    end
+                end
+            end
+        end
+    end
+    local mbe = level:get_block(core_pos).be
+    if mbe then
+        mbe.data.cube_assembled = cube_assembled and 1 or 0
+        mbe.data.builtin_thermo = builtin_thermo or 0
+        mbe.data.formed = 1
+        mbe:mark_dirty()
+    end
+    if player then
+        player:play_sound("minecraft:block.beacon.activate", 1.0, 1.15)
+        player:actionbar("<aqua><bold>⚡ Tri-Core 3x3x3 Multiblock Reactor Assembled!</bold></aqua>")
+    end
+end
+
+--- Checks if a 3x3x3 Reactor Casing cube (26 outer casings + Magma/Lava/Casing core) contains `clicked_pos`
+local function try_assemble_3x3x3_cube(level, clicked_pos, player)
+    -- Search candidate bottom-center positions (cx, y0, cz) within [-1..1, -2..0, -1..1] of clicked_pos
+    for ox = -1, 1 do
+        for oy = -2, 0 do
+            for oz = -1, 1 do
+                local base_center = clicked_pos:offset(ox, oy, oz)
+                local valid = true
+                local thermo = 0
+                for dy = 0, 2 do
+                    for dx = -1, 1 do
+                        for dz = -1, 1 do
+                            local b = level:get_block(base_center:offset(dx, dy, dz))
+                            if dx == 0 and dy == 1 and dz == 0 then
+                                -- Center of the 3x3x3 cube can be Magma, Lava, Casing, or hollow Air!
+                                if not b then valid = false; break end
+                                if b.id == "minecraft:lava" then thermo = 120
+                                elseif b.id == "minecraft:magma_block" then thermo = 80
+                                elseif b.id == "mini_tech:reactor_casing" or b.is_air or b.id == "minecraft:air" then thermo = thermo
+                                else valid = false; break end
+                            elseif dx == 0 and dy == 0 and dz == 0 then
+                                -- Bottom center can also be Magma, Lava, or Casing!
+                                if not b then valid = false; break end
+                                if b.id == "minecraft:lava" then thermo = math.max(thermo, 120)
+                                elseif b.id == "minecraft:magma_block" then thermo = math.max(thermo, 80)
+                                elseif b.id ~= "mini_tech:reactor_casing" then valid = false; break end
+                            else
+                                if not b or b.id ~= "mini_tech:reactor_casing" then
+                                    valid = false; break
+                                end
+                            end
+                        end
+                        if not valid then break end
+                    end
+                    if not valid then break end
+                end
+                if valid then
+                    spawn_3x3x3_reactor_at(level, base_center, true, thermo, player)
+                    return true
+                end
+            end
+        end
+    end
+    return false
+end
+
+--- Checks if a flat 3x3 ring (8 Reactor Casings + Magma/Lava center) contains `clicked_pos`,
+--- and auto-assembles the 3x3x3 Tri-Core Reactor directly on top of the ring!
+local function try_assemble_flat_ring(level, clicked_pos, player)
+    for ox = -1, 1 do
+        for oz = -1, 1 do
+            local ring_center = clicked_pos:offset(ox, 0, oz)
+            local cb = level:get_block(ring_center)
+            if cb and (cb.id == "minecraft:magma_block" or cb.id == "minecraft:lava" or cb.id == "mini_tech:reactor_casing") then
+                local casings = 0
+                for dx = -1, 1 do
+                    for dz = -1, 1 do
+                        if not (dx == 0 and dz == 0) then
+                            local nb = level:get_block(ring_center:offset(dx, 0, dz))
+                            if nb and nb.id == "mini_tech:reactor_casing" then
+                                casings = casings + 1
+                            end
+                        end
+                    end
+                end
+                if casings == 8 then
+                    -- Ensure 3x3x3 space directly above the ring is clear (air)
+                    local core_pos = ring_center:above(1)
+                    local clear = true
+                    for dy = 0, 2 do
+                        for dx = -1, 1 do
+                            for dz = -1, 1 do
+                                local ab = level:get_block(core_pos:offset(dx, dy, dz))
+                                if ab and not (ab.is_air or ab.id == "minecraft:air" or ab.id == "minecraft:cave_air") then
+                                    clear = false; break
+                                end
+                            end
+                            if not clear then break end
+                        end
+                        if not clear then break end
+                    end
+                    if clear then
+                        -- Consume a Tri-Core Reactor item in survival if present (free in creative!)
+                        local can_build = player.is_creative or player:has_item("mini_tech:tricore_reactor", 1)
+                        if can_build then
+                            if not player.is_creative then
+                                player:remove_item("mini_tech:tricore_reactor", 1)
+                            end
+                            local thermo = (cb.id == "minecraft:lava") and 120 or ((cb.id == "minecraft:magma_block") and 80 or 0)
+                            spawn_3x3x3_reactor_at(level, core_pos, false, thermo, player)
+                            return true
+                        else
+                            player:actionbar("<yellow>3x3 Reactor Base detected! Hold a Tri-Core Reactor and right-click (or build a 3x3x3 Casing cube).</yellow>")
+                            return true
+                        end
+                    end
+                end
+            end
+        end
+    end
+    return false
+end
+
+-- Right-click Reactor Casing OR center Magma Block to auto-assemble the 3x3x3 Tri-Core Reactor!
+for _, target_blk in ipairs({ "mini_tech:reactor_casing", "minecraft:magma_block" }) do
+    luacore.events.on("block.right_clicked", target_blk, function(e)
+        if not e.player or not e.block then return end
+        local level = e.player.level
+        if not level or level.is_client then return end
+        if try_assemble_3x3x3_cube(level, e.block.pos, e.player) then
+            e:cancel()
+            return
+        end
+        if try_assemble_flat_ring(level, e.block.pos, e.player) then
+            e:cancel()
+            return
+        end
+    end)
+end
+
+-- Cleanly disassemble ALL 26 proxy hitboxes when breaking the master core OR any proxy part!
+luacore.events.on("block.broken", "mini_tech:tricore_reactor", function(e)
+    if not e.player or not e.pos then return end
+    local level = e.player.level
+    if level and not level.is_client then
+        clear_3x3x3_proxies(level, e.pos)
+    end
+end)
+
+for _, part_id in ipairs({ "mini_tech:tricore_part", "mini_tech:tricore_part_top" }) do
+    luacore.events.on("block.broken", part_id, function(e)
+        if not e.player or not e.pos then return end
+        local level = e.player.level
+        if not level or level.is_client then return end
+        local b = level:get_block(e.pos)
+        if b and b.be and (b.be.data.linked or 0) == 1 then
+            local master_pos = e.pos:offset(
+                math.floor(b.be.data.cx) - e.pos.x,
+                math.floor(b.be.data.cy) - e.pos.y,
+                math.floor(b.be.data.cz) - e.pos.z
+            )
+            clear_3x3x3_proxies(level, master_pos)
+            local master = level:get_block(master_pos)
+            if master and master.id == "mini_tech:tricore_reactor" then
+                level:set_block(master_pos, "minecraft:air")
+                if not e.player.is_creative then
+                    e.player:give("mini_tech:tricore_reactor")
+                end
+            end
+        end
+    end)
+end
+
+-- Showcase Helper Command (`/minitech`): gives a ready-to-test starter kit (fully charged Battery T1, Paxel, Armor, 26 Reactor Casings + Magma for 3x3x3 Multiblock, Dock & Fuel Rods!)
 luacore.commands.basic("minitech", function(e)
     local p = e.player
     if not p then return end
+    p:give("26x mini_tech:reactor_casing")
+    p:give("minecraft:magma_block")
     p:give("mini_tech:tricore_reactor")
-    p:give("8x mini_tech:reactor_casing")
     p:give("mini_tech:charging_dock")
     p:give("16x mini_tech:carnotite_fuel_rod")
     p:give({ id = "mini_tech:battery_t1", data = { energy = 38500 } })
@@ -244,5 +454,5 @@ luacore.commands.basic("minitech", function(e)
     p:give({ id = "mini_tech:energy_leggings", data = { energy = 250000 } })
     p:give({ id = "mini_tech:energy_boots", data = { energy = 250000 } })
     p:give("mini_tech:carnotite_zombie_spawn_egg")
-    p:tell("<aqua><bold>[Mini-Tech]</bold></aqua> <green>Showcase kit granted! Build a 3x3 ring of Reactor Casings with Lava in the center, place the Tri-Core Reactor on top, and equip the Portable Battery!</green>")
+    p:tell("<aqua><bold>[Mini-Tech]</bold></aqua> <green>Showcase kit granted! Build a 3x3x3 Reactor Casing cube with Magma inside (or a flat 3x3 ring) and right-click to assemble the Tri-Core Reactor!</green>")
 end)

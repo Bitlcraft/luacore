@@ -6,6 +6,8 @@
   "block.mini_tech.deepslate_carnotite_ore": "Deepslate Carnotite Ore",
   "block.mini_tech.reactor_casing": "Tri-Core Reactor Casing",
   "block.mini_tech.tricore_reactor": "Tri-Core 3-in-1 Reactor",
+  "block.mini_tech.tricore_part": "Tri-Core 3-in-1 Reactor",
+  "block.mini_tech.tricore_part_top": "Tri-Core 3-in-1 Reactor",
   "block.mini_tech.charging_dock": "Energy Charging Dock",
   "item.mini_tech.raw_carnotite": "Raw Carnotite",
   "item.mini_tech.carnotite_ingot": "Carnotite Ingot",

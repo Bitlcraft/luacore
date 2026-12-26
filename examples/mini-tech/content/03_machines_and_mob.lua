@@ -1,11 +1,47 @@
--- Mini-Tech: 3-in-1 Animated 3D Tri-Core Multiblock Reactor, 3D Charging Dock,
--- Interactive GUIs, and 3D Carnotite-Irradiated Zombie Mob!
+-- Mini-Tech: 3-in-1 Animated 3D Tri-Core 3x3x3 Multiblock Reactor (with real 3x3x3 proxy hitboxes!),
+-- 3D Charging Dock, Interactive GUIs, and 3D Carnotite-Irradiated Zombie Mob!
 
 local elib = require("energy_lib")
 
--- Helper: checks the 3x3 multiblock base (8 `mini_tech:reactor_casing` blocks around (0,-1,0))
--- and returns: formed (bool), thermo_bonus_fe (int), water_cooled (bool)
-local function scan_tricore_multiblock(level, pos)
+--- Places the 26 invisible solid structural proxy blocks across the 3x3x3 volume
+--- (dx = -1..1, dy = 0..2, dz = -1..1, excluding center (0,0,0)) so the entire 3x3x3
+--- 3D reactor model has real solid collision & click hitboxes on every cell!
+local function ensure_multiblock_hitboxes(level, core_pos)
+    for dy = 0, 2 do
+        local part_id = (dy == 2) and "mini_tech:tricore_part_top" or "mini_tech:tricore_part"
+        for dx = -1, 1 do
+            for dz = -1, 1 do
+                if not (dx == 0 and dy == 0 and dz == 0) then
+                    local p = core_pos:offset(dx, dy, dz)
+                    local b = level:get_block(p)
+                    if b and (b.is_air or b.id == "minecraft:air" or b.id == "minecraft:cave_air") then
+                        level:set_block(p, part_id)
+                        local pbe = level:get_block(p).be
+                        if pbe then
+                            pbe.data.cx = core_pos.x
+                            pbe.data.cy = core_pos.y
+                            pbe.data.cz = core_pos.z
+                            pbe.data.linked = 1
+                            pbe:mark_dirty()
+                        end
+                    elseif b and (b.id == "mini_tech:tricore_part" or b.id == "mini_tech:tricore_part_top") and b.be then
+                        if (b.be.data.linked or 0) == 0 then
+                            b.be.data.cx = core_pos.x
+                            b.be.data.cy = core_pos.y
+                            b.be.data.cz = core_pos.z
+                            b.be.data.linked = 1
+                            b.be:mark_dirty()
+                        end
+                    end
+                end
+            end
+        end
+    end
+end
+
+--- Checks whether the 3x3 base directly below core_pos (8 Reactor Casings + Magma/Lava/Casing center)
+--- OR built-in cube-assembled thermo mode is active!
+local function scan_tricore_multiblock(level, pos, be)
     local casings = 0
     for dx = -1, 1 do
         for dz = -1, 1 do
@@ -17,22 +53,30 @@ local function scan_tricore_multiblock(level, pos)
             end
         end
     end
-    local formed = (casings == 8)
+    local cube_assembled = (be and (be.data.cube_assembled or 0) == 1)
+    local formed = (casings == 8) or cube_assembled
+    if cube_assembled and casings < 8 then
+        casings = 8
+    end
 
-    -- Thermo source directly below center (0,-1,0) + cooling water check on horizontal edges
+    -- Thermo source directly below center (0,-1,0) OR stored from 3x3x3 cube assembly
     local thermo_base = 0
     local center_below = level:get_block(pos:below(1))
     if center_below then
         if center_below.id == "minecraft:lava" then
             thermo_base = 120
         elseif center_below.id == "minecraft:magma_block" then
-            thermo_base = 60
+            thermo_base = 80
         elseif center_below.id == "minecraft:fire" or center_below.id == "minecraft:soul_fire" then
             thermo_base = 40
         end
     end
+    if thermo_base == 0 and be and (be.data.builtin_thermo or 0) > 0 then
+        thermo_base = math.floor(be.data.builtin_thermo)
+    end
+
     local water_cooled = false
-    for _, off in ipairs({ {2, -1, 0}, {-2, -1, 0}, {0, -1, 2}, {0, -1, -2} }) do
+    for _, off in ipairs({ {2, -1, 0}, {-2, -1, 0}, {0, -1, 2}, {0, -1, -2}, {2, 0, 0}, {-2, 0, 0}, {0, 0, 2}, {0, 0, -2} }) do
         local nb = level:get_block(pos:offset(off[1], off[2], off[3]))
         if nb and nb.id == "minecraft:water" then
             water_cooled = true
@@ -45,6 +89,60 @@ local function scan_tricore_multiblock(level, pos)
     return formed, thermo_base, water_cooled, casings
 end
 
+-- 0. Invisible Solid Structural Proxy Hitbox Blocks (form the real 3x3x3 physical hitbox!)
+local function register_proxy_part(block_id, boxes)
+    luacore.blocks.register(block_id, {
+        name = "<aqua>Tri-Core Reactor Structure</aqua>",
+        hardness = 5.0,
+        resistance = 16.0,
+        requires_tool = true,
+        sound = "metal",
+        light = 4,
+        opaque = false,
+        no_item = true,
+        no_drops = true,
+        model = "mini_tech:block/empty_hitbox",
+        boxes = boxes,
+        tags = { "#minecraft:mineable/pickaxe" },
+        block_entity = {
+            tick_interval = 40,
+            default_data = { cx = 0, cy = 0, cz = 0, linked = 0 },
+        },
+        on_right_click = function(ctx)
+            if ctx.is_client or not ctx.be or not ctx.player or not ctx.level then return end
+            if (ctx.be.data.linked or 0) == 1 then
+                local master_pos = ctx.pos:offset(
+                    math.floor(ctx.be.data.cx) - ctx.pos.x,
+                    math.floor(ctx.be.data.cy) - ctx.pos.y,
+                    math.floor(ctx.be.data.cz) - ctx.pos.z
+                )
+                local master = ctx.level:get_block(master_pos)
+                if master and master.id == "mini_tech:tricore_reactor" then
+                    ctx.player:open_menu("mini_tech:tricore_menu", master_pos)
+                    return true
+                end
+            end
+        end,
+        on_server_tick = function(ctx)
+            if not ctx.be or not ctx.level then return end
+            if (ctx.be.data.linked or 0) == 1 then
+                local master_pos = ctx.pos:offset(
+                    math.floor(ctx.be.data.cx) - ctx.pos.x,
+                    math.floor(ctx.be.data.cy) - ctx.pos.y,
+                    math.floor(ctx.be.data.cz) - ctx.pos.z
+                )
+                local master = ctx.level:get_block(master_pos)
+                if not master or master.id ~= "mini_tech:tricore_reactor" then
+                    ctx.level:set_block(ctx.pos, "minecraft:air")
+                end
+            end
+        end,
+    })
+end
+
+register_proxy_part("mini_tech:tricore_part",     { { 0, 0, 0, 16, 16, 16 } })
+register_proxy_part("mini_tech:tricore_part_top", { { 0, 0, 0, 16, 6, 16 } })
+
 -- 1. Tri-Core Reactor Interactive Menu (Fuel Slot + Direct Charge Slot + Live Status!)
 luacore.menus.register("mini_tech:tricore_menu", {
     title = "<aqua><bold>Tri-Core 3-in-1 Reactor</bold></aqua>",
@@ -55,8 +153,8 @@ luacore.menus.register("mini_tech:tricore_menu", {
         { x = 8, y = 16, w = 160, h = 64, color = "#AA0F1522", border = "#FF2A4A7F" },
     },
     slots = {
-        { index = 0, x = 40,  y = 36, kind = "input" }, -- Carnotite Nuclear Fuel Slot
-        { index = 1, x = 132, y = 36, kind = "input" }, -- Direct Battery/Gear Charge Slot
+        { index = 0, x = 40,  y = 36, kind = "input" },
+        { index = 1, x = 132, y = 36, kind = "input" },
     },
     bars = {
         { id = "energy", kind = "energy",   x = 14, y = 20, w = 12, h = 54, color = "#00E5FF" },
@@ -73,7 +171,7 @@ luacore.menus.register("mini_tech:tricore_menu", {
     on_button = function(ctx)
         if ctx.button_id == "inspect" and ctx.be and ctx.player then
             local d = ctx.be.data
-            local formed_str = (d.formed == 1) and "<green>FORMED (3x3)</green>" or ("<red>INCOMPLETE (" .. tostring(math.floor(d.casings or 0)) .. "/8 Casings)</red>")
+            local formed_str = (d.formed == 1) and "<green>FORMED (3x3x3)</green>" or ("<red>INCOMPLETE (" .. tostring(math.floor(d.casings or 0)) .. "/8 Casings below)</red>")
             ctx.player:tell("<aqua>[Tri-Core]</aqua> " .. formed_str
                 .. " | <yellow>Solar:</yellow> " .. tostring(math.floor(d.solar_fe or 0))
                 .. " | <green>Nuclear:</green> " .. tostring(math.floor(d.nuclear_fe or 0))
@@ -83,7 +181,7 @@ luacore.menus.register("mini_tech:tricore_menu", {
     end,
 })
 
--- 2. Tri-Core 3-in-1 Animated 3D Multiblock Reactor Block!
+-- 2. Tri-Core 3-in-1 Animated 3D Multiblock Reactor Block (Master Core at bottom-center of 3x3x3!)
 luacore.blocks.register("mini_tech:tricore_reactor", {
     name = "<aqua><bold>Tri-Core 3-in-1 Reactor</bold></aqua>",
     hardness = 5.0,
@@ -95,7 +193,7 @@ luacore.blocks.register("mini_tech:tricore_reactor", {
     model_3d = "mini_tech:block/tricore_reactor.bbmodel",
     tags = { "#minecraft:mineable/pickaxe", "#minecraft:needs_iron_tool" },
     tab = "mini_tech:main",
-    boxes = { { 1, 0, 1, 15, 16, 15 } },
+    boxes = { { 0, 0, 0, 16, 16, 16 } },
     block_entity = {
         tick_interval = 10,
         inventory_slots = 2,
@@ -103,7 +201,11 @@ luacore.blocks.register("mini_tech:tricore_reactor", {
         energy_max_receive = 0,
         energy_max_extract = 16000,
         menu = "mini_tech:tricore_menu",
-        default_data = { formed = 0, casings = 0, fuel_ticks = 0, fuel_max = 1, fuel_pct = 0, solar_fe = 0, nuclear_fe = 0, thermo_fe = 0 },
+        default_data = {
+            formed = 0, casings = 0, cube_assembled = 0, builtin_thermo = 0,
+            fuel_ticks = 0, fuel_max = 1, fuel_pct = 0,
+            solar_fe = 0, nuclear_fe = 0, thermo_fe = 0
+        },
     },
     on_server_tick = function(ctx)
         local be = ctx.be
@@ -111,7 +213,10 @@ luacore.blocks.register("mini_tech:tricore_reactor", {
         local pos = ctx.pos
         if not be or not level then return end
 
-        local formed, thermo_fe, water_cooled, casings = scan_tricore_multiblock(level, pos)
+        -- Guarantee full 3x3x3 solid proxy hitboxes around this reactor at all times!
+        ensure_multiblock_hitboxes(level, pos)
+
+        local formed, thermo_fe, water_cooled, casings = scan_tricore_multiblock(level, pos, be)
         local cfg = (luacore.mod and luacore.mod.config) or {}
         local solar_cfg = cfg.solar_fe_per_tick or 60
         local nuclear_cfg = cfg.nuclear_fe_per_tick or 400
@@ -122,8 +227,8 @@ luacore.blocks.register("mini_tech:tricore_reactor", {
         local actual_thermo = math.floor(thermo_fe * thermo_scale)
 
         if formed then
-            -- 1. Solar Canopy check (daytime, clear weather, open sky above multiblock)
-            if level.is_day and not level.is_raining and level:can_see_sky(pos:above(2)) then
+            -- 1. Solar Canopy check (above the 3x3x3 canopy slab at dy = +3!)
+            if level.is_day and not level.is_raining and level:can_see_sky(pos:above(3)) then
                 solar_fe = solar_cfg
             end
 
@@ -173,8 +278,21 @@ luacore.blocks.register("mini_tech:tricore_reactor", {
             end
         end
 
-        -- Push FE to adjacent Charging Docks & energy machines!
+        -- Push FE to adjacent Charging Docks & energy machines (both at core AND at outer 3x3 ring!)
         be:push_energy(16000)
+        for _, off in ipairs({
+            {2,0,0}, {-2,0,0}, {0,0,2}, {0,0,-2},
+            {2,-1,0}, {-2,-1,0}, {0,-1,2}, {0,-1,-2}
+        }) do
+            if be.energy <= 0 then break end
+            local nb = level:get_block(pos:offset(off[1], off[2], off[3]))
+            if nb and nb.id == "mini_tech:charging_dock" and nb.be then
+                local sent = nb.be:receive_energy(math.min(be.energy, 16000))
+                if sent > 0 then
+                    be:extract_energy(sent)
+                end
+            end
+        end
 
         be.data.formed = formed and 1 or 0
         be.data.casings = casings
@@ -233,7 +351,6 @@ luacore.blocks.register("mini_tech:charging_dock", {
         local be = ctx.be
         if not be or be.energy <= 0 then return end
 
-        -- 1. Charge all 4 GUI slots at up to 80,000 FE per pulse (8,000 FE/t)
         for slot = 0, 3 do
             if be.energy <= 0 then break end
             local st = be:get_item(slot)

@@ -6,6 +6,8 @@
   "block.mini_tech.deepslate_carnotite_ore": "Глубинная карнотитовая руда",
   "block.mini_tech.reactor_casing": "Корпус реактора Tri-Core",
   "block.mini_tech.tricore_reactor": "Реактор 3-в-1 Tri-Core",
+  "block.mini_tech.tricore_part": "Реактор 3-в-1 Tri-Core",
+  "block.mini_tech.tricore_part_top": "Реактор 3-в-1 Tri-Core",
   "block.mini_tech.charging_dock": "Зарядная док-станция",
   "item.mini_tech.raw_carnotite": "Сырой карнотит",
   "item.mini_tech.carnotite_ingot": "Карнотитовый слиток",

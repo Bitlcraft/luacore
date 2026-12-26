@@ -6,6 +6,8 @@
   "block.mini_tech.deepslate_carnotite_ore": "深层钾钒铀矿石",
   "block.mini_tech.reactor_casing": "三核反应堆外壳",
   "block.mini_tech.tricore_reactor": "三合一核能反应堆",
+  "block.mini_tech.tricore_part": "三合一核能反应堆",
+  "block.mini_tech.tricore_part_top": "三合一核能反应堆",
   "block.mini_tech.charging_dock": "无线充电坞",
   "item.mini_tech.raw_carnotite": "粗钾钒铀矿",
   "item.mini_tech.carnotite_ingot": "钾钒铀锭",

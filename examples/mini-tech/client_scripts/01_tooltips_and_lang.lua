@@ -32,11 +32,11 @@ end
 
 -- Static helpful tooltips for machines
 luacore.tooltips.add("mini_tech:tricore_reactor", {
-    "<aqua>3-in-1 Animated Multiblock Generator:</aqua>",
+    "<aqua>3-in-1 Animated 3x3x3 Multiblock Generator:</aqua>",
     "<yellow>· Solar Canopy:</yellow> <gray>+60 FE/t under open daytime sky</gray>",
     "<green>· Nuclear Fission:</green> <gray>+400 FE/t from Carnotite Fuel Rods</gray>",
-    "<gold>· Thermo Coils:</gold> <gray>+120 FE/t over Lava (+1.5x with Water cooling)</gray>",
-    "<dark_gray>Place on top of a 3x3 ring of 8 Tri-Core Reactor Casings.</dark_gray>",
+    "<gold>· Thermo Coils:</gold> <gray>+120 FE/t over Lava / +80 over Magma (+1.5x with Water)</gray>",
+    "<dark_aqua>Multiblock Assembly:</dark_aqua> <gray>Build a 3x3x3 Reactor Casing cube (Magma/Lava center) and right-click!</gray>",
 })
 
 luacore.tooltips.add("mini_tech:charging_dock", {
@@ -46,10 +46,10 @@ luacore.tooltips.add("mini_tech:charging_dock", {
 
 -- Unified JEI / REI / EMI Info Pages
 luacore.recipe_viewer.info("mini_tech:tricore_reactor", {
-    "Tri-Core 3-in-1 Multiblock Reactor",
-    "Build a 3x3 ring of 8 Reactor Casings on the floor with Lava or Magma in the center pocket.",
-    "Place the Tri-Core Reactor directly above the center pocket.",
-    "Generates Solar FE by day, Nuclear FE from Carnotite Fuel Rods, and Thermo FE from Lava underneath!",
+    "Tri-Core 3-in-1 3x3x3 Multiblock Reactor",
+    "Assembly Method 1 (True Multiblock): Build a 3x3x3 cube of Tri-Core Reactor Casings with Magma or Lava in the center, then right-click any casing!",
+    "Assembly Method 2 (3x3 Base Ring): Build a flat 3x3 ring of 8 Reactor Casings with Magma or Lava in the center and right-click it.",
+    "Generates Solar FE by day, Nuclear FE from Carnotite Fuel Rods, and Thermo FE from Lava/Magma (+1.5x with Water cooling).",
 })
 
 luacore.recipe_viewer.info("mini_tech:raw_carnotite", {
