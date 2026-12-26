@@ -53,10 +53,12 @@ public final class LuaCoreProjectileRenderer extends EntityRenderer<LuaCoreProje
         float scale = defOpt.map(ContentDefinition.EntityDef::scale).orElse(1.0f);
 
         poseStack.pushPose();
-        float yaw = Mth.lerp(partialTick, entity.yRotO, entity.getYRot());
+        // Center projectile visually inside its hitbox and point standard Blockbench `-Z` forward along velocity!
+        poseStack.translate(0.0f, entity.getBbHeight() * 0.5f, 0.0f);
+        float yaw = Mth.rotLerp(partialTick, entity.yRotO, entity.getYRot());
         float pitch = Mth.lerp(partialTick, entity.xRotO, entity.getXRot());
-        poseStack.mulPose(Axis.YP.rotationDegrees(yaw - 90.0f));
-        poseStack.mulPose(Axis.ZP.rotationDegrees(pitch));
+        poseStack.mulPose(Axis.YP.rotationDegrees(yaw + 180.0f));
+        poseStack.mulPose(Axis.XP.rotationDegrees(pitch));
         if (scale != 1.0f) {
             poseStack.scale(scale, scale, scale);
         }
@@ -80,6 +82,11 @@ public final class LuaCoreProjectileRenderer extends EntityRenderer<LuaCoreProje
             Map<String, AnimationController.BonePose> poses = loaded.model().hasAnimations()
                     ? ctrl.evaluatePose(loaded.model(), mCtx, 0f, 0f)
                     : Map.of();
+
+            BlockbenchModel.ModelBounds bounds = loaded.model().bounds();
+            if (!bounds.empty()) {
+                poseStack.translate(-bounds.centerX() / 16.0f, -bounds.centerY() / 16.0f, -bounds.centerZ() / 16.0f);
+            }
             BlockbenchMeshRenderer.renderModel(loaded, poses, poseStack, bufferSource,
                     LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY, 0xFFFFFFFF, false);
             poseStack.popPose();

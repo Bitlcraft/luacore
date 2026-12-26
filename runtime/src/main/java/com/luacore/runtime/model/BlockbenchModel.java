@@ -172,6 +172,35 @@ public final class BlockbenchModel {
         }
     }
 
+    public record ModelBounds(
+            float minX, float minY, float minZ,
+            float maxX, float maxY, float maxZ,
+            boolean empty
+    ) {
+        public static final ModelBounds EMPTY = new ModelBounds(0f, 0f, 0f, 0f, 0f, 0f, true);
+
+        public float sizeX() { return empty ? 0f : (maxX - minX); }
+        public float sizeY() { return empty ? 0f : (maxY - minY); }
+        public float sizeZ() { return empty ? 0f : (maxZ - minZ); }
+        public float centerX() { return empty ? 0f : (minX + maxX) * 0.5f; }
+        public float centerY() { return empty ? 0f : (minY + maxY) * 0.5f; }
+        public float centerZ() { return empty ? 0f : (minZ + maxZ) * 0.5f; }
+        public float maxSpan() { return Math.max(sizeX(), Math.max(sizeY(), sizeZ())); }
+
+        /**
+         * Returns true when this geometry lives in Minecraft Java `[0..16]` block/item space
+         * (centered near `(8, y, 8)` rather than Bedrock/entity `(0, y, 0)`).
+         */
+        public boolean isJavaBlockSpace() {
+            if (empty) return false;
+            float cx = centerX();
+            float cz = centerZ();
+            return cx > 4.0f && cz > 4.0f
+                    && Math.abs(cx - 8.0f) < Math.abs(cx)
+                    && Math.abs(cz - 8.0f) < Math.abs(cz);
+        }
+    }
+
     private final String id;
     private final String format; // bbmodel, bedrock_geo, java_json
     private final int textureWidth;
@@ -180,6 +209,7 @@ public final class BlockbenchModel {
     private final List<EmbeddedTexture> embeddedTextures;
     private final Map<String, AnimationClip> animations;
     private final Map<String, DisplayTransform> displayTransforms;
+    private final ModelBounds bounds;
 
     public BlockbenchModel(
             String id,
@@ -199,6 +229,7 @@ public final class BlockbenchModel {
         this.embeddedTextures = embeddedTextures == null ? List.of() : List.copyOf(embeddedTextures);
         this.animations = animations == null ? Map.of() : Map.copyOf(animations);
         this.displayTransforms = displayTransforms == null ? Map.of() : Map.copyOf(displayTransforms);
+        this.bounds = computeBounds(this.rootBones);
     }
 
     public String id() { return id; }
@@ -209,6 +240,115 @@ public final class BlockbenchModel {
     public List<EmbeddedTexture> embeddedTextures() { return embeddedTextures; }
     public Map<String, AnimationClip> animations() { return animations; }
     public Map<String, DisplayTransform> displayTransforms() { return displayTransforms; }
+    public ModelBounds bounds() { return bounds; }
+
+    /**
+     * True when this model uses Minecraft Java `[0..16]` coordinates (center `(8, y, 8)`)
+     * instead of Bedrock/entity origin-centered `[-8..8]` coordinates.
+     */
+    public boolean isJavaBlockSpace() {
+        return "java_json".equals(format) || bounds.isJavaBlockSpace();
+    }
+
+    public ModelBounds boneBounds(String targetBoneName) {
+        if (targetBoneName == null || targetBoneName.isBlank()) return ModelBounds.EMPTY;
+        Bone found = findBoneByName(rootBones, targetBoneName);
+        return found == null ? ModelBounds.EMPTY : computeBounds(List.of(found));
+    }
+
+    private static Bone findBoneByName(List<Bone> bones, String target) {
+        for (Bone b : bones) {
+            if (b.name().equalsIgnoreCase(target)) return b;
+            Bone sub = findBoneByName(b.children(), target);
+            if (sub != null) return sub;
+        }
+        return null;
+    }
+
+    public static ModelBounds computeBounds(List<Bone> bones) {
+        float[] acc = new float[]{
+                Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY,
+                Float.NEGATIVE_INFINITY, Float.NEGATIVE_INFINITY, Float.NEGATIVE_INFINITY
+        };
+        boolean[] any = new boolean[]{false};
+        for (Bone b : bones) {
+            accumulateBoneBounds(b, acc, any);
+        }
+        return any[0]
+                ? new ModelBounds(acc[0], acc[1], acc[2], acc[3], acc[4], acc[5], false)
+                : ModelBounds.EMPTY;
+    }
+
+    private static void accumulateBoneBounds(Bone bone, float[] acc, boolean[] any) {
+        for (Cube c : bone.cubes()) {
+            float inf = c.inflate();
+            float x0 = c.origin().x() - inf;
+            float y0 = c.origin().y() - inf;
+            float z0 = c.origin().z() - inf;
+            float x1 = c.origin().x() + c.size().x() + inf;
+            float y1 = c.origin().y() + c.size().y() + inf;
+            float z1 = c.origin().z() + c.size().z() + inf;
+            float[] xs = new float[]{x0, x1};
+            float[] ys = new float[]{y0, y1};
+            float[] zs = new float[]{z0, z1};
+            boolean hasCubeRot = c.rotationDeg().x() != 0f || c.rotationDeg().y() != 0f || c.rotationDeg().z() != 0f;
+            boolean hasBoneRot = bone.rotationDeg().x() != 0f || bone.rotationDeg().y() != 0f || bone.rotationDeg().z() != 0f;
+            for (float x : xs) {
+                for (float y : ys) {
+                    for (float z : zs) {
+                        float px = x, py = y, pz = z;
+                        if (hasCubeRot) {
+                            float[] r = rotateAroundPivot(px, py, pz, c.pivot(), c.rotationDeg());
+                            px = r[0]; py = r[1]; pz = r[2];
+                        }
+                        if (hasBoneRot) {
+                            float[] r = rotateAroundPivot(px, py, pz, bone.pivot(), bone.rotationDeg());
+                            px = r[0]; py = r[1]; pz = r[2];
+                        }
+                        acc[0] = Math.min(acc[0], px);
+                        acc[1] = Math.min(acc[1], py);
+                        acc[2] = Math.min(acc[2], pz);
+                        acc[3] = Math.max(acc[3], px);
+                        acc[4] = Math.max(acc[4], py);
+                        acc[5] = Math.max(acc[5], pz);
+                        any[0] = true;
+                    }
+                }
+            }
+        }
+        for (Bone child : bone.children()) {
+            accumulateBoneBounds(child, acc, any);
+        }
+    }
+
+    private static float[] rotateAroundPivot(float x, float y, float z, Vec3f pivot, Vec3f rotDeg) {
+        float dx = x - pivot.x();
+        float dy = y - pivot.y();
+        float dz = z - pivot.z();
+        // Match BlockbenchMeshRenderer order: Rz * Ry * Rx (apply X, then Y, then Z)
+        if (rotDeg.x() != 0f) {
+            double rad = Math.toRadians(rotDeg.x());
+            float c = (float) Math.cos(rad), s = (float) Math.sin(rad);
+            float ny = dy * c - dz * s;
+            float nz = dy * s + dz * c;
+            dy = ny; dz = nz;
+        }
+        if (rotDeg.y() != 0f) {
+            double rad = Math.toRadians(rotDeg.y());
+            float c = (float) Math.cos(rad), s = (float) Math.sin(rad);
+            float nx = dx * c + dz * s;
+            float nz = -dx * s + dz * c;
+            dx = nx; dz = nz;
+        }
+        if (rotDeg.z() != 0f) {
+            double rad = Math.toRadians(rotDeg.z());
+            float c = (float) Math.cos(rad), s = (float) Math.sin(rad);
+            float nx = dx * c - dy * s;
+            float ny = dx * s + dy * c;
+            dx = nx; dy = ny;
+        }
+        return new float[]{dx + pivot.x(), dy + pivot.y(), dz + pivot.z()};
+    }
 
     public boolean hasAnimations() { return !animations.isEmpty(); }
     public boolean hasBones() { return !rootBones.isEmpty(); }

@@ -148,6 +148,12 @@ public final class DynamicBlockEntityRenderer implements BlockEntityRenderer<Lua
         poseStack.pushPose();
         poseStack.translate(0.5f, 0.0f, 0.5f);
         applyCardinalYaw(be, poseStack);
+        // Java/Blockbench `[0..16]` block models have their center at `(8, y, 8)` = `(0.5, y, 0.5)`;
+        // translate back by `(-0.5, 0, -0.5)` so they sit dead-center inside `[0..1, 0..1, 0..1]` and
+        // rotate cleanly around block center, while Bedrock `[-8..8]` models stay centered at `(0.5, 0, 0.5)`!
+        if (loaded.model().isJavaBlockSpace()) {
+            poseStack.translate(-0.5f, 0.0f, -0.5f);
+        }
         BlockbenchMeshRenderer.renderModel(loaded, poses, poseStack, bufferSource, light, overlay, tint, translucent);
         poseStack.popPose();
     }
@@ -173,16 +179,23 @@ public final class DynamicBlockEntityRenderer implements BlockEntityRenderer<Lua
     private static void applyCardinalRotation(LuaCoreBlockEntity be, PoseStack poseStack) {
         if (be.getBlockState().hasProperty(BlockStateProperties.HORIZONTAL_FACING)) {
             Direction facing = be.getBlockState().getValue(BlockStateProperties.HORIZONTAL_FACING);
-            poseStack.translate(0.5f, 0.5f, 0.5f);
-            poseStack.mulPose(Axis.YP.rotationDegrees(-facing.toYRot()));
-            poseStack.translate(-0.5f, -0.5f, -0.5f);
+            float yaw = 180.0f - facing.toYRot();
+            if (yaw != 0f) {
+                poseStack.translate(0.5f, 0.5f, 0.5f);
+                poseStack.mulPose(Axis.YP.rotationDegrees(yaw));
+                poseStack.translate(-0.5f, -0.5f, -0.5f);
+            }
         }
     }
 
     private static void applyCardinalYaw(LuaCoreBlockEntity be, PoseStack poseStack) {
         if (be.getBlockState().hasProperty(BlockStateProperties.HORIZONTAL_FACING)) {
             Direction facing = be.getBlockState().getValue(BlockStateProperties.HORIZONTAL_FACING);
-            poseStack.mulPose(Axis.YP.rotationDegrees(-facing.toYRot()));
+            // Blockbench front is North (-Z): NORTH -> 0°, EAST -> -90°, SOUTH -> 180°, WEST -> +90°
+            float yaw = 180.0f - facing.toYRot();
+            if (yaw != 0f) {
+                poseStack.mulPose(Axis.YP.rotationDegrees(yaw));
+            }
         }
     }
 

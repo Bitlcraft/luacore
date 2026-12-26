@@ -77,8 +77,8 @@ public final class ClientSystems {
     private final List<JeiCategorySpec.CustomRecipeDef> clientViewerRecipes = new CopyOnWriteArrayList<>();
     private final List<JeiCategorySpec.CustomRecipeDef> remoteViewerRecipes = new CopyOnWriteArrayList<>();
 
-    // Client HUD retained widgets
-    private final Map<String, HudWidgetSpec> clientHudWidgets = new ConcurrentHashMap<>();
+    // Client HUD retained widgets (insertion-ordered so equal-z widgets draw in deterministic registration order)
+    private final Map<String, HudWidgetSpec> clientHudWidgets = Collections.synchronizedMap(new LinkedHashMap<>());
 
     // Lang overrides (locale -> key -> text; overrides existing vanilla/mod keys!)
     private final Map<String, Map<String, String>> langOverrides = new ConcurrentHashMap<>();
@@ -251,12 +251,14 @@ public final class ClientSystems {
     }
 
     public void replaceClientHudWidgets(List<HudWidgetSpec> widgets, boolean clearFirst) {
-        if (clearFirst) clientHudWidgets.clear();
-        for (HudWidgetSpec w : widgets) {
-            if (!w.visible()) {
-                clientHudWidgets.remove(w.id());
-            } else {
-                clientHudWidgets.put(w.id(), w);
+        synchronized (clientHudWidgets) {
+            if (clearFirst) clientHudWidgets.clear();
+            for (HudWidgetSpec w : widgets) {
+                if (!w.visible()) {
+                    clientHudWidgets.remove(w.id());
+                } else {
+                    clientHudWidgets.put(w.id(), w);
+                }
             }
         }
     }

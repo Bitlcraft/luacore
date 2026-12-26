@@ -7,12 +7,13 @@ import com.luacore.runtime.model.AnimationController;
 import com.luacore.runtime.model.BlockbenchModel;
 import com.luacore.runtime.model.MolangEngine;
 import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.math.Axis;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.BlockEntityWithoutLevelRenderer;
 import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.util.Mth;
 import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
+import org.joml.Quaternionf;
 
 import java.util.Map;
 import java.util.Optional;
@@ -122,6 +123,8 @@ public final class BlockbenchItemRenderer extends BlockEntityWithoutLevelRendere
     }
 
     private static void applyDisplayTransform(BlockbenchModel model, ItemDisplayContext ctx, PoseStack poseStack) {
+        boolean leftHand = ctx == ItemDisplayContext.FIRST_PERSON_LEFT_HAND
+                || ctx == ItemDisplayContext.THIRD_PERSON_LEFT_HAND;
         String key = switch (ctx) {
             case GUI -> "gui";
             case GROUND -> "ground";
@@ -134,20 +137,81 @@ public final class BlockbenchItemRenderer extends BlockEntityWithoutLevelRendere
             default -> "gui";
         };
         BlockbenchModel.DisplayTransform dt = model.displayTransforms().get(key);
-        poseStack.translate(0.5f, 0.0f, 0.5f);
+        if (dt == null && ctx == ItemDisplayContext.FIRST_PERSON_LEFT_HAND) {
+            dt = model.displayTransforms().get("firstperson_righthand");
+        } else if (dt == null && ctx == ItemDisplayContext.THIRD_PERSON_LEFT_HAND) {
+            dt = model.displayTransforms().get("thirdperson_righthand");
+        }
+
+        // ItemRenderer translates (-0.5, -0.5, -0.5) before calling renderByItem on `builtin/entity` models.
+        // Undo that shift so display transforms pivot cleanly around the true slot/hand center (0.5, 0.5, 0.5)!
+        poseStack.translate(0.5f, 0.5f, 0.5f);
+
+        BlockbenchModel.ModelBounds bounds = model.bounds();
+        int sign = leftHand ? -1 : 1;
+
         if (dt != null) {
-            poseStack.translate(dt.translation().x() / 16f, dt.translation().y() / 16f, dt.translation().z() / 16f);
-            if (dt.rotation().y() != 0f) poseStack.mulPose(Axis.YP.rotationDegrees(dt.rotation().y()));
-            if (dt.rotation().x() != 0f) poseStack.mulPose(Axis.XP.rotationDegrees(dt.rotation().x()));
-            if (dt.rotation().z() != 0f) poseStack.mulPose(Axis.ZP.rotationDegrees(dt.rotation().z()));
+            // Exact Vanilla ItemTransform.apply(leftHand, poseStack) order & handedness!
+            poseStack.translate(
+                    sign * dt.translation().x() / 16.0f,
+                    dt.translation().y() / 16.0f,
+                    dt.translation().z() / 16.0f
+            );
+            poseStack.mulPose(new Quaternionf().rotationXYZ(
+                    dt.rotation().x() * Mth.DEG_TO_RAD,
+                    sign * dt.rotation().y() * Mth.DEG_TO_RAD,
+                    sign * dt.rotation().z() * Mth.DEG_TO_RAD
+            ));
             poseStack.scale(dt.scale().x(), dt.scale().y(), dt.scale().z());
-        } else if (ctx == ItemDisplayContext.GUI) {
-            poseStack.translate(0f, 0.15f, 0f);
-            poseStack.mulPose(Axis.XP.rotationDegrees(25f));
-            poseStack.mulPose(Axis.YP.rotationDegrees(45f));
-            poseStack.scale(0.65f, 0.65f, 0.65f);
-        } else if (ctx == ItemDisplayContext.GROUND) {
-            poseStack.scale(0.5f, 0.5f, 0.5f);
+        } else {
+            // Smart Vanilla-grade auto-fit defaults for `.bbmodel` / `.geo.json` files without `display` blocks
+            float maxSpan = Math.max(16.0f, bounds.maxSpan());
+            switch (ctx) {
+                case GUI -> {
+                    float s = Math.min(0.625f, 13.5f / maxSpan);
+                    poseStack.mulPose(new Quaternionf().rotationXYZ(30f * Mth.DEG_TO_RAD, 225f * Mth.DEG_TO_RAD, 0f));
+                    poseStack.scale(s, s, s);
+                }
+                case FIRST_PERSON_RIGHT_HAND, FIRST_PERSON_LEFT_HAND -> {
+                    float s = Math.min(0.45f, 12.0f / maxSpan);
+                    poseStack.translate(sign * 1.13f / 16f, 3.2f / 16f, 1.13f / 16f);
+                    poseStack.mulPose(new Quaternionf().rotationXYZ(0f, sign * 45f * Mth.DEG_TO_RAD, 0f));
+                    poseStack.scale(s, s, s);
+                }
+                case THIRD_PERSON_RIGHT_HAND, THIRD_PERSON_LEFT_HAND -> {
+                    float s = Math.min(0.42f, 12.0f / maxSpan);
+                    poseStack.translate(0f, 2.5f / 16f, 0f);
+                    poseStack.mulPose(new Quaternionf().rotationXYZ(75f * Mth.DEG_TO_RAD, sign * 45f * Mth.DEG_TO_RAD, 0f));
+                    poseStack.scale(s, s, s);
+                }
+                case GROUND -> {
+                    float s = Math.min(0.35f, 10.0f / maxSpan);
+                    poseStack.translate(0f, 3.0f / 16f, 0f);
+                    poseStack.scale(s, s, s);
+                }
+                case FIXED -> {
+                    float s = Math.min(0.55f, 14.0f / maxSpan);
+                    poseStack.mulPose(new Quaternionf().rotationXYZ(0f, 180f * Mth.DEG_TO_RAD, 0f));
+                    poseStack.scale(s, s, s);
+                }
+                case HEAD -> {
+                    float s = Math.min(0.85f, 16.0f / maxSpan);
+                    poseStack.scale(s, s, s);
+                }
+                default -> {
+                    float s = Math.min(0.625f, 13.5f / maxSpan);
+                    poseStack.scale(s, s, s);
+                }
+            }
+        }
+
+        // Shift from display pivot into model local coordinates:
+        // Java `[0..16]` models pivot at `(8, 8, 8)` = `(0.5, 0.5, 0.5)`;
+        // Bedrock/entity models pivot around their bounding-box center `(cx, cy, cz)`.
+        if (model.isJavaBlockSpace()) {
+            poseStack.translate(-0.5f, -0.5f, -0.5f);
+        } else if (!bounds.empty()) {
+            poseStack.translate(-bounds.centerX() / 16.0f, -bounds.centerY() / 16.0f, -bounds.centerZ() / 16.0f);
         }
     }
 }

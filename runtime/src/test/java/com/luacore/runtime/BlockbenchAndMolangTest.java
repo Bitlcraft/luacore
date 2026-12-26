@@ -367,4 +367,67 @@ class BlockbenchAndMolangTest {
         assertEquals("2,500 FE (3.0s)", com.luacore.runtime.dsl.JeiCategorySpec.interpolate(
                 cat.labels().get(0).text(), Map.of("energy", "2,500", "time", "3.0")));
     }
+
+    @Test
+    void modelBoundsDetectJavaBlockSpaceVsBedrockOriginAndStripBom() {
+        // 1. Java [0..16] block .bbmodel (centered around (8, y, 8)) with leading UTF-8 BOM
+        String javaSpaceBbmodel = "\uFEFF" + """
+                {
+                  "meta": { "model_format": "free", "box_uv": false },
+                  "resolution": { "width": 64, "height": 64 },
+                  "elements": [
+                    { "name": "base", "from": [1, 0, 1], "to": [15, 16, 15], "origin": [8, 0, 8], "uuid": "u1" }
+                  ],
+                  "outliner": [
+                    { "name": "altar_base", "origin": [8, 0, 8], "children": ["u1"] }
+                  ]
+                }
+                """;
+        BlockbenchModel altar = BlockbenchParser.parseAuto("test:altar", "altar.bbmodel", javaSpaceBbmodel);
+        assertTrue(altar.isJavaBlockSpace(), "Java [0..16] block model must detect isJavaBlockSpace=true");
+        assertEquals(8.0f, altar.bounds().centerX(), 1e-4f);
+        assertEquals(8.0f, altar.bounds().centerY(), 1e-4f);
+        assertEquals(8.0f, altar.bounds().centerZ(), 1e-4f);
+
+        // 2. Bedrock / entity [-8..8] model (centered around (0, y, 0))
+        String bedrockSpaceBbmodel = """
+                {
+                  "meta": { "model_format": "bedrock", "box_uv": false },
+                  "resolution": { "width": 64, "height": 64 },
+                  "elements": [
+                    { "name": "pillar", "from": [-6, 0, -6], "to": [6, 20, 6], "origin": [0, 0, 0], "uuid": "u2" }
+                  ],
+                  "outliner": [
+                    { "name": "pedestal", "origin": [0, 0, 0], "children": ["u2"] }
+                  ]
+                }
+                """;
+        BlockbenchModel pedestal = BlockbenchParser.parseAuto("test:pedestal", "pedestal.bbmodel", bedrockSpaceBbmodel);
+        assertFalse(pedestal.isJavaBlockSpace(), "Bedrock [-6..6] model must NOT detect isJavaBlockSpace");
+        assertEquals(0.0f, pedestal.bounds().centerX(), 1e-4f);
+        assertEquals(10.0f, pedestal.bounds().centerY(), 1e-4f);
+        assertEquals(0.0f, pedestal.bounds().centerZ(), 1e-4f);
+
+        // 3. Armor bone bounds detection (waist-at-0 chestplate body [0.5..11.8] vs pelvis [-4.8..2.8])
+        String armorBbmodel = """
+                {
+                  "meta": { "model_format": "free", "box_uv": false },
+                  "resolution": { "width": 64, "height": 64 },
+                  "elements": [
+                    { "name": "chest", "from": [-4.5, 0.5, -2.7], "to": [4.5, 11.8, 2.7], "origin": [0, 0, 0], "uuid": "c1" },
+                    { "name": "belt", "from": [-4.7, -4.8, -2.8], "to": [4.7, 2.8, 2.8], "origin": [0, 0, 0], "uuid": "c2" }
+                  ],
+                  "outliner": [
+                    { "name": "body", "origin": [0, 0, 0], "children": ["c1"] },
+                    { "name": "pelvis", "origin": [0, 0, 0], "children": ["c2"] }
+                  ]
+                }
+                """;
+        BlockbenchModel armor = BlockbenchParser.parseAuto("test:armor", "armor.bbmodel", armorBbmodel);
+        assertFalse(armor.isJavaBlockSpace());
+        BlockbenchModel.ModelBounds bodyBounds = armor.boneBounds("body");
+        assertTrue(bodyBounds.minY() >= -1.0f && bodyBounds.maxY() > 4.0f);
+        BlockbenchModel.ModelBounds pelvisBounds = armor.boneBounds("pelvis");
+        assertTrue(pelvisBounds.centerY() > -4.0f);
+    }
 }

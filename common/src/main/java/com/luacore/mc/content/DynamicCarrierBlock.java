@@ -137,18 +137,27 @@ public class DynamicCarrierBlock extends BaseEntityBlock {
         if (mod != null) {
             Optional<ContentDefinition.BlockDef> def = mod.contentManager().getBlockDef(resolveLogicalId(level, pos));
             if (def.isPresent() && !def.get().boxes().isEmpty()) {
+                Direction facing = (cardinalFacing && state.hasProperty(FACING)) ? state.getValue(FACING) : Direction.NORTH;
                 VoxelShape combined = Shapes.empty();
                 for (ContentDefinition.VoxelBox b : def.get().boxes()) {
                     double scale = b.scale16() ? 16.0 : 1.0;
-                    combined = Shapes.or(combined, Shapes.box(
-                            b.x0() / scale, b.y0() / scale, b.z0() / scale,
-                            b.x1() / scale, b.y1() / scale, b.z1() / scale
-                    ));
+                    double x0 = b.x0() / scale, y0 = b.y0() / scale, z0 = b.z0() / scale;
+                    double x1 = b.x1() / scale, y1 = b.y1() / scale, z1 = b.z1() / scale;
+                    combined = Shapes.or(combined, rotatedBox(x0, y0, z0, x1, y1, z1, facing));
                 }
                 return combined;
             }
         }
         return super.getShape(state, level, pos, context);
+    }
+
+    private static VoxelShape rotatedBox(double x0, double y0, double z0, double x1, double y1, double z1, Direction facing) {
+        return switch (facing) {
+            case SOUTH -> Shapes.box(1.0 - x1, y0, 1.0 - z1, 1.0 - x0, y1, 1.0 - z0);
+            case WEST -> Shapes.box(z0, y0, 1.0 - x1, z1, y1, 1.0 - x0);
+            case EAST -> Shapes.box(1.0 - z1, y0, x0, 1.0 - z0, y1, x1);
+            default -> Shapes.box(x0, y0, z0, x1, y1, z1);
+        };
     }
 
     @Override

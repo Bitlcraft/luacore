@@ -136,6 +136,11 @@ public final class LuaCoreEntityRenderer<T extends Entity & LuaCoreEntityBase> e
             float limbSpd = entity instanceof LivingEntity le ? le.walkAnimation.speed(partialTick) : 0f;
             Map<String, AnimationController.BonePose> poses = ctrl.evaluatePose(loaded.model(), mCtx, limbPos, limbSpd);
 
+            // Auto-center `[0..16]` Java-space models used on entities so they align cleanly with entity hitboxes!
+            if (loaded.model().isJavaBlockSpace()) {
+                poseStack.translate(-0.5f, 0.0f, -0.5f);
+            }
+
             BlockbenchMeshRenderer.renderModel(loaded, poses, poseStack, bufferSource, packedLight, overlay, 0xFFFFFFFF, false);
         } else {
             // Clean textured fallback cuboid matching the entity's exact hitbox so model-less entities stay clearly visible!

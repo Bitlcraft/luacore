@@ -6,6 +6,7 @@ import com.luacore.mc.bridge.TextBridge;
 import com.luacore.mc.client.model.BlockbenchModelManager;
 import com.luacore.runtime.dsl.HudWidgetSpec;
 import com.luacore.runtime.dsl.ItemSpec;
+import com.mojang.blaze3d.systems.RenderSystem;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
@@ -37,16 +38,22 @@ public final class HudOverlayRenderer {
     private static void renderLayer(GuiGraphics graphics, String layer) {
         LuaCoreMod mod = LuaCoreMod.getOrNull();
         if (mod == null || !mod.mainConfig().enableHudOverlay) return;
-        Collection<HudWidgetSpec> widgets = mod.clientSystems().clientHudWidgets().values();
-        if (widgets.isEmpty()) return;
+        var widgetMap = mod.clientSystems().clientHudWidgets();
+        List<HudWidgetSpec> ordered;
+        synchronized (widgetMap) {
+            if (widgetMap.isEmpty()) return;
+            ordered = new ArrayList<>(widgetMap.values());
+        }
 
         Minecraft mc = Minecraft.getInstance();
         int sw = graphics.guiWidth();
         int sh = graphics.guiHeight();
         Font font = mc.font;
 
-        List<HudWidgetSpec> ordered = new ArrayList<>(widgets);
-        ordered.sort(Comparator.comparingDouble(HudWidgetSpec::z));
+        // Sort by explicit `z` first, then by natural visual depth (backgrounds < textures < bars < items < text)
+        // so equal-z backgrounds never paint over their icons, bars, or labels!
+        ordered.sort(Comparator.comparingDouble(HudWidgetSpec::z)
+                .thenComparingInt(w -> typeLayerOrder(w.type())));
 
         for (HudWidgetSpec w : ordered) {
             if (!w.visible()) continue;
@@ -63,7 +70,8 @@ public final class HudOverlayRenderer {
                 case "gradient" -> graphics.fillGradient(x, y, x + wi, y + hi, ensureAlpha(w.color()), ensureAlpha(w.colorBottom()));
                 case "bar" -> {
                     graphics.fill(x, y, x + wi, y + hi, 0xCC11141C);
-                    int fillW = Math.round(wi * w.progress());
+                    float pct = Math.max(0.0f, Math.min(1.0f, w.progress()));
+                    int fillW = Math.round(wi * pct);
                     if (fillW > 0) {
                         graphics.fill(x, y, x + fillW, y + hi, ensureAlpha(w.color()));
                     }
@@ -89,6 +97,8 @@ public final class HudOverlayRenderer {
                 case "texture", "image" -> {
                     if (w.texture() != null && !w.texture().isBlank() && wi > 0 && hi > 0) {
                         ResourceLocation tex = BlockbenchModelManager.normalizeTextureLoc(w.texture());
+                        RenderSystem.enableBlend();
+                        RenderSystem.defaultBlendFunc();
                         if (Math.abs(sc - 1.0f) > 0.001f) {
                             graphics.pose().pushPose();
                             graphics.pose().translate(x, y, 0);
@@ -98,6 +108,7 @@ public final class HudOverlayRenderer {
                         } else {
                             graphics.blit(tex, x, y, 0, 0, wi, hi, wi, hi);
                         }
+                        RenderSystem.disableBlend();
                     }
                 }
                 default -> {}
@@ -145,19 +156,30 @@ public final class HudOverlayRenderer {
         }
     }
 
-    private static int resolveX(HudWidgetSpec w, int sw) {
+    public static int resolveX(HudWidgetSpec w, int sw) {
         return switch (w.alignX()) {
             case "center" -> (sw / 2) + Math.round(w.x());
-            case "right" -> sw - Math.round(w.width()) + Math.round(w.x());
+            case "right" -> sw + Math.round(w.x());
             default -> Math.round(w.x());
         };
     }
 
-    private static int resolveY(HudWidgetSpec w, int sh) {
+    public static int resolveY(HudWidgetSpec w, int sh) {
         return switch (w.alignY()) {
             case "center" -> (sh / 2) + Math.round(w.y());
-            case "bottom" -> sh - Math.round(w.height()) + Math.round(w.y());
+            case "bottom" -> sh + Math.round(w.y());
             default -> Math.round(w.y());
+        };
+    }
+
+    private static int typeLayerOrder(String type) {
+        return switch (type) {
+            case "rect", "gradient" -> 0;
+            case "texture", "image" -> 1;
+            case "bar" -> 2;
+            case "item" -> 3;
+            case "text" -> 4;
+            default -> 5;
         };
     }
 

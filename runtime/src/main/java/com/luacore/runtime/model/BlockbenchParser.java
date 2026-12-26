@@ -17,7 +17,7 @@ public final class BlockbenchParser {
     private BlockbenchParser() {}
 
     public static BlockbenchModel parseAuto(String id, String fileNameHint, String jsonText) {
-        JsonObject root = GSON.fromJson(jsonText, JsonObject.class);
+        JsonObject root = GSON.fromJson(stripBom(jsonText), JsonObject.class);
         if (root == null) {
             throw new IllegalArgumentException("Empty or invalid JSON for model: " + id);
         }
@@ -470,9 +470,16 @@ public final class BlockbenchParser {
     }
 
     public static Map<String, BlockbenchModel.AnimationClip> parseBedrockAnimations(String jsonText) {
-        JsonObject root = GSON.fromJson(jsonText, JsonObject.class);
+        JsonObject root = GSON.fromJson(stripBom(jsonText), JsonObject.class);
         if (root == null) return Map.of();
         return parseBedrockAnimations(root);
+    }
+
+    private static String stripBom(String text) {
+        if (text != null && !text.isEmpty() && text.charAt(0) == '\uFEFF') {
+            return text.substring(1);
+        }
+        return text;
     }
 
     public static Map<String, BlockbenchModel.AnimationClip> parseBedrockAnimations(JsonObject root) {

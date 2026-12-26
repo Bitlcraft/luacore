@@ -4,9 +4,9 @@ import com.luacore.mc.LuaCoreMod;
 import com.luacore.mc.bridge.ItemBridge;
 import com.luacore.runtime.dsl.ContentDefinition;
 import com.luacore.runtime.model.AnimationController;
+import com.luacore.runtime.model.BlockbenchModel;
 import com.luacore.runtime.model.MolangEngine;
 import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.math.Axis;
 import net.minecraft.client.model.HumanoidModel;
 import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.client.renderer.MultiBufferSource;
@@ -68,28 +68,28 @@ public final class BlockbenchArmorRenderer {
 
         switch (slot) {
             case HEAD -> renderPartOnLimb(loaded, poses, baseModel.head, poseStack, bufferSource, packedLight, tint,
-                    "head", "armorHead", "helmet", "root");
+                    LimbKind.HEAD, "head", "armorHead", "helmet", "root");
             case CHEST -> {
                 renderPartOnLimb(loaded, poses, baseModel.body, poseStack, bufferSource, packedLight, tint,
-                        "body", "armorBody", "chest", "torso", "root");
+                        LimbKind.TORSO, "body", "armorBody", "chest", "torso", "root");
                 renderPartOnLimb(loaded, poses, baseModel.rightArm, poseStack, bufferSource, packedLight, tint,
-                        "right_arm", "armorRightArm");
+                        LimbKind.LIMB, "right_arm", "armorRightArm");
                 renderPartOnLimb(loaded, poses, baseModel.leftArm, poseStack, bufferSource, packedLight, tint,
-                        "left_arm", "armorLeftArm");
+                        LimbKind.LIMB, "left_arm", "armorLeftArm");
             }
             case LEGS -> {
                 renderPartOnLimb(loaded, poses, baseModel.body, poseStack, bufferSource, packedLight, tint,
-                        "pelvis", "waist", "armorBody");
+                        LimbKind.WAIST, "pelvis", "waist", "armorBody");
                 renderPartOnLimb(loaded, poses, baseModel.rightLeg, poseStack, bufferSource, packedLight, tint,
-                        "right_leg", "armorRightLeg");
+                        LimbKind.LIMB, "right_leg", "armorRightLeg");
                 renderPartOnLimb(loaded, poses, baseModel.leftLeg, poseStack, bufferSource, packedLight, tint,
-                        "left_leg", "armorLeftLeg");
+                        LimbKind.LIMB, "left_leg", "armorLeftLeg");
             }
             case FEET -> {
                 renderPartOnLimb(loaded, poses, baseModel.rightLeg, poseStack, bufferSource, packedLight, tint,
-                        "right_boot", "armorRightBoot", "right_foot", "right_leg");
+                        LimbKind.LIMB, "right_boot", "armorRightBoot", "right_foot", "right_leg");
                 renderPartOnLimb(loaded, poses, baseModel.leftLeg, poseStack, bufferSource, packedLight, tint,
-                        "left_boot", "armorLeftBoot", "left_foot", "left_leg");
+                        LimbKind.LIMB, "left_boot", "armorLeftBoot", "left_foot", "left_leg");
             }
             default -> {
                 return false;
@@ -97,6 +97,8 @@ public final class BlockbenchArmorRenderer {
         }
         return true;
     }
+
+    private enum LimbKind { HEAD, TORSO, WAIST, LIMB }
 
     private static void renderPartOnLimb(
             BlockbenchModelManager.LoadedModel loaded,
@@ -106,6 +108,7 @@ public final class BlockbenchArmorRenderer {
             MultiBufferSource bufferSource,
             int packedLight,
             int tint,
+            LimbKind kind,
             String... boneCandidates
     ) {
         String chosen = null;
@@ -117,11 +120,32 @@ public final class BlockbenchArmorRenderer {
         }
         if (chosen == null) return;
 
+        BlockbenchModel.ModelBounds bb = loaded.model().boneBounds(chosen);
+
         poseStack.pushPose();
         limb.translateAndRotate(poseStack);
-        // HumanoidModel uses Y-down; flip to Blockbench Y-up around limb origin
-        poseStack.mulPose(Axis.XP.rotationDegrees(180f));
-        poseStack.mulPose(Axis.YP.rotationDegrees(180f));
+
+        // `baseModel.body` pivots at shoulders (Y=0) and torso extends +12px downward to waist (+0.75 blocks).
+        // Pelvis/waist armor bones authored around Y=0 must drop 12px to sit on the hips instead of the neck!
+        if (kind == LimbKind.WAIST && !bb.empty() && bb.centerY() > -4.0f) {
+            poseStack.translate(0.0f, 12.0f / 16.0f, 0.0f);
+        }
+
+        // Exact orthogonal Y-reflection from HumanoidModel (Y-down) into Blockbench (Y-up):
+        // Preserves outer left/right arm pauldrons/spikes (±X) and front/back (±Z) without normal NaN!
+        poseStack.last().pose().scale(1.0f, -1.0f, 1.0f);
+        poseStack.last().normal().scale(1.0f, -1.0f, 1.0f);
+
+        // Chestplate `body` bones authored in Y-up `[0..+12]` (waist=0, shoulders=12) instead of `[-12..0]`
+        // automatically shift down 12px so they wrap the torso instead of floating over the head!
+        if (kind == LimbKind.TORSO && !bb.empty() && bb.minY() >= -1.0f && bb.maxY() > 4.0f) {
+            poseStack.translate(0.0f, -12.0f / 16.0f, 0.0f);
+        }
+
+        if (loaded.model().isJavaBlockSpace()) {
+            poseStack.translate(-0.5f, 0.0f, -0.5f);
+        }
+
         BlockbenchMeshRenderer.renderNamedBone(loaded, chosen, poses, poseStack, bufferSource,
                 packedLight, OverlayTexture.NO_OVERLAY, tint);
         poseStack.popPose();

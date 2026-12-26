@@ -88,20 +88,29 @@ public final class BlockbenchCurioRenderer {
             anchor.translateAndRotate(poseStack);
         }
 
-        // Convert HumanoidModel Y-down coordinates into Blockbench Y-up space
-        poseStack.mulPose(Axis.XP.rotationDegrees(180f));
-        poseStack.mulPose(Axis.YP.rotationDegrees(180f));
-
+        // Apply `curio.offset` in HumanoidModel limb space (`+Y` = down, `-Y` = up, `-Z` = front, `+Z` = back)
+        // BEFORE converting to Blockbench Y-up model coordinates!
         float[] off = curio.offset();
         if (off[0] != 0f || off[1] != 0f || off[2] != 0f) {
             poseStack.translate(off[0], off[1], off[2]);
         }
+
+        // Exact orthogonal Y-reflection from HumanoidModel (Y-down) into Blockbench (Y-up):
+        // Preserves left/right (±X) and front/back (±Z) without triggering PoseStack.scale's fastInvCubeRoot NaN!
+        poseStack.last().pose().scale(1.0f, -1.0f, 1.0f);
+        poseStack.last().normal().scale(1.0f, -1.0f, 1.0f);
+
         float[] rot = curio.rotation();
         if (rot[0] != 0f) poseStack.mulPose(Axis.XP.rotationDegrees(rot[0]));
         if (rot[1] != 0f) poseStack.mulPose(Axis.YP.rotationDegrees(rot[1]));
         if (rot[2] != 0f) poseStack.mulPose(Axis.ZP.rotationDegrees(rot[2]));
         if (curio.scale() != 1.0f) {
             poseStack.scale(curio.scale(), curio.scale(), curio.scale());
+        }
+
+        // Auto-center `[0..16]` Java block/item `.bbmodel`s used as wearable curios (e.g. gauntlets) around `(8, 8, 8)`!
+        if (loaded.model().isJavaBlockSpace()) {
+            poseStack.translate(-0.5f, -0.5f, -0.5f);
         }
 
         BlockbenchMeshRenderer.renderModel(loaded, poses, poseStack, bufferSource,
