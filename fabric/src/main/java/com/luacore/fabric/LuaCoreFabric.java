@@ -280,17 +280,16 @@ public final class LuaCoreFabric implements ModInitializer {
                         .title(Component.literal("LuaCore"))
                         .icon(() -> new ItemStack(Items.NETHER_STAR))
                         .displayItems((params, output) -> {
+                            List<ItemStack> added = new ArrayList<>();
                             for (ContentDefinition.ItemDef def : mod.contentManager().allItems()) {
-                                ItemStack st = ItemBridge.fromItemSpec(ItemSpec.parse(def.id()));
-                                if (!st.isEmpty()) output.accept(st);
+                                acceptUniqueTabItem(output, added, ItemBridge.fromItemSpec(ItemSpec.parse(def.id())));
                             }
                             for (ContentDefinition.BlockDef def : mod.contentManager().allBlocks()) {
                                 if (def.noItem()) continue;
-                                ItemStack st = ItemBridge.fromItemSpec(ItemSpec.parse(def.id()));
-                                if (!st.isEmpty()) output.accept(st);
+                                acceptUniqueTabItem(output, added, ItemBridge.fromItemSpec(ItemSpec.parse(def.id())));
                             }
                             for (Item bucket : LuaCoreDataComponents.FLUID_BUCKETS.values()) {
-                                output.accept(new ItemStack(bucket));
+                                acceptUniqueTabItem(output, added, new ItemStack(bucket));
                             }
                         })
                         .build()
@@ -308,20 +307,18 @@ public final class LuaCoreFabric implements ModInitializer {
                                 return ic.isEmpty() ? new ItemStack(Items.DIAMOND) : ic;
                             })
                             .displayItems((params, output) -> {
+                                List<ItemStack> added = new ArrayList<>();
                                 for (String itemId : tabDef.items()) {
-                                    ItemStack st = ItemBridge.fromItemSpec(ItemSpec.parse(itemId));
-                                    if (!st.isEmpty()) output.accept(st);
+                                    acceptUniqueTabItem(output, added, ItemBridge.fromItemSpec(ItemSpec.parse(itemId)));
                                 }
                                 for (ContentDefinition.ItemDef iDef : mod.contentManager().allItems()) {
                                     if (tabDef.id().equals(ItemSpec.normalizeId(iDef.creativeTab()))) {
-                                        ItemStack st = ItemBridge.fromItemSpec(ItemSpec.parse(iDef.id()));
-                                        if (!st.isEmpty()) output.accept(st);
+                                        acceptUniqueTabItem(output, added, ItemBridge.fromItemSpec(ItemSpec.parse(iDef.id())));
                                     }
                                 }
                                 for (ContentDefinition.BlockDef bDef : mod.contentManager().allBlocks()) {
                                     if (!bDef.noItem() && tabDef.id().equals(ItemSpec.normalizeId(bDef.creativeTab()))) {
-                                        ItemStack st = ItemBridge.fromItemSpec(ItemSpec.parse(bDef.id()));
-                                        if (!st.isEmpty()) output.accept(st);
+                                        acceptUniqueTabItem(output, added, ItemBridge.fromItemSpec(ItemSpec.parse(bDef.id())));
                                     }
                                 }
                             })
@@ -329,6 +326,18 @@ public final class LuaCoreFabric implements ModInitializer {
             );
             LuaCoreDataComponents.CUSTOM_TABS.put(tabDef.id(), tab);
         }
+    }
+
+    private static void acceptUniqueTabItem(CreativeModeTab.Output output, List<ItemStack> added, ItemStack stack) {
+        if (stack == null || stack.isEmpty()) return;
+        ItemStack single = stack.getCount() == 1 ? stack : stack.copyWithCount(1);
+        for (ItemStack existing : added) {
+            if (ItemStack.isSameItemSameComponents(existing, single)) {
+                return;
+            }
+        }
+        added.add(single);
+        output.accept(single);
     }
 
     private static void registerBlockCarrier(String key, BlockBehaviour.Properties props, boolean cardinal) {
