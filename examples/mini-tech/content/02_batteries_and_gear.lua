@@ -44,7 +44,7 @@ for idx, b in ipairs(battery_defs) do
             render_3d = true,
             model_3d = "mini_tech:item/portable_battery.bbmodel",
             attach_bone = "body",
-            offset = { 0.0, 0.24, 0.22 },
+            offset = { 0.0, 0.36, 0.28 },
             scale = 0.68,
             on_equip = function(ctx)
                 if not ctx.is_client and ctx.player then

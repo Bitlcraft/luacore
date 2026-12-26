@@ -28,6 +28,22 @@ import java.util.Optional;
 public final class BlockbenchArmorRenderer {
     private BlockbenchArmorRenderer() {}
 
+    /**
+     * Returns true when a worn HEAD item is a LuaCore helmet (or uses a 3D Blockbench armor model),
+     * preventing Vanilla's {@code CustomHeadLayer} from rendering a duplicate floating 2D sprite above the head
+     * because {@code DynamicCarrierItem} implements {@code Equipable} rather than extending {@code ArmorItem}.
+     */
+    public static boolean shouldSuppressCustomHead(ItemStack stack) {
+        if (stack == null || stack.isEmpty()) return false;
+        LuaCoreMod mod = LuaCoreMod.getOrNull();
+        if (mod == null) return false;
+        Optional<ContentDefinition.ItemDef> defOpt = mod.contentManager().getItemDef(ItemBridge.logicalItemId(stack));
+        if (defOpt.isEmpty()) return false;
+        ContentDefinition.ItemDef def = defOpt.get();
+        if ("helmet".equalsIgnoreCase(def.itemType())) return true;
+        return def.armorModel3d() != null && !def.armorModel3d().isBlank();
+    }
+
     public static boolean renderArmorPiece(
             LivingEntity entity,
             ItemStack stack,
