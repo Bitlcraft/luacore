@@ -464,6 +464,7 @@
   "outliner": [
     {
       "name": "battery_pack",
+      "uuid": "grp_battery",
       "origin": [
         8,
         8,

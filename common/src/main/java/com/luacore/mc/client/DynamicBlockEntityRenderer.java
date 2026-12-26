@@ -86,7 +86,7 @@ public final class DynamicBlockEntityRenderer implements BlockEntityRenderer<Lua
             if (has3d) {
                 Optional<BlockbenchModelManager.LoadedModel> loadedOpt = BlockbenchModelManager.getOrLoad(
                         "block:" + logicalId, def.model3d(), def.animations3d(),
-                        def.textureAll(), def.emissiveTexture(), def.modelBbmodelBase64());
+                        def.textureAll(), def.emissiveTexture(), def.modelBbmodelBase64(), true);
                 if (loadedOpt.isPresent()) {
                     renderBlockbenchBlock(be, def, loadedOpt.get(), partialTick, poseStack, bufferSource, light, packedOverlay);
                     return;

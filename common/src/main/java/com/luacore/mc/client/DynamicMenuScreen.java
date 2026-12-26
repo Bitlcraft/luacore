@@ -13,7 +13,10 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.world.entity.player.Inventory;
 
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
+import java.util.Optional;
 
 /**
  * Client-side Screen for LuaCore's 100% zero-restart Dynamic Container Menus.
@@ -233,6 +236,54 @@ public class DynamicMenuScreen extends AbstractContainerScreen<DynamicContainerM
         renderBackground(graphics, mouseX, mouseY, partialTick);
         super.render(graphics, mouseX, mouseY, partialTick);
         renderTooltip(graphics, mouseX, mouseY);
+
+        // Rich automatic hover tooltips for synced Energy / Fluid / Progress bars!
+        List<ContentDefinition.MenuBarDef> bars = menu.definition().bars();
+        for (int i = 0; i < bars.size(); i++) {
+            ContentDefinition.MenuBarDef bar = bars.get(i);
+            int bx = leftPos + bar.x();
+            int by = topPos + bar.y();
+            if (mouseX >= bx && mouseX < bx + bar.width() && mouseY >= by && mouseY < by + bar.height()) {
+                List<Component> lines = new ArrayList<>();
+                if ("energy".equalsIgnoreCase(bar.kind())) {
+                    int stored = menu.syncedEnergy();
+                    int cap = menu.syncedEnergyCapacity();
+                    double pct = cap > 0 ? (stored * 100.0 / cap) : 0.0;
+                    int rate = menu.syncedEnergyRate();
+                    lines.add(TextBridge.parseMiniString(String.format(Locale.US,
+                            "<aqua>⚡ %,d / %,d FE</aqua> <gray>(%.1f%%)</gray>", stored, cap, pct)));
+                    if (rate > 0) {
+                        lines.add(TextBridge.parseMiniString(String.format(Locale.US,
+                                "<green>+%,d FE/t</green>", rate)));
+                    } else if (rate < 0) {
+                        lines.add(TextBridge.parseMiniString(String.format(Locale.US,
+                                "<gold>%,d FE/t</gold>", rate)));
+                    } else {
+                        lines.add(TextBridge.parseMiniString("<gray>0 FE/t</gray>"));
+                    }
+                } else if ("fluid".equalsIgnoreCase(bar.kind())) {
+                    int amt = menu.syncedFluidAmount();
+                    int cap = menu.syncedFluidCapacity();
+                    double pct = cap > 0 ? (amt * 100.0 / cap) : 0.0;
+                    lines.add(TextBridge.parseMiniString(String.format(Locale.US,
+                            "<blue>💧 %,d / %,d mB</blue> <gray>(%.1f%%)</gray>", amt, cap, pct)));
+                } else if (bar.maxValue() > 0) {
+                    int val = menu.syncedBarValue(i);
+                    int max = bar.maxValue();
+                    double pct = (val * 100.0 / max);
+                    String label = (bar.id() != null && !bar.id().isBlank())
+                            ? Character.toUpperCase(bar.id().charAt(0)) + bar.id().substring(1)
+                            : "Progress";
+                    lines.add(TextBridge.parseMiniString(String.format(Locale.US,
+                            "<yellow>%s:</yellow> <white>%,d / %,d</white> <gray>(%.0f%%)</gray>", label, val, max, pct)));
+                }
+                if (!lines.isEmpty()) {
+                    graphics.renderTooltip(this.font, lines, Optional.empty(), mouseX, mouseY);
+                    return;
+                }
+            }
+        }
+
         for (ContentDefinition.MenuClickableZoneDef z : menu.definition().clickZones()) {
             if (z.tooltip() == null || z.tooltip().isBlank()) continue;
             int zx = leftPos + z.x();

@@ -6,400 +6,1618 @@
   },
   "name": "energy_armor",
   "resolution": {
-    "width": 64,
-    "height": 64
+    "width": 128,
+    "height": 128
   },
   "elements": [
     {
-      "name": "plate_main",
+      "name": "helm_shell",
       "from": [
-        3,
-        4,
-        3
+        -4.6,
+        0.0,
+        -4.6
       ],
       "to": [
-        13,
-        12,
-        13
+        4.6,
+        8.8,
+        4.6
       ],
       "origin": [
-        8.0,
-        8.0,
-        8.0
+        0,
+        0,
+        0
       ],
       "faces": {
         "up": {
           "uv": [
-            10,
+            9,
             0,
-            20,
-            10
+            18,
+            9
           ],
           "texture": 0
         },
         "down": {
           "uv": [
-            20,
+            18,
             0,
-            30,
-            10
+            27,
+            9
           ],
           "texture": 0
         },
         "west": {
           "uv": [
             0,
-            10,
-            10,
+            9,
+            9,
             18
           ],
           "texture": 0
         },
         "north": {
           "uv": [
-            10,
-            10,
-            20,
+            9,
+            9,
+            18,
             18
           ],
           "texture": 0
         },
         "east": {
           "uv": [
-            20,
-            10,
-            30,
+            18,
+            9,
+            27,
             18
           ],
           "texture": 0
         },
         "south": {
           "uv": [
-            30,
-            10,
-            40,
+            27,
+            9,
+            36,
             18
           ],
           "texture": 0
         }
       },
-      "uuid": "el_plate_main_0"
+      "uuid": "el_helm_shell_0"
     },
     {
-      "name": "visor_glow",
+      "name": "helm_crest",
       "from": [
-        4,
-        7,
-        2.2
+        -1.5,
+        8.2,
+        -4.8
       ],
       "to": [
-        12,
-        9.5,
-        3.4
+        1.5,
+        9.8,
+        4.2
       ],
       "origin": [
-        8.0,
-        8.25,
-        2.8
+        0,
+        0,
+        0
       ],
       "faces": {
         "up": {
           "uv": [
-            41,
+            45,
             0,
-            49,
+            48,
+            9
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            48,
+            0,
+            51,
+            9
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            36,
+            9,
+            45,
+            11
+          ],
+          "texture": 0
+        },
+        "north": {
+          "uv": [
+            45,
+            9,
+            48,
+            11
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            48,
+            9,
+            57,
+            11
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            57,
+            9,
+            60,
+            11
+          ],
+          "texture": 0
+        }
+      },
+      "uuid": "el_helm_crest_1"
+    },
+    {
+      "name": "helm_visor",
+      "from": [
+        -4.2,
+        2.8,
+        -5.0
+      ],
+      "to": [
+        4.2,
+        5.5,
+        -4.2
+      ],
+      "origin": [
+        0,
+        0,
+        0
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            61,
+            0,
+            69,
             1
           ],
           "texture": 0
         },
         "down": {
           "uv": [
-            49,
+            69,
             0,
-            57,
+            77,
             1
           ],
           "texture": 0
         },
         "west": {
           "uv": [
-            40,
+            60,
             1,
-            41,
-            3
+            61,
+            4
           ],
           "texture": 0
         },
         "north": {
           "uv": [
-            41,
+            61,
             1,
-            49,
-            3
+            69,
+            4
           ],
           "texture": 0
         },
         "east": {
           "uv": [
-            49,
+            69,
             1,
-            50,
-            3
+            70,
+            4
           ],
           "texture": 0
         },
         "south": {
           "uv": [
-            50,
+            70,
             1,
-            58,
-            3
+            78,
+            4
           ],
           "texture": 0
         }
       },
-      "uuid": "el_visor_glow_1"
+      "uuid": "el_helm_visor_2"
+    },
+    {
+      "name": "chest_plate",
+      "from": [
+        -4.6,
+        -12.2,
+        -2.8
+      ],
+      "to": [
+        4.6,
+        0.2,
+        2.8
+      ],
+      "origin": [
+        0,
+        0,
+        0
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            84,
+            0,
+            93,
+            6
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            93,
+            0,
+            102,
+            6
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            78,
+            6,
+            84,
+            18
+          ],
+          "texture": 0
+        },
+        "north": {
+          "uv": [
+            84,
+            6,
+            93,
+            18
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            93,
+            6,
+            99,
+            18
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            99,
+            6,
+            108,
+            18
+          ],
+          "texture": 0
+        }
+      },
+      "uuid": "el_chest_plate_3"
     },
     {
       "name": "arc_core",
       "from": [
-        6.5,
-        6.5,
-        12.5
+        -1.8,
+        -6.4,
+        -3.3
       ],
       "to": [
-        9.5,
-        9.5,
-        14
+        1.8,
+        -2.8,
+        -2.5
       ],
       "origin": [
-        8.0,
-        8.0,
-        13.25
+        0,
+        0,
+        0
       ],
       "faces": {
         "up": {
           "uv": [
-            2,
-            18,
-            5,
-            20
+            109,
+            0,
+            113,
+            1
           ],
           "texture": 0
         },
         "down": {
           "uv": [
-            5,
+            113,
+            0,
+            117,
+            1
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            108,
+            1,
+            109,
+            5
+          ],
+          "texture": 0
+        },
+        "north": {
+          "uv": [
+            109,
+            1,
+            113,
+            5
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            113,
+            1,
+            114,
+            5
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            114,
+            1,
+            118,
+            5
+          ],
+          "texture": 0
+        }
+      },
+      "uuid": "el_arc_core_4"
+    },
+    {
+      "name": "back_spine",
+      "from": [
+        -2.2,
+        -10.5,
+        2.5
+      ],
+      "to": [
+        2.2,
+        -1.5,
+        3.5
+      ],
+      "origin": [
+        0,
+        0,
+        0
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            119,
+            0,
+            123,
+            1
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            123,
+            0,
+            127,
+            1
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            118,
+            1,
+            119,
+            10
+          ],
+          "texture": 0
+        },
+        "north": {
+          "uv": [
+            119,
+            1,
+            123,
+            10
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            123,
+            1,
+            124,
+            10
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            124,
+            1,
+            128,
+            10
+          ],
+          "texture": 0
+        }
+      },
+      "uuid": "el_back_spine_5"
+    },
+    {
+      "name": "r_pauldron",
+      "from": [
+        -4.0,
+        -2.5,
+        -2.8
+      ],
+      "to": [
+        1.6,
+        2.4,
+        2.8
+      ],
+      "origin": [
+        0,
+        0,
+        0
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            6,
             18,
-            8,
-            20
+            12,
+            24
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            12,
+            18,
+            18,
+            24
           ],
           "texture": 0
         },
         "west": {
           "uv": [
             0,
-            20,
-            2,
-            23
+            24,
+            6,
+            29
           ],
           "texture": 0
         },
         "north": {
           "uv": [
-            2,
-            20,
-            5,
-            23
+            6,
+            24,
+            12,
+            29
           ],
           "texture": 0
         },
         "east": {
           "uv": [
-            5,
-            20,
-            7,
-            23
+            12,
+            24,
+            18,
+            29
           ],
           "texture": 0
         },
         "south": {
           "uv": [
-            7,
-            20,
-            10,
-            23
+            18,
+            24,
+            24,
+            29
           ],
           "texture": 0
         }
       },
-      "uuid": "el_arc_core_2"
+      "uuid": "el_r_pauldron_6"
     },
     {
-      "name": "pauldron_l",
+      "name": "r_gauntlet",
       "from": [
-        1,
-        8.5,
-        4.5
+        -3.5,
+        -10.2,
+        -2.5
+      ],
+      "to": [
+        1.5,
+        -5.5,
+        2.5
+      ],
+      "origin": [
+        0,
+        0,
+        0
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            29,
+            18,
+            34,
+            23
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            34,
+            18,
+            39,
+            23
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            24,
+            23,
+            29,
+            28
+          ],
+          "texture": 0
+        },
+        "north": {
+          "uv": [
+            29,
+            23,
+            34,
+            28
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            34,
+            23,
+            39,
+            28
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            39,
+            23,
+            44,
+            28
+          ],
+          "texture": 0
+        }
+      },
+      "uuid": "el_r_gauntlet_7"
+    },
+    {
+      "name": "r_trim",
+      "from": [
+        -3.7,
+        -8.5,
+        -2.7
+      ],
+      "to": [
+        1.7,
+        -7.2,
+        2.7
+      ],
+      "origin": [
+        0,
+        0,
+        0
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            49,
+            18,
+            54,
+            23
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            54,
+            18,
+            59,
+            23
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            44,
+            23,
+            49,
+            24
+          ],
+          "texture": 0
+        },
+        "north": {
+          "uv": [
+            49,
+            23,
+            54,
+            24
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            54,
+            23,
+            59,
+            24
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            59,
+            23,
+            64,
+            24
+          ],
+          "texture": 0
+        }
+      },
+      "uuid": "el_r_trim_8"
+    },
+    {
+      "name": "l_pauldron",
+      "from": [
+        -1.6,
+        -2.5,
+        -2.8
+      ],
+      "to": [
+        4.0,
+        2.4,
+        2.8
+      ],
+      "origin": [
+        0,
+        0,
+        0
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            70,
+            18,
+            76,
+            24
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            76,
+            18,
+            82,
+            24
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            64,
+            24,
+            70,
+            29
+          ],
+          "texture": 0
+        },
+        "north": {
+          "uv": [
+            70,
+            24,
+            76,
+            29
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            76,
+            24,
+            82,
+            29
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            82,
+            24,
+            88,
+            29
+          ],
+          "texture": 0
+        }
+      },
+      "uuid": "el_l_pauldron_9"
+    },
+    {
+      "name": "l_gauntlet",
+      "from": [
+        -1.5,
+        -10.2,
+        -2.5
       ],
       "to": [
         3.5,
-        12.5,
-        11.5
+        -5.5,
+        2.5
       ],
       "origin": [
-        2.25,
-        10.5,
-        8.0
+        0,
+        0,
+        0
       ],
       "faces": {
         "up": {
           "uv": [
-            17,
+            93,
             18,
-            19,
-            25
+            98,
+            23
           ],
           "texture": 0
         },
         "down": {
           "uv": [
-            19,
+            98,
             18,
-            21,
-            25
+            103,
+            23
           ],
           "texture": 0
         },
         "west": {
           "uv": [
-            10,
-            25,
-            17,
-            29
+            88,
+            23,
+            93,
+            28
           ],
           "texture": 0
         },
         "north": {
           "uv": [
-            17,
-            25,
-            19,
-            29
+            93,
+            23,
+            98,
+            28
           ],
           "texture": 0
         },
         "east": {
           "uv": [
-            19,
-            25,
-            26,
-            29
+            98,
+            23,
+            103,
+            28
           ],
           "texture": 0
         },
         "south": {
           "uv": [
-            26,
-            25,
-            28,
-            29
+            103,
+            23,
+            108,
+            28
           ],
           "texture": 0
         }
       },
-      "uuid": "el_pauldron_l_3"
+      "uuid": "el_l_gauntlet_10"
     },
     {
-      "name": "pauldron_r",
+      "name": "l_trim",
       "from": [
-        12.5,
-        8.5,
-        4.5
+        -1.7,
+        -8.5,
+        -2.7
       ],
       "to": [
-        15,
-        12.5,
-        11.5
+        3.7,
+        -7.2,
+        2.7
       ],
       "origin": [
-        13.75,
-        10.5,
-        8.0
+        0,
+        0,
+        0
       ],
       "faces": {
         "up": {
           "uv": [
-            35,
+            113,
             18,
-            37,
-            25
+            118,
+            23
           ],
           "texture": 0
         },
         "down": {
           "uv": [
-            37,
+            118,
             18,
-            39,
-            25
+            123,
+            23
           ],
           "texture": 0
         },
         "west": {
           "uv": [
-            28,
+            108,
+            23,
+            113,
+            24
+          ],
+          "texture": 0
+        },
+        "north": {
+          "uv": [
+            113,
+            23,
+            118,
+            24
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            118,
+            23,
+            123,
+            24
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            123,
+            23,
+            128,
+            24
+          ],
+          "texture": 0
+        }
+      },
+      "uuid": "el_l_trim_11"
+    },
+    {
+      "name": "r_greave",
+      "from": [
+        -2.5,
+        -8.5,
+        -2.5
+      ],
+      "to": [
+        2.5,
+        0.2,
+        2.5
+      ],
+      "origin": [
+        0,
+        0,
+        0
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            5,
+            29,
+            10,
+            34
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            10,
+            29,
+            15,
+            34
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            0,
+            34,
+            5,
+            43
+          ],
+          "texture": 0
+        },
+        "north": {
+          "uv": [
+            5,
+            34,
+            10,
+            43
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            10,
+            34,
+            15,
+            43
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            15,
+            34,
+            20,
+            43
+          ],
+          "texture": 0
+        }
+      },
+      "uuid": "el_r_greave_12"
+    },
+    {
+      "name": "r_kneepad",
+      "from": [
+        -2.0,
+        -6.2,
+        -3.0
+      ],
+      "to": [
+        2.0,
+        -3.8,
+        -2.2
+      ],
+      "origin": [
+        0,
+        0,
+        0
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            21,
+            29,
             25,
+            30
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            25,
+            29,
+            29,
+            30
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            20,
+            30,
+            21,
+            32
+          ],
+          "texture": 0
+        },
+        "north": {
+          "uv": [
+            21,
+            30,
+            25,
+            32
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            25,
+            30,
+            26,
+            32
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            26,
+            30,
+            30,
+            32
+          ],
+          "texture": 0
+        }
+      },
+      "uuid": "el_r_kneepad_13"
+    },
+    {
+      "name": "l_greave",
+      "from": [
+        -2.5,
+        -8.5,
+        -2.5
+      ],
+      "to": [
+        2.5,
+        0.2,
+        2.5
+      ],
+      "origin": [
+        0,
+        0,
+        0
+      ],
+      "faces": {
+        "up": {
+          "uv": [
             35,
-            29
+            29,
+            40,
+            34
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            40,
+            29,
+            45,
+            34
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            30,
+            34,
+            35,
+            43
           ],
           "texture": 0
         },
         "north": {
           "uv": [
             35,
-            25,
-            37,
-            29
+            34,
+            40,
+            43
           ],
           "texture": 0
         },
         "east": {
           "uv": [
-            37,
-            25,
-            44,
-            29
+            40,
+            34,
+            45,
+            43
           ],
           "texture": 0
         },
         "south": {
           "uv": [
-            44,
-            25,
-            46,
-            29
+            45,
+            34,
+            50,
+            43
           ],
           "texture": 0
         }
       },
-      "uuid": "el_pauldron_r_4"
+      "uuid": "el_l_greave_14"
+    },
+    {
+      "name": "l_kneepad",
+      "from": [
+        -2.0,
+        -6.2,
+        -3.0
+      ],
+      "to": [
+        2.0,
+        -3.8,
+        -2.2
+      ],
+      "origin": [
+        0,
+        0,
+        0
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            51,
+            29,
+            55,
+            30
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            55,
+            29,
+            59,
+            30
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            50,
+            30,
+            51,
+            32
+          ],
+          "texture": 0
+        },
+        "north": {
+          "uv": [
+            51,
+            30,
+            55,
+            32
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            55,
+            30,
+            56,
+            32
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            56,
+            30,
+            60,
+            32
+          ],
+          "texture": 0
+        }
+      },
+      "uuid": "el_l_kneepad_15"
+    },
+    {
+      "name": "r_boot_main",
+      "from": [
+        -2.6,
+        -12.4,
+        -2.8
+      ],
+      "to": [
+        2.6,
+        -7.8,
+        2.8
+      ],
+      "origin": [
+        0,
+        0,
+        0
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            66,
+            29,
+            71,
+            35
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            71,
+            29,
+            76,
+            35
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            60,
+            35,
+            66,
+            40
+          ],
+          "texture": 0
+        },
+        "north": {
+          "uv": [
+            66,
+            35,
+            71,
+            40
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            71,
+            35,
+            77,
+            40
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            77,
+            35,
+            82,
+            40
+          ],
+          "texture": 0
+        }
+      },
+      "uuid": "el_r_boot_main_16"
+    },
+    {
+      "name": "r_thruster",
+      "from": [
+        -1.6,
+        -11.5,
+        2.4
+      ],
+      "to": [
+        1.6,
+        -8.8,
+        3.6
+      ],
+      "origin": [
+        0,
+        0,
+        0
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            83,
+            29,
+            86,
+            30
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            86,
+            29,
+            89,
+            30
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            82,
+            30,
+            83,
+            33
+          ],
+          "texture": 0
+        },
+        "north": {
+          "uv": [
+            83,
+            30,
+            86,
+            33
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            86,
+            30,
+            87,
+            33
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            87,
+            30,
+            90,
+            33
+          ],
+          "texture": 0
+        }
+      },
+      "uuid": "el_r_thruster_17"
+    },
+    {
+      "name": "l_boot_main",
+      "from": [
+        -2.6,
+        -12.4,
+        -2.8
+      ],
+      "to": [
+        2.6,
+        -7.8,
+        2.8
+      ],
+      "origin": [
+        0,
+        0,
+        0
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            96,
+            29,
+            101,
+            35
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            101,
+            29,
+            106,
+            35
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            90,
+            35,
+            96,
+            40
+          ],
+          "texture": 0
+        },
+        "north": {
+          "uv": [
+            96,
+            35,
+            101,
+            40
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            101,
+            35,
+            107,
+            40
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            107,
+            35,
+            112,
+            40
+          ],
+          "texture": 0
+        }
+      },
+      "uuid": "el_l_boot_main_18"
+    },
+    {
+      "name": "l_thruster",
+      "from": [
+        -1.6,
+        -11.5,
+        2.4
+      ],
+      "to": [
+        1.6,
+        -8.8,
+        3.6
+      ],
+      "origin": [
+        0,
+        0,
+        0
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            113,
+            29,
+            116,
+            30
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            116,
+            29,
+            119,
+            30
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            112,
+            30,
+            113,
+            33
+          ],
+          "texture": 0
+        },
+        "north": {
+          "uv": [
+            113,
+            30,
+            116,
+            33
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            116,
+            30,
+            117,
+            33
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            117,
+            30,
+            120,
+            33
+          ],
+          "texture": 0
+        }
+      },
+      "uuid": "el_l_thruster_19"
     }
   ],
   "outliner": [
     {
-      "name": "armor_core",
+      "name": "head",
+      "uuid": "grp_arm_head",
       "origin": [
-        8,
-        8,
-        8
+        0,
+        0,
+        0
       ],
       "children": [
-        "el_plate_main_0",
-        "el_visor_glow_1",
-        "el_arc_core_2",
-        "el_pauldron_l_3",
-        "el_pauldron_r_4"
+        "el_helm_shell_0",
+        "el_helm_crest_1",
+        "el_helm_visor_2"
+      ]
+    },
+    {
+      "name": "body",
+      "uuid": "grp_arm_body",
+      "origin": [
+        0,
+        0,
+        0
+      ],
+      "children": [
+        "el_chest_plate_3",
+        "el_arc_core_4",
+        "el_back_spine_5"
+      ]
+    },
+    {
+      "name": "right_arm",
+      "uuid": "grp_arm_rarm",
+      "origin": [
+        0,
+        0,
+        0
+      ],
+      "children": [
+        "el_r_pauldron_6",
+        "el_r_gauntlet_7",
+        "el_r_trim_8"
+      ]
+    },
+    {
+      "name": "left_arm",
+      "uuid": "grp_arm_larm",
+      "origin": [
+        0,
+        0,
+        0
+      ],
+      "children": [
+        "el_l_pauldron_9",
+        "el_l_gauntlet_10",
+        "el_l_trim_11"
+      ]
+    },
+    {
+      "name": "right_leg",
+      "uuid": "grp_arm_rleg",
+      "origin": [
+        0,
+        0,
+        0
+      ],
+      "children": [
+        "el_r_greave_12",
+        "el_r_kneepad_13"
+      ]
+    },
+    {
+      "name": "left_leg",
+      "uuid": "grp_arm_lleg",
+      "origin": [
+        0,
+        0,
+        0
+      ],
+      "children": [
+        "el_l_greave_14",
+        "el_l_kneepad_15"
+      ]
+    },
+    {
+      "name": "right_boot",
+      "uuid": "grp_arm_rboot",
+      "origin": [
+        0,
+        0,
+        0
+      ],
+      "children": [
+        "el_r_boot_main_16",
+        "el_r_thruster_17"
+      ]
+    },
+    {
+      "name": "left_boot",
+      "uuid": "grp_arm_lboot",
+      "origin": [
+        0,
+        0,
+        0
+      ],
+      "children": [
+        "el_l_boot_main_18",
+        "el_l_thruster_19"
       ]
     }
   ],
@@ -407,9 +1625,9 @@
     {
       "name": "energy_armor.png",
       "id": "0",
-      "source": "data:image/png;base64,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",
-      "uv_width": 64,
-      "uv_height": 64
+      "source": "data:image/png;base64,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APqrGUXFtIK06uNJlEKAakV1wtQxaXpQxUoIaQwYYspZyAsAqGLUuTKc9M1efibQniJ++gs9XD6dBdTBE8bGPo9RLH4yVuoiiLJ94EExNlcuJOXv6//8dERbKjL+aphe5mRA8sslLHrVu1DIftDr4epXjNDpYG0H+i3+NzSM2d9xL0LwXvv5D7MaTe8d2jSs7PX9H2Rt463a4W/ZngnrXv6PrP2+s+9/h5WtzVKWa4yfFGU6g6a9XozWS4zKWskgU4QO1ad38GW8aUsoBFr58nklCFLL8ovj/0OkPVH/DcTYZZcEfDwk9SeLsoKb6urcMlUs2tOQbW12zjnnuJrW6vNM1+HDmQBJsef4UGm0LesedTZ58mRXgTLM6EMWsVZ/W2trZg9XAoWygICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgAD7uPg/FnVzXW+o/y4AAAAASUVORK5CYII=",
+      "uv_width": 128,
+      "uv_height": 128
     }
   ],
   "animations": []

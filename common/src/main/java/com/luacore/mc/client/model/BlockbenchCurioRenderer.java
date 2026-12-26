@@ -54,7 +54,7 @@ public final class BlockbenchCurioRenderer {
 
         Optional<BlockbenchModelManager.LoadedModel> loadedOpt = BlockbenchModelManager.getOrLoad(
                 "curio:" + id, modelRef, itemDef.animations3d(), itemDef.texture(),
-                itemDef.emissiveTexture(), itemDef.modelBbmodelBase64());
+                itemDef.emissiveTexture(), itemDef.modelBbmodelBase64(), true);
         if (loadedOpt.isEmpty()) return;
         BlockbenchModelManager.LoadedModel loaded = loadedOpt.get();
 

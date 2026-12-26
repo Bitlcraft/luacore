@@ -51,7 +51,7 @@ public final class BlockbenchArmorRenderer {
         }
 
         Optional<BlockbenchModelManager.LoadedModel> loadedOpt = BlockbenchModelManager.getOrLoad(
-                "armor:" + id, modelRef, def.animations3d(), def.texture(), def.emissiveTexture(), def.modelBbmodelBase64());
+                "armor:" + id, modelRef, def.animations3d(), def.texture(), def.emissiveTexture(), def.modelBbmodelBase64(), true);
         if (loadedOpt.isEmpty()) return false;
         BlockbenchModelManager.LoadedModel loaded = loadedOpt.get();
 

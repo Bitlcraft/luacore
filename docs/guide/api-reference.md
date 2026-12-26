@@ -110,7 +110,7 @@ This page is the **authoritative, exact runtime specification** matching LuaCore
 - **`Block`**: `.id`, `.pos`, `.x`, `.y`, `.z`, `.is_air`, `:set(block_id)`, `:get_capability(kind, side?)`, `:get_block_entity()`.
 - **`BlockEntity` (`ctx.be`)**:
   - Properties: `.id`, `.data` (persistent `CompoundTag`), `.energy`, `.energy_capacity`, `.fluid_id`, `.fluid_amount`, `.fluid_capacity`, `.slots`.
-  - Methods: `:receive_energy(amt) -> int`, `:extract_energy(amt) -> int`, `:fill_fluid(fluid_id, mb) -> int`, `:drain_fluid(mb) -> int`, `:set_fluid(fluid_id, mb)`, `:get_item(slot0) -> ItemStack`, `:set_item(slot0, item_spec)`, `:insert_item(item_spec) -> remainderStack`, `:extract_item(slot0, count?) -> takenStack`, `:play_animation(clip, speed_or_opts?) -> bool`, `:stop_animation()`, `:mark_dirty()`.
+  - Methods: `:generate_energy(amt) -> int` (alias `:add_energy`, bypasses `energy_max_receive`), `:set_energy(amt) -> int`, `:receive_energy(amt) -> int`, `:extract_energy(amt) -> int`, `:push_energy(max_per_side?) -> int`, `:fill_fluid(fluid_id, mb) -> int`, `:drain_fluid(mb) -> int`, `:set_fluid(fluid_id, mb)`, `:get_item(slot0) -> ItemStack`, `:set_item(slot0, item_spec)`, `:insert_item(item_spec) -> remainderStack`, `:extract_item(slot0, count?) -> takenStack`, `:play_animation(clip, speed_or_opts?) -> bool`, `:stop_animation()`, `:mark_dirty()`.
 
 ### Capability Wrappers (`level:get_capability` / `block:get_capability`)
 Valid `side` strings: `"up"` (`"top"`), `"down"` (`"bottom"`), `"north"`, `"south"`, `"east"`, `"west"`, or `nil`.

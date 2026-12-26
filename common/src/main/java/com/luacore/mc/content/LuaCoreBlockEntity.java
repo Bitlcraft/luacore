@@ -57,6 +57,9 @@ public class LuaCoreBlockEntity extends BlockEntity implements WorldlyContainer 
     private String syncedAnimName = "";
     private float syncedAnimSpeed = 1.0f;
     private long tickCounter = 0L;
+    private long rateWindowStartTick = 0L;
+    private int rateWindowStartEnergy = 0;
+    private int measuredEnergyRatePerTick = 0;
     private boolean defaultsApplied = false;
 
     private final AnimationController clientAnimController = new AnimationController();
@@ -86,8 +89,8 @@ public class LuaCoreBlockEntity extends BlockEntity implements WorldlyContainer 
             if (def.blockEntity() != null) {
                 ContentDefinition.BlockEntityDef bed = def.blockEntity();
                 this.energyCapacity = Math.max(0, bed.energyCapacity());
-                this.energyMaxReceive = Math.max(1, bed.energyMaxReceive());
-                this.energyMaxExtract = Math.max(1, bed.energyMaxExtract());
+                this.energyMaxReceive = Math.max(0, bed.energyMaxReceive());
+                this.energyMaxExtract = Math.max(0, bed.energyMaxExtract());
                 this.fluidCapacityMb = Math.max(0, bed.fluidCapacityMb());
                 int slots = Math.max(0, bed.inventorySlots());
                 if (slots > 0 && inventory.getContainerSize() != slots) {
@@ -136,7 +139,7 @@ public class LuaCoreBlockEntity extends BlockEntity implements WorldlyContainer 
     }
 
     public int receiveEnergy(int maxReceive, boolean simulate) {
-        if (energyCapacity <= 0 || maxReceive <= 0) return 0;
+        if (energyCapacity <= 0 || maxReceive <= 0 || energyMaxReceive <= 0) return 0;
         int capped = Math.min(maxReceive, energyMaxReceive);
         int accepted = Math.min(energyCapacity - energy, capped);
         if (!simulate && accepted > 0) {
@@ -146,8 +149,41 @@ public class LuaCoreBlockEntity extends BlockEntity implements WorldlyContainer 
         return accepted;
     }
 
+    /**
+     * Adds internally generated energy directly into the buffer (bypassing external cable `energyMaxReceive`,
+     * so generators with `energy_max_receive = 0` can generate at full speed!).
+     */
+    public int addInternalEnergy(int amount) {
+        if (energyCapacity <= 0 || amount <= 0) return 0;
+        int accepted = Math.min(energyCapacity - energy, amount);
+        if (accepted > 0) {
+            energy += accepted;
+            setChanged();
+        }
+        return accepted;
+    }
+
+    public int setEnergyDirect(int value) {
+        int clamped = energyCapacity > 0 ? Math.max(0, Math.min(energyCapacity, value)) : Math.max(0, value);
+        if (this.energy != clamped) {
+            this.energy = clamped;
+            setChanged();
+        }
+        return clamped;
+    }
+
+    public int displayedEnergyRatePerTick() {
+        if (customData.contains("fe_rate")) {
+            return (int) Math.round(customData.getDouble("fe_rate"));
+        }
+        if (customData.contains("energy_rate")) {
+            return (int) Math.round(customData.getDouble("energy_rate"));
+        }
+        return measuredEnergyRatePerTick;
+    }
+
     public int extractEnergy(int maxExtract, boolean simulate) {
-        if (maxExtract <= 0) return 0;
+        if (maxExtract <= 0 || energyMaxExtract <= 0) return 0;
         int capped = Math.min(maxExtract, energyMaxExtract);
         int extracted = Math.min(energy, capped);
         if (!simulate && extracted > 0) {
@@ -217,6 +253,17 @@ public class LuaCoreBlockEntity extends BlockEntity implements WorldlyContainer 
         Optional<ContentDefinition.BlockDef> defOpt = mod.contentManager().getBlockDef(be.logicalBlockId);
         int interval = defOpt.map(d -> d.blockEntity() != null ? Math.max(1, d.blockEntity().tickInterval()) : 1).orElse(1);
         be.tickCounter++;
+        if (!level.isClientSide() && be.energyCapacity > 0) {
+            if (be.rateWindowStartTick == 0L) {
+                be.rateWindowStartTick = be.tickCounter;
+                be.rateWindowStartEnergy = be.energy;
+            } else if (be.tickCounter - be.rateWindowStartTick >= 10L) {
+                long dtTicks = be.tickCounter - be.rateWindowStartTick;
+                be.measuredEnergyRatePerTick = Math.round((float) (be.energy - be.rateWindowStartEnergy) / (float) dtTicks);
+                be.rateWindowStartTick = be.tickCounter;
+                be.rateWindowStartEnergy = be.energy;
+            }
+        }
         if (be.tickCounter % interval != 0) return;
 
         String hook = level.isClientSide() ? "on_client_tick" : "on_server_tick";
@@ -249,6 +296,10 @@ public class LuaCoreBlockEntity extends BlockEntity implements WorldlyContainer 
             case "slots" -> ValueFactory.valueOf(inventory.getContainerSize());
             case "receive_energy" -> LibFunction.create((st, s2, amt) ->
                     ValueFactory.valueOf(receiveEnergy(amt.checkInteger(), false)));
+            case "generate_energy", "add_energy" -> LibFunction.create((st, s2, amt) ->
+                    ValueFactory.valueOf(addInternalEnergy(amt.checkInteger())));
+            case "set_energy" -> LibFunction.create((st, s2, amt) ->
+                    ValueFactory.valueOf(setEnergyDirect(amt.checkInteger())));
             case "extract_energy" -> LibFunction.create((st, s2, amt) ->
                     ValueFactory.valueOf(extractEnergy(amt.checkInteger(), false)));
             case "push_energy" -> LibFunction.createV((st, args) -> {

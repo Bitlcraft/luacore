@@ -45,7 +45,7 @@
 - **`Server`**: `.tick_count`, `.data` (`SavedData`), **`.players` / `:players()`** (работают оба стиля!), `:tell_all(msg)`, `:run_command(cmd)`, **`:schedule_ticks(ticks, fn)`**, `:reload_client_textures(player?)`.
 - **`BlockPos`**: `.x`, `.y`, `.z`, `:above(n?)`, `:below(n?)`, `:offset(dx, dy, dz)`.
 - **`Block`**: `.id`, `.pos`, `.x`, `.y`, `.z`, `.is_air`, `:set(block_id)`, `:get_capability(kind, side?)`, `:get_block_entity()`.
-- **`BlockEntity`**: `.id`, `.data`, `.energy`, `.energy_capacity`, `.fluid_id`, `.fluid_amount`, `.fluid_capacity`, `.slots`, `:receive_energy(amt)`, `:extract_energy(amt)`, `:fill_fluid(id, mb)`, `:drain_fluid(mb)`, `:set_fluid(id, mb)`, `:get_item(slot0)`, `:set_item(slot0, spec)`, `:insert_item(spec)`, `:extract_item(slot0, count?)`, `:play_animation(clip, speed_or_opts?)`, `:stop_animation()`, `:mark_dirty()`.
+- **`BlockEntity`**: `.id`, `.data`, `.energy`, `.energy_capacity`, `.fluid_id`, `.fluid_amount`, `.fluid_capacity`, `.slots`, `:generate_energy(amt)` / `:add_energy(amt)`, `:set_energy(amt)`, `:receive_energy(amt)`, `:extract_energy(amt)`, `:push_energy(max?)`, `:fill_fluid(id, mb)`, `:drain_fluid(mb)`, `:set_fluid(id, mb)`, `:get_item(slot0)`, `:set_item(slot0, spec)`, `:insert_item(spec)`, `:extract_item(slot0, count?)`, `:play_animation(clip, speed_or_opts?)`, `:stop_animation()`, `:mark_dirty()`.
 
 ### Обёртки Capabilities (`level:get_capability` / `block:get_capability`)
 Допустимые стороны `side`: `"up"`/`"top"`, `"down"`/`"bottom"`, `"north"`, `"south"`, `"east"`, `"west"` или `nil`.

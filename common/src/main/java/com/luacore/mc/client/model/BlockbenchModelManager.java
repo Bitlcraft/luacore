@@ -60,10 +60,23 @@ public final class BlockbenchModelManager {
             @Nullable String emissiveTextureRef,
             @Nullable String inlineBbmodelOrBase64
     ) {
+        return getOrLoad(cacheKey, modelRef, animationsRef, textureRef, emissiveTextureRef, inlineBbmodelOrBase64, false);
+    }
+
+    public static Optional<LoadedModel> getOrLoad(
+            String cacheKey,
+            @Nullable String modelRef,
+            @Nullable String animationsRef,
+            @Nullable String textureRef,
+            @Nullable String emissiveTextureRef,
+            @Nullable String inlineBbmodelOrBase64,
+            boolean preferEmbeddedTextures
+    ) {
         String key = cacheKey + "|" + Objects.toString(modelRef, "") + "|" + Objects.toString(animationsRef, "")
-                + "|" + Objects.toString(textureRef, "") + "|" + Objects.toString(emissiveTextureRef, "");
+                + "|" + Objects.toString(textureRef, "") + "|" + Objects.toString(emissiveTextureRef, "")
+                + "|" + preferEmbeddedTextures;
         return MODEL_CACHE.computeIfAbsent(key, k ->
-                loadInternal(cacheKey, modelRef, animationsRef, textureRef, emissiveTextureRef, inlineBbmodelOrBase64));
+                loadInternal(cacheKey, modelRef, animationsRef, textureRef, emissiveTextureRef, inlineBbmodelOrBase64, preferEmbeddedTextures));
     }
 
     private static Optional<LoadedModel> loadInternal(
@@ -72,7 +85,8 @@ public final class BlockbenchModelManager {
             @Nullable String animationsRef,
             @Nullable String textureRef,
             @Nullable String emissiveTextureRef,
-            @Nullable String inlineBbmodelOrBase64
+            @Nullable String inlineBbmodelOrBase64,
+            boolean preferEmbeddedTextures
     ) {
         LuaCoreMod mod = LuaCoreMod.getOrNull();
         if (mod == null) return Optional.empty();
@@ -128,20 +142,38 @@ public final class BlockbenchModelManager {
             }
         }
 
-        // 4. Resolve textures (explicit override > embedded `.bbmodel` Base64 PNG > fallback)
+        // 4. Resolve textures:
+        //    - When `preferEmbeddedTextures` is true (3D items, Curios/Trinkets, 3D armor, 3D blocks where
+        //      `textureRef` is the 2D inventory sprite or fallback block texture), ALWAYS prefer the `.bbmodel`'s
+        //      own embedded UV atlas(es) when present, falling back to `textureRef` only if none are embedded.
+        //    - When `preferEmbeddedTextures` is false (entities/projectiles), an explicit `textureRef` overrides
+        //      slot 0 so skin recolors work on shared `.bbmodel` geometry.
         List<ResourceLocation> textures = new ArrayList<>();
-        if (textureRef != null && !textureRef.isBlank()) {
-            textures.add(normalizeTextureLoc(textureRef));
-        }
-        if (!parsed.embeddedTextures().isEmpty()) {
+        boolean hasEmbedded = !parsed.embeddedTextures().isEmpty();
+        if (preferEmbeddedTextures && hasEmbedded) {
             for (BlockbenchModel.EmbeddedTexture emb : parsed.embeddedTextures()) {
                 ResourceLocation dynLoc = registerEmbeddedTexture(id, emb);
                 if (dynLoc != null) {
-                    if (textureRef == null || textureRef.isBlank() || emb.index() > 0) {
-                        textures.add(dynLoc);
+                    textures.add(dynLoc);
+                }
+            }
+        } else {
+            if (textureRef != null && !textureRef.isBlank()) {
+                textures.add(normalizeTextureLoc(textureRef));
+            }
+            if (hasEmbedded) {
+                for (BlockbenchModel.EmbeddedTexture emb : parsed.embeddedTextures()) {
+                    ResourceLocation dynLoc = registerEmbeddedTexture(id, emb);
+                    if (dynLoc != null) {
+                        if (textureRef == null || textureRef.isBlank() || emb.index() > 0) {
+                            textures.add(dynLoc);
+                        }
                     }
                 }
             }
+        }
+        if (textures.isEmpty() && textureRef != null && !textureRef.isBlank()) {
+            textures.add(normalizeTextureLoc(textureRef));
         }
         if (textures.isEmpty()) {
             textures.add(FALLBACK_WHITE_TEX);

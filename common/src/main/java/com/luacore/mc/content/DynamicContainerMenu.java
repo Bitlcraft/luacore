@@ -52,21 +52,24 @@ public class DynamicContainerMenu extends AbstractContainerMenu {
         this.blockEntity = foundBe;
         Container resolved = foundBe != null ? foundBe.inventory() : null;
 
-        // Live server->client ContainerData sync:
-        // [0]=energy, [1]=energyCap, [2]=fluidAmt, [3]=fluidCap, [4+i]=custom bar i's `data_key`!
+        // Live server->client 32-bit ContainerData sync (each int split across 2 signed 16-bit vanilla DataSlots
+        // so capacities like 5,000,000 FE NEVER overflow Minecraft's 16-bit short packet limit!):
+        //   slot 0..1 = energy, 2..3 = energyCap, 4..5 = fluidAmt, 6..7 = fluidCap, 8..9 = energyRate (FE/t),
+        //   slot (10 + 2*i)..(11 + 2*i) = custom bar i's `data_key`!
         List<ContentDefinition.MenuBarDef> bars = definition.bars();
-        int dataCount = 4 + Math.max(1, bars.size());
+        int intFields = 5 + Math.max(1, bars.size());
+        int dataCount = intFields * 2;
         if (foundBe != null && !playerInv.player.level().isClientSide()) {
             this.syncedData = new ContainerData() {
-                @Override
-                public int get(int index) {
-                    return switch (index) {
+                private int fullValue(int fieldIdx) {
+                    return switch (fieldIdx) {
                         case 0 -> foundBe.energy();
                         case 1 -> foundBe.energyCapacity();
                         case 2 -> foundBe.fluidAmountMb();
                         case 3 -> foundBe.fluidCapacityMb();
+                        case 4 -> foundBe.displayedEnergyRatePerTick();
                         default -> {
-                            int barIdx = index - 4;
+                            int barIdx = fieldIdx - 5;
                             String key = (barIdx >= 0 && barIdx < bars.size() && bars.get(barIdx).dataKey() != null
                                     && !bars.get(barIdx).dataKey().isBlank())
                                     ? bars.get(barIdx).dataKey()
@@ -76,6 +79,11 @@ public class DynamicContainerMenu extends AbstractContainerMenu {
                                     : foundBe.customData().getInt(key));
                         }
                     };
+                }
+                @Override
+                public int get(int index) {
+                    int val = fullValue(index / 2);
+                    return (index % 2 == 0) ? (val & 0xFFFF) : ((val >>> 16) & 0xFFFF);
                 }
                 @Override public void set(int index, int value) {}
                 @Override public int getCount() { return dataCount; }
@@ -131,14 +139,23 @@ public class DynamicContainerMenu extends AbstractContainerMenu {
     public String menuId() { return menuId; }
     public BlockPos blockPos() { return blockPos; }
     public ContentDefinition.MenuDef definition() { return definition; }
-    public int syncedEnergy() { return syncedData.get(0); }
-    public int syncedEnergyCapacity() { return syncedData.get(1); }
-    public int syncedFluidAmount() { return syncedData.get(2); }
-    public int syncedFluidCapacity() { return syncedData.get(3); }
-    public int syncedProgress() { return syncedData.get(4); }
+
+    private int readSyncedInt(int fieldIdx) {
+        int loIdx = fieldIdx * 2;
+        if (loIdx + 1 >= syncedData.getCount()) return 0;
+        int lo = syncedData.get(loIdx) & 0xFFFF;
+        int hi = syncedData.get(loIdx + 1) & 0xFFFF;
+        return lo | (hi << 16);
+    }
+
+    public int syncedEnergy() { return readSyncedInt(0); }
+    public int syncedEnergyCapacity() { return readSyncedInt(1); }
+    public int syncedFluidAmount() { return readSyncedInt(2); }
+    public int syncedFluidCapacity() { return readSyncedInt(3); }
+    public int syncedEnergyRate() { return readSyncedInt(4); }
+    public int syncedProgress() { return readSyncedInt(5); }
     public int syncedBarValue(int barIndex) {
-        int idx = 4 + barIndex;
-        return idx < syncedData.getCount() ? syncedData.get(idx) : 0;
+        return readSyncedInt(5 + barIndex);
     }
 
     private void fireSlotChanged(int slotIndex, ItemStack stack) {

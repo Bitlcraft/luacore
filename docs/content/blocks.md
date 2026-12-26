@@ -82,7 +82,7 @@ luacore.blocks.register("my_pack:arcane_generator", {
 
 ### BlockEntity Handle (`ctx.be`)
 - `be.id`, `be.data` (persistent `CompoundTag` metatable!), `be.energy`, `be.energy_capacity`, `be.fluid_id`, `be.fluid_amount`, `be.fluid_capacity`
-- `be:receive_energy(amount)`, `be:extract_energy(amount)`, `be:set_fluid(fluid_id, amount_mb)`, `be:fill_fluid(fluid_id, mb)`, `be:drain_fluid(mb)`
+- `be:generate_energy(amount)` / `be:add_energy(amount)` (internal generation, bypasses `energy_max_receive`), `be:set_energy(amount)`, `be:receive_energy(amount)`, `be:extract_energy(amount)`, `be:push_energy(max_per_side?)`, `be:set_fluid(fluid_id, amount_mb)`, `be:fill_fluid(fluid_id, mb)`, `be:drain_fluid(mb)` (set `be.data.fe_rate` to customize the live `FE/t` shown in GUI energy bar tooltips!)
 - `be:get_item(slot)`, `be:set_item(slot, item_spec)`, `be:insert_item(item_spec)`, `be:extract_item(slot, count)`
 - `be:play_animation(clip_name, speed_or_opts?)` (`speed` number or `{ speed = 1.0 }`, for 3D `model_3d` blocks!), `be:stop_animation()`, `be:mark_dirty()`
 

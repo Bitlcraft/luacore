@@ -199,12 +199,12 @@ luacore.blocks.register("mini_tech:tricore_reactor", {
         inventory_slots = 2,
         energy_capacity = 5000000,
         energy_max_receive = 0,
-        energy_max_extract = 16000,
+        energy_max_extract = 64000,
         menu = "mini_tech:tricore_menu",
         default_data = {
             formed = 0, casings = 0, cube_assembled = 0, builtin_thermo = 0,
             fuel_ticks = 0, fuel_max = 1, fuel_pct = 0,
-            solar_fe = 0, nuclear_fe = 0, thermo_fe = 0
+            solar_fe = 0, nuclear_fe = 0, thermo_fe = 0, fe_rate = 0
         },
     },
     on_server_tick = function(ctx)
@@ -262,7 +262,8 @@ luacore.blocks.register("mini_tech:tricore_reactor", {
 
         local total_fe_per_tick = solar_fe + nuclear_fe + actual_thermo
         if total_fe_per_tick > 0 then
-            be:receive_energy(total_fe_per_tick * 10)
+            -- Use generate_energy (internal generation bypasses cable energy_max_receive = 0!)
+            be:generate_energy(total_fe_per_tick * 10)
             be:play_animation("active", 1.0 + math.min(1.5, total_fe_per_tick / 400.0))
         else
             be:play_animation("idle", 0.6)
@@ -271,25 +272,28 @@ luacore.blocks.register("mini_tech:tricore_reactor", {
         -- Direct Charge Slot 1 (charge any Portable Battery / Paxel / Energy Armor dropped in!)
         local charge_item = be:get_item(1)
         if charge_item and not charge_item.is_empty and charge_item.max_energy > 0 and be.energy > 0 then
-            local can_take = math.min(be.energy, 40000)
+            local can_take = math.min(be.energy, 64000)
             local accepted = charge_item:receive_energy(can_take)
             if accepted > 0 then
                 be:extract_energy(accepted)
             end
         end
 
-        -- Push FE to adjacent Charging Docks & energy machines (both at core AND at outer 3x3 ring!)
-        be:push_energy(16000)
-        for _, off in ipairs({
-            {2,0,0}, {-2,0,0}, {0,0,2}, {0,0,-2},
-            {2,-1,0}, {-2,-1,0}, {0,-1,2}, {0,-1,-2}
-        }) do
-            if be.energy <= 0 then break end
-            local nb = level:get_block(pos:offset(off[1], off[2], off[3]))
-            if nb and nb.id == "mini_tech:charging_dock" and nb.be then
-                local sent = nb.be:receive_energy(math.min(be.energy, 16000))
-                if sent > 0 then
-                    be:extract_energy(sent)
+        -- Push FE to adjacent Charging Docks & energy machines touching ANY side of the 3x3x3 structure!
+        be:push_energy(64000)
+        for dy = -1, 0 do
+            for dx = -2, 2 do
+                for dz = -2, 2 do
+                    if be.energy <= 0 then break end
+                    if math.abs(dx) == 2 or math.abs(dz) == 2 then
+                        local nb = level:get_block(pos:offset(dx, dy, dz))
+                        if nb and nb.id == "mini_tech:charging_dock" and nb.be then
+                            local sent = nb.be:receive_energy(math.min(be.energy, 64000))
+                            if sent > 0 then
+                                be:extract_energy(sent)
+                            end
+                        end
+                    end
                 end
             end
         end
@@ -299,6 +303,7 @@ luacore.blocks.register("mini_tech:tricore_reactor", {
         be.data.solar_fe = solar_fe
         be.data.nuclear_fe = nuclear_fe
         be.data.thermo_fe = actual_thermo
+        be.data.fe_rate = total_fe_per_tick
         be:mark_dirty()
     end,
 })
@@ -343,8 +348,8 @@ luacore.blocks.register("mini_tech:charging_dock", {
         tick_interval = 10,
         inventory_slots = 4,
         energy_capacity = 2000000,
-        energy_max_receive = 32000,
-        energy_max_extract = 32000,
+        energy_max_receive = 64000,
+        energy_max_extract = 64000,
         menu = "mini_tech:dock_menu",
     },
     on_server_tick = function(ctx)

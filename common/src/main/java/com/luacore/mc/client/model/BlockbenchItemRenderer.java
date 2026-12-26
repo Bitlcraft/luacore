@@ -96,7 +96,7 @@ public final class BlockbenchItemRenderer extends BlockEntityWithoutLevelRendere
         }
 
         Optional<BlockbenchModelManager.LoadedModel> loadedOpt = BlockbenchModelManager.getOrLoad(
-                "item:" + id, modelRef, animRef, texRef, emissiveRef, inline);
+                "item:" + id, modelRef, animRef, texRef, emissiveRef, inline, true);
         if (loadedOpt.isEmpty()) return;
         BlockbenchModelManager.LoadedModel loaded = loadedOpt.get();
 
