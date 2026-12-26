@@ -28,62 +28,62 @@
         8.0
       ],
       "faces": {
-        "north": {
-          "uv": [
-            1,
-            1,
-            15,
-            15
-          ],
-          "texture": 0
-        },
-        "east": {
-          "uv": [
-            1,
-            1,
-            15,
-            15
-          ],
-          "texture": 0
-        },
-        "south": {
-          "uv": [
-            1,
-            1,
-            15,
-            15
-          ],
-          "texture": 0
-        },
-        "west": {
-          "uv": [
-            1,
-            1,
-            15,
-            15
-          ],
-          "texture": 0
-        },
         "up": {
           "uv": [
-            1,
-            1,
-            15,
-            15
+            10,
+            0,
+            20,
+            10
           ],
           "texture": 0
         },
         "down": {
           "uv": [
-            1,
-            1,
-            15,
-            15
+            20,
+            0,
+            30,
+            10
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            0,
+            10,
+            10,
+            18
+          ],
+          "texture": 0
+        },
+        "north": {
+          "uv": [
+            10,
+            10,
+            20,
+            18
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            20,
+            10,
+            30,
+            18
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            30,
+            10,
+            40,
+            18
           ],
           "texture": 0
         }
       },
-      "uuid": "el_plate_main_108379"
+      "uuid": "el_plate_main_0"
     },
     {
       "name": "visor_glow",
@@ -103,287 +103,287 @@
         2.8
       ],
       "faces": {
-        "north": {
-          "uv": [
-            1,
-            17,
-            15,
-            31
-          ],
-          "texture": 0
-        },
-        "east": {
-          "uv": [
-            1,
-            17,
-            15,
-            31
-          ],
-          "texture": 0
-        },
-        "south": {
-          "uv": [
-            1,
-            17,
-            15,
-            31
-          ],
-          "texture": 0
-        },
-        "west": {
-          "uv": [
-            1,
-            17,
-            15,
-            31
-          ],
-          "texture": 0
-        },
         "up": {
           "uv": [
-            1,
-            17,
-            15,
-            31
+            41,
+            0,
+            49,
+            1
           ],
           "texture": 0
         },
         "down": {
           "uv": [
+            49,
+            0,
+            57,
+            1
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            40,
             1,
-            17,
-            15,
-            31
+            41,
+            3
+          ],
+          "texture": 0
+        },
+        "north": {
+          "uv": [
+            41,
+            1,
+            49,
+            3
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            49,
+            1,
+            50,
+            3
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            50,
+            1,
+            58,
+            3
           ],
           "texture": 0
         }
       },
-      "uuid": "el_visor_glow_582438"
+      "uuid": "el_visor_glow_1"
     },
     {
       "name": "arc_core",
       "from": [
         6.5,
         6.5,
-        12.6
+        12.5
       ],
       "to": [
         9.5,
         9.5,
-        13.8
+        14
       ],
       "origin": [
         8.0,
         8.0,
-        13.2
+        13.25
       ],
       "faces": {
-        "north": {
-          "uv": [
-            17,
-            17,
-            31,
-            31
-          ],
-          "texture": 0
-        },
-        "east": {
-          "uv": [
-            17,
-            17,
-            31,
-            31
-          ],
-          "texture": 0
-        },
-        "south": {
-          "uv": [
-            17,
-            17,
-            31,
-            31
-          ],
-          "texture": 0
-        },
-        "west": {
-          "uv": [
-            17,
-            17,
-            31,
-            31
-          ],
-          "texture": 0
-        },
         "up": {
           "uv": [
-            17,
-            17,
-            31,
-            31
+            2,
+            18,
+            5,
+            20
           ],
           "texture": 0
         },
         "down": {
           "uv": [
-            17,
-            17,
-            31,
-            31
+            5,
+            18,
+            8,
+            20
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            0,
+            20,
+            2,
+            23
+          ],
+          "texture": 0
+        },
+        "north": {
+          "uv": [
+            2,
+            20,
+            5,
+            23
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            5,
+            20,
+            7,
+            23
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            7,
+            20,
+            10,
+            23
           ],
           "texture": 0
         }
       },
-      "uuid": "el_arc_core_636410"
+      "uuid": "el_arc_core_2"
     },
     {
       "name": "pauldron_l",
       "from": [
-        1.2,
+        1,
         8.5,
         4.5
       ],
       "to": [
-        3.4,
-        12.2,
+        3.5,
+        12.5,
         11.5
       ],
       "origin": [
-        2.3,
-        10.35,
+        2.25,
+        10.5,
         8.0
       ],
       "faces": {
-        "north": {
-          "uv": [
-            17,
-            1,
-            31,
-            15
-          ],
-          "texture": 0
-        },
-        "east": {
-          "uv": [
-            17,
-            1,
-            31,
-            15
-          ],
-          "texture": 0
-        },
-        "south": {
-          "uv": [
-            17,
-            1,
-            31,
-            15
-          ],
-          "texture": 0
-        },
-        "west": {
-          "uv": [
-            17,
-            1,
-            31,
-            15
-          ],
-          "texture": 0
-        },
         "up": {
           "uv": [
             17,
-            1,
-            31,
-            15
+            18,
+            19,
+            25
           ],
           "texture": 0
         },
         "down": {
           "uv": [
+            19,
+            18,
+            21,
+            25
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            10,
+            25,
             17,
-            1,
-            31,
-            15
+            29
+          ],
+          "texture": 0
+        },
+        "north": {
+          "uv": [
+            17,
+            25,
+            19,
+            29
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            19,
+            25,
+            26,
+            29
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            26,
+            25,
+            28,
+            29
           ],
           "texture": 0
         }
       },
-      "uuid": "el_pauldron_l_127226"
+      "uuid": "el_pauldron_l_3"
     },
     {
       "name": "pauldron_r",
       "from": [
-        12.6,
+        12.5,
         8.5,
         4.5
       ],
       "to": [
-        14.8,
-        12.2,
+        15,
+        12.5,
         11.5
       ],
       "origin": [
-        13.7,
-        10.35,
+        13.75,
+        10.5,
         8.0
       ],
       "faces": {
-        "north": {
-          "uv": [
-            17,
-            1,
-            31,
-            15
-          ],
-          "texture": 0
-        },
-        "east": {
-          "uv": [
-            17,
-            1,
-            31,
-            15
-          ],
-          "texture": 0
-        },
-        "south": {
-          "uv": [
-            17,
-            1,
-            31,
-            15
-          ],
-          "texture": 0
-        },
-        "west": {
-          "uv": [
-            17,
-            1,
-            31,
-            15
-          ],
-          "texture": 0
-        },
         "up": {
           "uv": [
-            17,
-            1,
-            31,
-            15
+            35,
+            18,
+            37,
+            25
           ],
           "texture": 0
         },
         "down": {
           "uv": [
-            17,
-            1,
-            31,
-            15
+            37,
+            18,
+            39,
+            25
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            28,
+            25,
+            35,
+            29
+          ],
+          "texture": 0
+        },
+        "north": {
+          "uv": [
+            35,
+            25,
+            37,
+            29
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            37,
+            25,
+            44,
+            29
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            44,
+            25,
+            46,
+            29
           ],
           "texture": 0
         }
       },
-      "uuid": "el_pauldron_r_648975"
+      "uuid": "el_pauldron_r_4"
     }
   ],
   "outliner": [
@@ -395,11 +395,11 @@
         8
       ],
       "children": [
-        "el_plate_main_108379",
-        "el_visor_glow_582438",
-        "el_arc_core_636410",
-        "el_pauldron_l_127226",
-        "el_pauldron_r_648975"
+        "el_plate_main_0",
+        "el_visor_glow_1",
+        "el_arc_core_2",
+        "el_pauldron_l_3",
+        "el_pauldron_r_4"
       ]
     }
   ],
@@ -407,7 +407,7 @@
     {
       "name": "energy_armor.png",
       "id": "0",
-      "source": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAACkElEQVR4nOWYTWgTURDH/zs8gvgBCkWhoqcKEkKIPaoYkSiCKNXDFj2IeKlI7UEMeJAqRURo8VCLKHiQImJz0CAoqEGaoiJSSpCylAqh1J4kiAdNqxcluzSNn0nevDSbzO+wk7ePX3Z3duZlN9b6jW0/wKBlQytHx9xHxfJPtk6xfFXY7D5wTEsefXzPjafOXtLyb17zvIg94MZuexOGEh+K8+XGmcQ5N/Yd36l1/N7hl14CCjiZ1+AwmnrC8qfH7gN23IuLlBuXsGZdoKrjpdNe5ajSncHI9opkbrJ+Z0XgK8Kxg7idnHLjIuXGb+6O/3FB1aKqvbhKk1QNC99XuXd2cCiOnu7+4v5yYxMoNAnR6FZ+C5QymXj+yzhk74WfMdYC9cDEGqCLgg8wsQYYb4FGw3gLhHze86ZQaJI1wFgLBGvwO78ca4CRFnAMP+E1AgThWNJfhy30PWUloDd0lHUC264ssPxvAxmWrwqbxPl9WrJ99ZkbLxy+ruVffnjGjR13jmj5yRMP3NgZ3aLlj6TfLy2C9jRYOPmLvC8YTrH03LyeRxAOQTgE4RCEQxAOQTgE4RCEQxAOQTgE4RCEY0l/HbYi+4OsBEQCOdYJjOfXsvyZt59ZvipsYh3tWnIqOeHGntN6/uANz99zSM9/8cjzQ+27tPzJibGl/wNmsrw76ThZlj83+4nlz2YdLY8gHIJwCMJR8BG3+vPFz13xlRXPNVUFtCChNdc0CcjB1pprihbo+k9pmyx7X1fAcqPgQ96l/v5QE44FZVXAyKvVNT8Gwcd07vgiswXCNSj1f2FJfx22NreFWQlodAjCIQiHIByCcAjCIQiHIByCcAjCIQiHIByCcAjCIQiH6n0C9eYnnnX4e2OitjUAAAAASUVORK5CYII=",
+      "source": "data:image/png;base64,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",
       "uv_width": 64,
       "uv_height": 64
     }

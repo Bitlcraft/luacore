@@ -6,8 +6,8 @@
   },
   "name": "charging_dock",
   "resolution": {
-    "width": 64,
-    "height": 64
+    "width": 128,
+    "height": 128
   },
   "elements": [
     {
@@ -28,62 +28,62 @@
         8.0
       ],
       "faces": {
-        "north": {
-          "uv": [
-            1,
-            1,
-            15,
-            15
-          ],
-          "texture": 0
-        },
-        "east": {
-          "uv": [
-            1,
-            1,
-            15,
-            15
-          ],
-          "texture": 0
-        },
-        "south": {
-          "uv": [
-            1,
-            1,
-            15,
-            15
-          ],
-          "texture": 0
-        },
-        "west": {
-          "uv": [
-            1,
-            1,
-            15,
-            15
-          ],
-          "texture": 0
-        },
         "up": {
           "uv": [
-            1,
-            1,
-            15,
-            15
+            16,
+            0,
+            32,
+            16
           ],
           "texture": 0
         },
         "down": {
           "uv": [
-            1,
-            1,
-            15,
-            15
+            32,
+            0,
+            48,
+            16
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            0,
+            16,
+            16,
+            19
+          ],
+          "texture": 0
+        },
+        "north": {
+          "uv": [
+            16,
+            16,
+            32,
+            19
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            32,
+            16,
+            48,
+            19
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            48,
+            16,
+            64,
+            19
           ],
           "texture": 0
         }
       },
-      "uuid": "el_base_slab_667936"
+      "uuid": "el_base_slab_0"
     },
     {
       "name": "charge_plate",
@@ -103,62 +103,62 @@
         8.0
       ],
       "faces": {
-        "north": {
-          "uv": [
-            1,
-            17,
-            15,
-            31
-          ],
-          "texture": 0
-        },
-        "east": {
-          "uv": [
-            1,
-            17,
-            15,
-            31
-          ],
-          "texture": 0
-        },
-        "south": {
-          "uv": [
-            1,
-            17,
-            15,
-            31
-          ],
-          "texture": 0
-        },
-        "west": {
-          "uv": [
-            1,
-            17,
-            15,
-            31
-          ],
-          "texture": 0
-        },
         "up": {
           "uv": [
-            1,
-            17,
-            15,
-            31
+            76,
+            0,
+            88,
+            12
           ],
           "texture": 0
         },
         "down": {
           "uv": [
-            1,
-            17,
-            15,
-            31
+            88,
+            0,
+            100,
+            12
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            64,
+            12,
+            76,
+            13
+          ],
+          "texture": 0
+        },
+        "north": {
+          "uv": [
+            76,
+            12,
+            88,
+            13
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            88,
+            12,
+            100,
+            13
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            100,
+            12,
+            112,
+            13
           ],
           "texture": 0
         }
       },
-      "uuid": "el_charge_plate_254559"
+      "uuid": "el_charge_plate_1"
     },
     {
       "name": "center_coil",
@@ -169,71 +169,71 @@
       ],
       "to": [
         11,
-        4.8,
+        5,
         11
       ],
       "origin": [
         8.0,
-        4.4,
+        4.5,
         8.0
       ],
       "faces": {
-        "north": {
-          "uv": [
-            49,
-            33,
-            63,
-            47
-          ],
-          "texture": 0
-        },
-        "east": {
-          "uv": [
-            49,
-            33,
-            63,
-            47
-          ],
-          "texture": 0
-        },
-        "south": {
-          "uv": [
-            49,
-            33,
-            63,
-            47
-          ],
-          "texture": 0
-        },
-        "west": {
-          "uv": [
-            49,
-            33,
-            63,
-            47
-          ],
-          "texture": 0
-        },
         "up": {
           "uv": [
-            49,
-            33,
-            63,
-            47
+            6,
+            19,
+            12,
+            25
           ],
           "texture": 0
         },
         "down": {
           "uv": [
-            49,
-            33,
-            63,
-            47
+            12,
+            19,
+            18,
+            25
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            0,
+            25,
+            6,
+            26
+          ],
+          "texture": 0
+        },
+        "north": {
+          "uv": [
+            6,
+            25,
+            12,
+            26
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            12,
+            25,
+            18,
+            26
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            18,
+            25,
+            24,
+            26
           ],
           "texture": 0
         }
       },
-      "uuid": "el_center_coil_945545"
+      "uuid": "el_center_coil_2"
     },
     {
       "name": "pylon_nw",
@@ -243,72 +243,72 @@
         0.5
       ],
       "to": [
-        3,
+        3.5,
         11,
-        3
+        3.5
       ],
       "origin": [
-        1.75,
+        2.0,
         7.0,
-        1.75
+        2.0
       ],
       "faces": {
-        "north": {
-          "uv": [
-            17,
-            1,
-            31,
-            15
-          ],
-          "texture": 0
-        },
-        "east": {
-          "uv": [
-            17,
-            1,
-            31,
-            15
-          ],
-          "texture": 0
-        },
-        "south": {
-          "uv": [
-            17,
-            1,
-            31,
-            15
-          ],
-          "texture": 0
-        },
-        "west": {
-          "uv": [
-            17,
-            1,
-            31,
-            15
-          ],
-          "texture": 0
-        },
         "up": {
           "uv": [
-            17,
-            1,
-            31,
-            15
+            27,
+            19,
+            30,
+            22
           ],
           "texture": 0
         },
         "down": {
           "uv": [
-            17,
-            1,
-            31,
-            15
+            30,
+            19,
+            33,
+            22
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            24,
+            22,
+            27,
+            30
+          ],
+          "texture": 0
+        },
+        "north": {
+          "uv": [
+            27,
+            22,
+            30,
+            30
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            30,
+            22,
+            33,
+            30
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            33,
+            22,
+            36,
+            30
           ],
           "texture": 0
         }
       },
-      "uuid": "el_pylon_nw_525539",
+      "uuid": "el_pylon_nw_3",
       "rotation": [
         0,
         0,
@@ -318,77 +318,77 @@
     {
       "name": "pylon_ne",
       "from": [
-        13,
+        12.5,
         3,
         0.5
       ],
       "to": [
         15.5,
         11,
-        3
+        3.5
       ],
       "origin": [
-        14.25,
+        14.0,
         7.0,
-        1.75
+        2.0
       ],
       "faces": {
-        "north": {
-          "uv": [
-            17,
-            1,
-            31,
-            15
-          ],
-          "texture": 0
-        },
-        "east": {
-          "uv": [
-            17,
-            1,
-            31,
-            15
-          ],
-          "texture": 0
-        },
-        "south": {
-          "uv": [
-            17,
-            1,
-            31,
-            15
-          ],
-          "texture": 0
-        },
-        "west": {
-          "uv": [
-            17,
-            1,
-            31,
-            15
-          ],
-          "texture": 0
-        },
         "up": {
           "uv": [
-            17,
-            1,
-            31,
-            15
+            39,
+            19,
+            42,
+            22
           ],
           "texture": 0
         },
         "down": {
           "uv": [
-            17,
-            1,
-            31,
-            15
+            42,
+            19,
+            45,
+            22
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            36,
+            22,
+            39,
+            30
+          ],
+          "texture": 0
+        },
+        "north": {
+          "uv": [
+            39,
+            22,
+            42,
+            30
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            42,
+            22,
+            45,
+            30
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            45,
+            22,
+            48,
+            30
           ],
           "texture": 0
         }
       },
-      "uuid": "el_pylon_ne_285432",
+      "uuid": "el_pylon_ne_4",
       "rotation": [
         0,
         0,
@@ -400,75 +400,75 @@
       "from": [
         0.5,
         3,
-        13
+        12.5
       ],
       "to": [
-        3,
+        3.5,
         11,
         15.5
       ],
       "origin": [
-        1.75,
+        2.0,
         7.0,
-        14.25
+        14.0
       ],
       "faces": {
-        "north": {
-          "uv": [
-            17,
-            1,
-            31,
-            15
-          ],
-          "texture": 0
-        },
-        "east": {
-          "uv": [
-            17,
-            1,
-            31,
-            15
-          ],
-          "texture": 0
-        },
-        "south": {
-          "uv": [
-            17,
-            1,
-            31,
-            15
-          ],
-          "texture": 0
-        },
-        "west": {
-          "uv": [
-            17,
-            1,
-            31,
-            15
-          ],
-          "texture": 0
-        },
         "up": {
           "uv": [
-            17,
-            1,
-            31,
-            15
+            51,
+            19,
+            54,
+            22
           ],
           "texture": 0
         },
         "down": {
           "uv": [
-            17,
-            1,
-            31,
-            15
+            54,
+            19,
+            57,
+            22
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            48,
+            22,
+            51,
+            30
+          ],
+          "texture": 0
+        },
+        "north": {
+          "uv": [
+            51,
+            22,
+            54,
+            30
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            54,
+            22,
+            57,
+            30
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            57,
+            22,
+            60,
+            30
           ],
           "texture": 0
         }
       },
-      "uuid": "el_pylon_sw_647151",
+      "uuid": "el_pylon_sw_5",
       "rotation": [
         0,
         0,
@@ -478,9 +478,9 @@
     {
       "name": "pylon_se",
       "from": [
-        13,
+        12.5,
         3,
-        13
+        12.5
       ],
       "to": [
         15.5,
@@ -488,67 +488,67 @@
         15.5
       ],
       "origin": [
-        14.25,
+        14.0,
         7.0,
-        14.25
+        14.0
       ],
       "faces": {
-        "north": {
-          "uv": [
-            17,
-            1,
-            31,
-            15
-          ],
-          "texture": 0
-        },
-        "east": {
-          "uv": [
-            17,
-            1,
-            31,
-            15
-          ],
-          "texture": 0
-        },
-        "south": {
-          "uv": [
-            17,
-            1,
-            31,
-            15
-          ],
-          "texture": 0
-        },
-        "west": {
-          "uv": [
-            17,
-            1,
-            31,
-            15
-          ],
-          "texture": 0
-        },
         "up": {
           "uv": [
-            17,
-            1,
-            31,
-            15
+            63,
+            19,
+            66,
+            22
           ],
           "texture": 0
         },
         "down": {
           "uv": [
-            17,
-            1,
-            31,
-            15
+            66,
+            19,
+            69,
+            22
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            60,
+            22,
+            63,
+            30
+          ],
+          "texture": 0
+        },
+        "north": {
+          "uv": [
+            63,
+            22,
+            66,
+            30
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            66,
+            22,
+            69,
+            30
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            69,
+            22,
+            72,
+            30
           ],
           "texture": 0
         }
       },
-      "uuid": "el_pylon_se_504345",
+      "uuid": "el_pylon_se_6",
       "rotation": [
         0,
         0,
@@ -563,229 +563,229 @@
         1
       ],
       "to": [
-        2.5,
+        3,
         12.5,
-        2.5
+        3
       ],
       "origin": [
-        1.75,
+        2.0,
         11.5,
-        1.75
+        2.0
       ],
       "faces": {
-        "north": {
-          "uv": [
-            17,
-            17,
-            31,
-            31
-          ],
-          "texture": 0
-        },
-        "east": {
-          "uv": [
-            17,
-            17,
-            31,
-            31
-          ],
-          "texture": 0
-        },
-        "south": {
-          "uv": [
-            17,
-            17,
-            31,
-            31
-          ],
-          "texture": 0
-        },
-        "west": {
-          "uv": [
-            17,
-            17,
-            31,
-            31
-          ],
-          "texture": 0
-        },
         "up": {
           "uv": [
-            17,
-            17,
-            31,
-            31
+            74,
+            19,
+            76,
+            21
           ],
           "texture": 0
         },
         "down": {
           "uv": [
-            17,
-            17,
-            31,
-            31
+            76,
+            19,
+            78,
+            21
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            72,
+            21,
+            74,
+            23
+          ],
+          "texture": 0
+        },
+        "north": {
+          "uv": [
+            74,
+            21,
+            76,
+            23
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            76,
+            21,
+            78,
+            23
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            78,
+            21,
+            80,
+            23
           ],
           "texture": 0
         }
       },
-      "uuid": "el_tip_nw_846264"
+      "uuid": "el_tip_nw_7"
     },
     {
       "name": "tip_ne",
       "from": [
-        13.5,
+        13,
         10.5,
         1
       ],
       "to": [
         15,
         12.5,
-        2.5
+        3
       ],
       "origin": [
-        14.25,
+        14.0,
         11.5,
-        1.75
+        2.0
       ],
       "faces": {
-        "north": {
-          "uv": [
-            17,
-            17,
-            31,
-            31
-          ],
-          "texture": 0
-        },
-        "east": {
-          "uv": [
-            17,
-            17,
-            31,
-            31
-          ],
-          "texture": 0
-        },
-        "south": {
-          "uv": [
-            17,
-            17,
-            31,
-            31
-          ],
-          "texture": 0
-        },
-        "west": {
-          "uv": [
-            17,
-            17,
-            31,
-            31
-          ],
-          "texture": 0
-        },
         "up": {
           "uv": [
-            17,
-            17,
-            31,
-            31
+            82,
+            19,
+            84,
+            21
           ],
           "texture": 0
         },
         "down": {
           "uv": [
-            17,
-            17,
-            31,
-            31
+            84,
+            19,
+            86,
+            21
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            80,
+            21,
+            82,
+            23
+          ],
+          "texture": 0
+        },
+        "north": {
+          "uv": [
+            82,
+            21,
+            84,
+            23
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            84,
+            21,
+            86,
+            23
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            86,
+            21,
+            88,
+            23
           ],
           "texture": 0
         }
       },
-      "uuid": "el_tip_ne_144715"
+      "uuid": "el_tip_ne_8"
     },
     {
       "name": "tip_sw",
       "from": [
         1,
         10.5,
-        13.5
+        13
       ],
       "to": [
-        2.5,
+        3,
         12.5,
         15
       ],
       "origin": [
-        1.75,
+        2.0,
         11.5,
-        14.25
+        14.0
       ],
       "faces": {
-        "north": {
-          "uv": [
-            17,
-            17,
-            31,
-            31
-          ],
-          "texture": 0
-        },
-        "east": {
-          "uv": [
-            17,
-            17,
-            31,
-            31
-          ],
-          "texture": 0
-        },
-        "south": {
-          "uv": [
-            17,
-            17,
-            31,
-            31
-          ],
-          "texture": 0
-        },
-        "west": {
-          "uv": [
-            17,
-            17,
-            31,
-            31
-          ],
-          "texture": 0
-        },
         "up": {
           "uv": [
-            17,
-            17,
-            31,
-            31
+            90,
+            19,
+            92,
+            21
           ],
           "texture": 0
         },
         "down": {
           "uv": [
-            17,
-            17,
-            31,
-            31
+            92,
+            19,
+            94,
+            21
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            88,
+            21,
+            90,
+            23
+          ],
+          "texture": 0
+        },
+        "north": {
+          "uv": [
+            90,
+            21,
+            92,
+            23
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            92,
+            21,
+            94,
+            23
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            94,
+            21,
+            96,
+            23
           ],
           "texture": 0
         }
       },
-      "uuid": "el_tip_sw_400312"
+      "uuid": "el_tip_sw_9"
     },
     {
       "name": "tip_se",
       "from": [
-        13.5,
+        13,
         10.5,
-        13.5
+        13
       ],
       "to": [
         15,
@@ -793,67 +793,67 @@
         15
       ],
       "origin": [
-        14.25,
+        14.0,
         11.5,
-        14.25
+        14.0
       ],
       "faces": {
-        "north": {
-          "uv": [
-            17,
-            17,
-            31,
-            31
-          ],
-          "texture": 0
-        },
-        "east": {
-          "uv": [
-            17,
-            17,
-            31,
-            31
-          ],
-          "texture": 0
-        },
-        "south": {
-          "uv": [
-            17,
-            17,
-            31,
-            31
-          ],
-          "texture": 0
-        },
-        "west": {
-          "uv": [
-            17,
-            17,
-            31,
-            31
-          ],
-          "texture": 0
-        },
         "up": {
           "uv": [
-            17,
-            17,
-            31,
-            31
+            98,
+            19,
+            100,
+            21
           ],
           "texture": 0
         },
         "down": {
           "uv": [
-            17,
-            17,
-            31,
-            31
+            100,
+            19,
+            102,
+            21
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            96,
+            21,
+            98,
+            23
+          ],
+          "texture": 0
+        },
+        "north": {
+          "uv": [
+            98,
+            21,
+            100,
+            23
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            100,
+            21,
+            102,
+            23
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            102,
+            21,
+            104,
+            23
           ],
           "texture": 0
         }
       },
-      "uuid": "el_tip_se_169329"
+      "uuid": "el_tip_se_10"
     },
     {
       "name": "holo_n",
@@ -864,296 +864,296 @@
       ],
       "to": [
         13,
-        12.5,
-        4.5
+        13,
+        5
       ],
       "origin": [
         8,
-        11.75,
+        12,
         8
       ],
       "faces": {
-        "north": {
-          "uv": [
-            1,
-            17,
-            15,
-            31
-          ],
-          "texture": 0
-        },
-        "east": {
-          "uv": [
-            1,
-            17,
-            15,
-            31
-          ],
-          "texture": 0
-        },
-        "south": {
-          "uv": [
-            1,
-            17,
-            15,
-            31
-          ],
-          "texture": 0
-        },
-        "west": {
-          "uv": [
-            1,
-            17,
-            15,
-            31
-          ],
-          "texture": 0
-        },
         "up": {
           "uv": [
-            1,
-            17,
-            15,
-            31
+            106,
+            19,
+            116,
+            21
           ],
           "texture": 0
         },
         "down": {
           "uv": [
-            1,
-            17,
-            15,
-            31
+            116,
+            19,
+            126,
+            21
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            104,
+            21,
+            106,
+            23
+          ],
+          "texture": 0
+        },
+        "north": {
+          "uv": [
+            106,
+            21,
+            116,
+            23
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            116,
+            21,
+            118,
+            23
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            118,
+            21,
+            128,
+            23
           ],
           "texture": 0
         }
       },
-      "uuid": "el_holo_n_903605"
+      "uuid": "el_holo_n_11"
     },
     {
       "name": "holo_s",
       "from": [
         3,
         11,
-        11.5
+        11
       ],
       "to": [
         13,
-        12.5,
+        13,
         13
       ],
       "origin": [
         8,
-        11.75,
+        12,
         8
       ],
       "faces": {
-        "north": {
-          "uv": [
-            1,
-            17,
-            15,
-            31
-          ],
-          "texture": 0
-        },
-        "east": {
-          "uv": [
-            1,
-            17,
-            15,
-            31
-          ],
-          "texture": 0
-        },
-        "south": {
-          "uv": [
-            1,
-            17,
-            15,
-            31
-          ],
-          "texture": 0
-        },
-        "west": {
-          "uv": [
-            1,
-            17,
-            15,
-            31
-          ],
-          "texture": 0
-        },
         "up": {
           "uv": [
-            1,
-            17,
-            15,
-            31
+            2,
+            30,
+            12,
+            32
           ],
           "texture": 0
         },
         "down": {
           "uv": [
-            1,
-            17,
-            15,
-            31
+            12,
+            30,
+            22,
+            32
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            0,
+            32,
+            2,
+            34
+          ],
+          "texture": 0
+        },
+        "north": {
+          "uv": [
+            2,
+            32,
+            12,
+            34
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            12,
+            32,
+            14,
+            34
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            14,
+            32,
+            24,
+            34
           ],
           "texture": 0
         }
       },
-      "uuid": "el_holo_s_109240"
+      "uuid": "el_holo_s_12"
     },
     {
       "name": "holo_w",
       "from": [
         3,
         11,
-        4.5
+        5
       ],
       "to": [
-        4.5,
-        12.5,
-        11.5
+        5,
+        13,
+        11
       ],
       "origin": [
         8,
-        11.75,
+        12,
         8
       ],
       "faces": {
-        "north": {
-          "uv": [
-            1,
-            17,
-            15,
-            31
-          ],
-          "texture": 0
-        },
-        "east": {
-          "uv": [
-            1,
-            17,
-            15,
-            31
-          ],
-          "texture": 0
-        },
-        "south": {
-          "uv": [
-            1,
-            17,
-            15,
-            31
-          ],
-          "texture": 0
-        },
-        "west": {
-          "uv": [
-            1,
-            17,
-            15,
-            31
-          ],
-          "texture": 0
-        },
         "up": {
           "uv": [
-            1,
-            17,
-            15,
-            31
+            30,
+            30,
+            32,
+            36
           ],
           "texture": 0
         },
         "down": {
           "uv": [
-            1,
-            17,
-            15,
-            31
+            32,
+            30,
+            34,
+            36
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            24,
+            36,
+            30,
+            38
+          ],
+          "texture": 0
+        },
+        "north": {
+          "uv": [
+            30,
+            36,
+            32,
+            38
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            32,
+            36,
+            38,
+            38
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            38,
+            36,
+            40,
+            38
           ],
           "texture": 0
         }
       },
-      "uuid": "el_holo_w_161441"
+      "uuid": "el_holo_w_13"
     },
     {
       "name": "holo_e",
       "from": [
-        11.5,
         11,
-        4.5
+        11,
+        5
       ],
       "to": [
         13,
-        12.5,
-        11.5
+        13,
+        11
       ],
       "origin": [
         8,
-        11.75,
+        12,
         8
       ],
       "faces": {
-        "north": {
-          "uv": [
-            1,
-            17,
-            15,
-            31
-          ],
-          "texture": 0
-        },
-        "east": {
-          "uv": [
-            1,
-            17,
-            15,
-            31
-          ],
-          "texture": 0
-        },
-        "south": {
-          "uv": [
-            1,
-            17,
-            15,
-            31
-          ],
-          "texture": 0
-        },
-        "west": {
-          "uv": [
-            1,
-            17,
-            15,
-            31
-          ],
-          "texture": 0
-        },
         "up": {
           "uv": [
-            1,
-            17,
-            15,
-            31
+            46,
+            30,
+            48,
+            36
           ],
           "texture": 0
         },
         "down": {
           "uv": [
-            1,
-            17,
-            15,
-            31
+            48,
+            30,
+            50,
+            36
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            40,
+            36,
+            46,
+            38
+          ],
+          "texture": 0
+        },
+        "north": {
+          "uv": [
+            46,
+            36,
+            48,
+            38
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            48,
+            36,
+            54,
+            38
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            54,
+            36,
+            56,
+            38
           ],
           "texture": 0
         }
       },
-      "uuid": "el_holo_e_42204"
+      "uuid": "el_holo_e_14"
     }
   ],
   "outliner": [
@@ -1165,31 +1165,31 @@
         8
       ],
       "children": [
-        "el_base_slab_667936",
-        "el_charge_plate_254559",
-        "el_center_coil_945545",
-        "el_pylon_nw_525539",
-        "el_pylon_ne_285432",
-        "el_pylon_sw_647151",
-        "el_pylon_se_504345",
-        "el_tip_nw_846264",
-        "el_tip_ne_144715",
-        "el_tip_sw_400312",
-        "el_tip_se_169329"
+        "el_base_slab_0",
+        "el_charge_plate_1",
+        "el_center_coil_2",
+        "el_pylon_nw_3",
+        "el_pylon_ne_4",
+        "el_pylon_sw_5",
+        "el_pylon_se_6",
+        "el_tip_nw_7",
+        "el_tip_ne_8",
+        "el_tip_sw_9",
+        "el_tip_se_10"
       ]
     },
     {
       "name": "holo_ring",
       "origin": [
         8,
-        11.75,
+        12,
         8
       ],
       "children": [
-        "el_holo_n_903605",
-        "el_holo_s_109240",
-        "el_holo_w_161441",
-        "el_holo_e_42204"
+        "el_holo_n_11",
+        "el_holo_s_12",
+        "el_holo_w_13",
+        "el_holo_e_14"
       ]
     }
   ],
@@ -1197,9 +1197,9 @@
     {
       "name": "charging_dock.png",
       "id": "0",
-      "source": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAACkElEQVR4nOWYTWgTURDH/zs8gvgBCkWhoqcKEkKIPaoYkSiCKNXDFj2IeKlI7UEMeJAqRURo8VCLKHiQImJz0CAoqEGaoiJSSpCylAqh1J4kiAdNqxcluzSNn0nevDSbzO+wk7ePX3Z3duZlN9b6jW0/wKBlQytHx9xHxfJPtk6xfFXY7D5wTEsefXzPjafOXtLyb17zvIg94MZuexOGEh+K8+XGmcQ5N/Yd36l1/N7hl14CCjiZ1+AwmnrC8qfH7gN23IuLlBuXsGZdoKrjpdNe5ajSncHI9opkbrJ+Z0XgK8Kxg7idnHLjIuXGb+6O/3FB1aKqvbhKk1QNC99XuXd2cCiOnu7+4v5yYxMoNAnR6FZ+C5QymXj+yzhk74WfMdYC9cDEGqCLgg8wsQYYb4FGw3gLhHze86ZQaJI1wFgLBGvwO78ca4CRFnAMP+E1AgThWNJfhy30PWUloDd0lHUC264ssPxvAxmWrwqbxPl9WrJ99ZkbLxy+ruVffnjGjR13jmj5yRMP3NgZ3aLlj6TfLy2C9jRYOPmLvC8YTrH03LyeRxAOQTgE4RCEQxAOQTgE4RCEQxAOQTgE4RCEY0l/HbYi+4OsBEQCOdYJjOfXsvyZt59ZvipsYh3tWnIqOeHGntN6/uANz99zSM9/8cjzQ+27tPzJibGl/wNmsrw76ThZlj83+4nlz2YdLY8gHIJwCMJR8BG3+vPFz13xlRXPNVUFtCChNdc0CcjB1pprihbo+k9pmyx7X1fAcqPgQ96l/v5QE44FZVXAyKvVNT8Gwcd07vgiswXCNSj1f2FJfx22NreFWQlodAjCIQiHIByCcAjCIQiHIByCcAjCIQiHIByCcAjCIQiH6n0C9eYnnnX4e2OitjUAAAAASUVORK5CYII=",
-      "uv_width": 64,
-      "uv_height": 64
+      "source": "data:image/png;base64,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",
+      "uv_width": 128,
+      "uv_height": 128
     }
   ],
   "animations": [

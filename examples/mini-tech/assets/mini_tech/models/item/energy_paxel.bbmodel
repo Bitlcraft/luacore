@@ -13,14 +13,14 @@
     {
       "name": "handle",
       "from": [
-        7.1,
+        7,
         1,
-        7.1
+        7
       ],
       "to": [
-        8.9,
+        9,
         13,
-        8.9
+        9
       ],
       "origin": [
         8.0,
@@ -28,224 +28,224 @@
         8.0
       ],
       "faces": {
-        "north": {
-          "uv": [
-            1,
-            1,
-            15,
-            15
-          ],
-          "texture": 0
-        },
-        "east": {
-          "uv": [
-            1,
-            1,
-            15,
-            15
-          ],
-          "texture": 0
-        },
-        "south": {
-          "uv": [
-            1,
-            1,
-            15,
-            15
-          ],
-          "texture": 0
-        },
-        "west": {
-          "uv": [
-            1,
-            1,
-            15,
-            15
-          ],
-          "texture": 0
-        },
         "up": {
           "uv": [
-            1,
-            1,
-            15,
-            15
+            2,
+            0,
+            4,
+            2
           ],
           "texture": 0
         },
         "down": {
           "uv": [
-            1,
-            1,
-            15,
-            15
+            4,
+            0,
+            6,
+            2
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            0,
+            2,
+            2,
+            14
+          ],
+          "texture": 0
+        },
+        "north": {
+          "uv": [
+            2,
+            2,
+            4,
+            14
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            4,
+            2,
+            6,
+            14
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            6,
+            2,
+            8,
+            14
           ],
           "texture": 0
         }
       },
-      "uuid": "el_handle_391255"
+      "uuid": "el_handle_0"
     },
     {
       "name": "pommel",
       "from": [
-        6.6,
-        0.2,
-        6.6
+        6.5,
+        0,
+        6.5
       ],
       "to": [
-        9.4,
-        2.0,
-        9.4
+        9.5,
+        2,
+        9.5
       ],
       "origin": [
         8.0,
-        1.1,
+        1.0,
         8.0
       ],
       "faces": {
+        "up": {
+          "uv": [
+            11,
+            0,
+            14,
+            3
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            14,
+            0,
+            17,
+            3
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            8,
+            3,
+            11,
+            5
+          ],
+          "texture": 0
+        },
         "north": {
           "uv": [
-            17,
-            1,
-            31,
-            15
+            11,
+            3,
+            14,
+            5
           ],
           "texture": 0
         },
         "east": {
           "uv": [
+            14,
+            3,
             17,
-            1,
-            31,
-            15
+            5
           ],
           "texture": 0
         },
         "south": {
           "uv": [
             17,
-            1,
-            31,
-            15
-          ],
-          "texture": 0
-        },
-        "west": {
-          "uv": [
-            17,
-            1,
-            31,
-            15
-          ],
-          "texture": 0
-        },
-        "up": {
-          "uv": [
-            17,
-            1,
-            31,
-            15
-          ],
-          "texture": 0
-        },
-        "down": {
-          "uv": [
-            17,
-            1,
-            31,
-            15
+            3,
+            20,
+            5
           ],
           "texture": 0
         }
       },
-      "uuid": "el_pommel_970991"
+      "uuid": "el_pommel_1"
     },
     {
       "name": "energy_grip",
       "from": [
-        6.9,
-        4.0,
-        6.9
+        6.8,
+        4,
+        6.8
       ],
       "to": [
-        9.1,
-        7.2,
-        9.1
+        9.2,
+        7,
+        9.2
       ],
       "origin": [
         8.0,
-        5.6,
+        5.5,
         8.0
       ],
       "faces": {
-        "north": {
-          "uv": [
-            1,
-            17,
-            15,
-            31
-          ],
-          "texture": 0
-        },
-        "east": {
-          "uv": [
-            1,
-            17,
-            15,
-            31
-          ],
-          "texture": 0
-        },
-        "south": {
-          "uv": [
-            1,
-            17,
-            15,
-            31
-          ],
-          "texture": 0
-        },
-        "west": {
-          "uv": [
-            1,
-            17,
-            15,
-            31
-          ],
-          "texture": 0
-        },
         "up": {
           "uv": [
-            1,
-            17,
-            15,
-            31
+            22,
+            0,
+            24,
+            2
           ],
           "texture": 0
         },
         "down": {
           "uv": [
-            1,
-            17,
-            15,
-            31
+            24,
+            0,
+            26,
+            2
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            20,
+            2,
+            22,
+            5
+          ],
+          "texture": 0
+        },
+        "north": {
+          "uv": [
+            22,
+            2,
+            24,
+            5
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            24,
+            2,
+            26,
+            5
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            26,
+            2,
+            28,
+            5
           ],
           "texture": 0
         }
       },
-      "uuid": "el_energy_grip_585740"
+      "uuid": "el_energy_grip_2"
     },
     {
       "name": "head_core",
       "from": [
-        6.2,
-        11.8,
-        6.2
+        6,
+        12,
+        6
       ],
       "to": [
-        9.8,
-        15.2,
-        9.8
+        10,
+        15,
+        10
       ],
       "origin": [
         8.0,
@@ -253,74 +253,74 @@
         8.0
       ],
       "faces": {
-        "north": {
-          "uv": [
-            1,
-            1,
-            15,
-            15
-          ],
-          "texture": 0
-        },
-        "east": {
-          "uv": [
-            1,
-            1,
-            15,
-            15
-          ],
-          "texture": 0
-        },
-        "south": {
-          "uv": [
-            1,
-            1,
-            15,
-            15
-          ],
-          "texture": 0
-        },
-        "west": {
-          "uv": [
-            1,
-            1,
-            15,
-            15
-          ],
-          "texture": 0
-        },
         "up": {
           "uv": [
-            1,
-            1,
-            15,
-            15
+            32,
+            0,
+            36,
+            4
           ],
           "texture": 0
         },
         "down": {
           "uv": [
-            1,
-            1,
-            15,
-            15
+            36,
+            0,
+            40,
+            4
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            28,
+            4,
+            32,
+            7
+          ],
+          "texture": 0
+        },
+        "north": {
+          "uv": [
+            32,
+            4,
+            36,
+            7
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            36,
+            4,
+            40,
+            7
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            40,
+            4,
+            44,
+            7
           ],
           "texture": 0
         }
       },
-      "uuid": "el_head_core_23128"
+      "uuid": "el_head_core_3"
     },
     {
       "name": "carnotite_cell",
       "from": [
-        6.8,
-        12.6,
-        5.7
+        7,
+        12.5,
+        5.5
       ],
       "to": [
-        9.2,
-        14.4,
-        10.3
+        9,
+        14.5,
+        10.5
       ],
       "origin": [
         8.0,
@@ -328,137 +328,137 @@
         8.0
       ],
       "faces": {
-        "north": {
-          "uv": [
-            17,
-            17,
-            31,
-            31
-          ],
-          "texture": 0
-        },
-        "east": {
-          "uv": [
-            17,
-            17,
-            31,
-            31
-          ],
-          "texture": 0
-        },
-        "south": {
-          "uv": [
-            17,
-            17,
-            31,
-            31
-          ],
-          "texture": 0
-        },
-        "west": {
-          "uv": [
-            17,
-            17,
-            31,
-            31
-          ],
-          "texture": 0
-        },
         "up": {
           "uv": [
-            17,
-            17,
-            31,
-            31
+            49,
+            0,
+            51,
+            5
           ],
           "texture": 0
         },
         "down": {
           "uv": [
-            17,
-            17,
-            31,
-            31
+            51,
+            0,
+            53,
+            5
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            44,
+            5,
+            49,
+            7
+          ],
+          "texture": 0
+        },
+        "north": {
+          "uv": [
+            49,
+            5,
+            51,
+            7
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            51,
+            5,
+            56,
+            7
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            56,
+            5,
+            58,
+            7
           ],
           "texture": 0
         }
       },
-      "uuid": "el_carnotite_cell_979783"
+      "uuid": "el_carnotite_cell_4"
     },
     {
       "name": "pick_arm",
       "from": [
-        7.0,
-        12.4,
-        9.8
+        7,
+        12.5,
+        10
       ],
       "to": [
-        9.0,
-        14.4,
-        14.4
+        9,
+        14.5,
+        14
       ],
       "origin": [
         8.0,
-        13.4,
-        12.100000000000001
+        13.5,
+        12.0
       ],
       "faces": {
-        "north": {
-          "uv": [
-            17,
-            1,
-            31,
-            15
-          ],
-          "texture": 0
-        },
-        "east": {
-          "uv": [
-            17,
-            1,
-            31,
-            15
-          ],
-          "texture": 0
-        },
-        "south": {
-          "uv": [
-            17,
-            1,
-            31,
-            15
-          ],
-          "texture": 0
-        },
-        "west": {
-          "uv": [
-            17,
-            1,
-            31,
-            15
-          ],
-          "texture": 0
-        },
         "up": {
           "uv": [
-            17,
-            1,
-            31,
-            15
+            4,
+            14,
+            6,
+            18
           ],
           "texture": 0
         },
         "down": {
           "uv": [
-            17,
-            1,
-            31,
-            15
+            6,
+            14,
+            8,
+            18
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            0,
+            18,
+            4,
+            20
+          ],
+          "texture": 0
+        },
+        "north": {
+          "uv": [
+            4,
+            18,
+            6,
+            20
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            6,
+            18,
+            10,
+            20
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            10,
+            18,
+            12,
+            20
           ],
           "texture": 0
         }
       },
-      "uuid": "el_pick_arm_748224",
+      "uuid": "el_pick_arm_5",
       "rotation": [
         -8,
         0,
@@ -469,76 +469,76 @@
       "name": "pick_plasma",
       "from": [
         7.3,
-        12.0,
+        12,
         13.8
       ],
       "to": [
         8.7,
-        13.8,
-        16.5
+        14,
+        16.8
       ],
       "origin": [
         8.0,
-        12.9,
-        15.15
+        13.0,
+        15.3
       ],
       "faces": {
-        "north": {
-          "uv": [
-            1,
-            17,
-            15,
-            31
-          ],
-          "texture": 0
-        },
-        "east": {
-          "uv": [
-            1,
-            17,
-            15,
-            31
-          ],
-          "texture": 0
-        },
-        "south": {
-          "uv": [
-            1,
-            17,
-            15,
-            31
-          ],
-          "texture": 0
-        },
-        "west": {
-          "uv": [
-            1,
-            17,
-            15,
-            31
-          ],
-          "texture": 0
-        },
         "up": {
           "uv": [
-            1,
-            17,
             15,
-            31
+            14,
+            16,
+            17
           ],
           "texture": 0
         },
         "down": {
           "uv": [
-            1,
+            16,
+            14,
+            17,
+            17
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            12,
             17,
             15,
-            31
+            19
+          ],
+          "texture": 0
+        },
+        "north": {
+          "uv": [
+            15,
+            17,
+            16,
+            19
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            16,
+            17,
+            19,
+            19
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            19,
+            17,
+            20,
+            19
           ],
           "texture": 0
         }
       },
-      "uuid": "el_pick_plasma_192136",
+      "uuid": "el_pick_plasma_6",
       "rotation": [
         -14,
         0,
@@ -549,163 +549,163 @@
       "name": "axe_body",
       "from": [
         7.2,
-        10.4,
-        2.0
+        10.5,
+        2
       ],
       "to": [
         8.8,
-        15.4,
-        6.2
+        15.5,
+        6
       ],
       "origin": [
         8.0,
-        12.9,
-        4.1
+        13.0,
+        4.0
       ],
       "faces": {
-        "north": {
-          "uv": [
-            17,
-            1,
-            31,
-            15
-          ],
-          "texture": 0
-        },
-        "east": {
-          "uv": [
-            17,
-            1,
-            31,
-            15
-          ],
-          "texture": 0
-        },
-        "south": {
-          "uv": [
-            17,
-            1,
-            31,
-            15
-          ],
-          "texture": 0
-        },
-        "west": {
-          "uv": [
-            17,
-            1,
-            31,
-            15
-          ],
-          "texture": 0
-        },
         "up": {
           "uv": [
-            17,
-            1,
-            31,
-            15
+            24,
+            14,
+            26,
+            18
           ],
           "texture": 0
         },
         "down": {
           "uv": [
-            17,
-            1,
-            31,
-            15
+            26,
+            14,
+            28,
+            18
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            20,
+            18,
+            24,
+            23
+          ],
+          "texture": 0
+        },
+        "north": {
+          "uv": [
+            24,
+            18,
+            26,
+            23
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            26,
+            18,
+            30,
+            23
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            30,
+            18,
+            32,
+            23
           ],
           "texture": 0
         }
       },
-      "uuid": "el_axe_body_820462"
+      "uuid": "el_axe_body_7"
     },
     {
       "name": "axe_plasma",
       "from": [
         7.4,
-        9.8,
+        10,
         0.4
       ],
       "to": [
         8.6,
-        15.8,
-        2.2
+        16,
+        2.4
       ],
       "origin": [
         8.0,
-        12.8,
-        1.3
+        13.0,
+        1.4
       ],
       "faces": {
-        "north": {
-          "uv": [
-            1,
-            17,
-            15,
-            31
-          ],
-          "texture": 0
-        },
-        "east": {
-          "uv": [
-            1,
-            17,
-            15,
-            31
-          ],
-          "texture": 0
-        },
-        "south": {
-          "uv": [
-            1,
-            17,
-            15,
-            31
-          ],
-          "texture": 0
-        },
-        "west": {
-          "uv": [
-            1,
-            17,
-            15,
-            31
-          ],
-          "texture": 0
-        },
         "up": {
           "uv": [
-            1,
-            17,
-            15,
-            31
+            34,
+            14,
+            35,
+            16
           ],
           "texture": 0
         },
         "down": {
           "uv": [
-            1,
-            17,
-            15,
-            31
+            35,
+            14,
+            36,
+            16
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            32,
+            16,
+            34,
+            22
+          ],
+          "texture": 0
+        },
+        "north": {
+          "uv": [
+            34,
+            16,
+            35,
+            22
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            35,
+            16,
+            37,
+            22
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            37,
+            16,
+            38,
+            22
           ],
           "texture": 0
         }
       },
-      "uuid": "el_axe_plasma_709284"
+      "uuid": "el_axe_plasma_8"
     },
     {
       "name": "shovel_blade",
       "from": [
         6.8,
-        15.2,
-        6.4
+        15,
+        6.5
       ],
       "to": [
         9.2,
-        17.8,
-        9.6
+        18,
+        9.5
       ],
       "origin": [
         8.0,
@@ -713,62 +713,62 @@
         8.0
       ],
       "faces": {
-        "north": {
-          "uv": [
-            1,
-            17,
-            15,
-            31
-          ],
-          "texture": 0
-        },
-        "east": {
-          "uv": [
-            1,
-            17,
-            15,
-            31
-          ],
-          "texture": 0
-        },
-        "south": {
-          "uv": [
-            1,
-            17,
-            15,
-            31
-          ],
-          "texture": 0
-        },
-        "west": {
-          "uv": [
-            1,
-            17,
-            15,
-            31
-          ],
-          "texture": 0
-        },
         "up": {
           "uv": [
-            1,
-            17,
-            15,
-            31
+            41,
+            14,
+            43,
+            17
           ],
           "texture": 0
         },
         "down": {
           "uv": [
-            1,
+            43,
+            14,
+            45,
+            17
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            38,
             17,
-            15,
-            31
+            41,
+            20
+          ],
+          "texture": 0
+        },
+        "north": {
+          "uv": [
+            41,
+            17,
+            43,
+            20
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            43,
+            17,
+            46,
+            20
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            46,
+            17,
+            48,
+            20
           ],
           "texture": 0
         }
       },
-      "uuid": "el_shovel_blade_144138"
+      "uuid": "el_shovel_blade_9"
     }
   ],
   "outliner": [
@@ -780,16 +780,16 @@
         8
       ],
       "children": [
-        "el_handle_391255",
-        "el_pommel_970991",
-        "el_energy_grip_585740",
-        "el_head_core_23128",
-        "el_carnotite_cell_979783",
-        "el_pick_arm_748224",
-        "el_pick_plasma_192136",
-        "el_axe_body_820462",
-        "el_axe_plasma_709284",
-        "el_shovel_blade_144138"
+        "el_handle_0",
+        "el_pommel_1",
+        "el_energy_grip_2",
+        "el_head_core_3",
+        "el_carnotite_cell_4",
+        "el_pick_arm_5",
+        "el_pick_plasma_6",
+        "el_axe_body_7",
+        "el_axe_plasma_8",
+        "el_shovel_blade_9"
       ]
     }
   ],
@@ -797,7 +797,7 @@
     {
       "name": "energy_paxel.png",
       "id": "0",
-      "source": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAACkElEQVR4nOWYTWgTURDH/zs8gvgBCkWhoqcKEkKIPaoYkSiCKNXDFj2IeKlI7UEMeJAqRURo8VCLKHiQImJz0CAoqEGaoiJSSpCylAqh1J4kiAdNqxcluzSNn0nevDSbzO+wk7ePX3Z3duZlN9b6jW0/wKBlQytHx9xHxfJPtk6xfFXY7D5wTEsefXzPjafOXtLyb17zvIg94MZuexOGEh+K8+XGmcQ5N/Yd36l1/N7hl14CCjiZ1+AwmnrC8qfH7gN23IuLlBuXsGZdoKrjpdNe5ajSncHI9opkbrJ+Z0XgK8Kxg7idnHLjIuXGb+6O/3FB1aKqvbhKk1QNC99XuXd2cCiOnu7+4v5yYxMoNAnR6FZ+C5QymXj+yzhk74WfMdYC9cDEGqCLgg8wsQYYb4FGw3gLhHze86ZQaJI1wFgLBGvwO78ca4CRFnAMP+E1AgThWNJfhy30PWUloDd0lHUC264ssPxvAxmWrwqbxPl9WrJ99ZkbLxy+ruVffnjGjR13jmj5yRMP3NgZ3aLlj6TfLy2C9jRYOPmLvC8YTrH03LyeRxAOQTgE4RCEQxAOQTgE4RCEQxAOQTgE4RCEY0l/HbYi+4OsBEQCOdYJjOfXsvyZt59ZvipsYh3tWnIqOeHGntN6/uANz99zSM9/8cjzQ+27tPzJibGl/wNmsrw76ThZlj83+4nlz2YdLY8gHIJwCMJR8BG3+vPFz13xlRXPNVUFtCChNdc0CcjB1pprihbo+k9pmyx7X1fAcqPgQ96l/v5QE44FZVXAyKvVNT8Gwcd07vgiswXCNSj1f2FJfx22NreFWQlodAjCIQiHIByCcAjCIQiHIByCcAjCIQiHIByCcAjCIQiH6n0C9eYnnnX4e2OitjUAAAAASUVORK5CYII=",
+      "source": "data:image/png;base64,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",
       "uv_width": 64,
       "uv_height": 64
     }
