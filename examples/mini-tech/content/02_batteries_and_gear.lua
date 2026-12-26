@@ -7,7 +7,7 @@ luacore.curios.register_slot("battery", {
     trinket_group = "chest",
     size = 1,
     order = 42,
-    icon = "mini_tech:textures/gui/slot_battery.png",
+    icon = "mini_tech:gui/slot_battery",
 })
 
 -- 2. Register 5 Portable Battery Tiers (Tier 1 -> Tier 5 Quantum)

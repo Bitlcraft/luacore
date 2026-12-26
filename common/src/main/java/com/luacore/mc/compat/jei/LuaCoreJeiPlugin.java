@@ -237,8 +237,17 @@ public final class LuaCoreJeiPlugin implements IModPlugin {
         for (String filter : mod.clientSystems().viewerPurgedItems()) {
             if (seenHide.add(filter)) toHide.addAll(resolveStacks(filter));
         }
-        // Only remove bare unconfigured carrier templates (safe because their subtype is "__bare_carrier__", NOT null!)
-        for (Item carrier : LuaCoreDataComponents.DYNAMIC_ITEM_CARRIERS.values()) {
+        // Only remove bare unconfigured carrier templates that actually exist in JEI's ingredient list
+        // (safe because their subtype is "__bare_carrier__", NOT null — avoids spurious JEI removal warnings!)
+        Collection<ItemStack> existingJeiStacks = ingMgr.getAllIngredients(VanillaTypes.ITEM_STACK);
+        Set<Item> bareCarriersPresent = new HashSet<>();
+        for (ItemStack existing : existingJeiStacks) {
+            if (LuaCoreDataComponents.DYNAMIC_ID != null && existing.has(LuaCoreDataComponents.DYNAMIC_ID)) continue;
+            if (LuaCoreDataComponents.DYNAMIC_ITEM_CARRIERS.containsValue(existing.getItem())) {
+                bareCarriersPresent.add(existing.getItem());
+            }
+        }
+        for (Item carrier : bareCarriersPresent) {
             toHide.add(new ItemStack(carrier));
         }
         if (!toHide.isEmpty()) {

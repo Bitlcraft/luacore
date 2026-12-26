@@ -603,6 +603,7 @@ public final class ContentManager {
         if (usedCuriosSlots.isEmpty() && usedTrinketSlots.isEmpty()) return;
 
         // 1. NeoForge Curios slot definitions (adds `luacore:dynamic_curio` validator so dynamic items work zero-restart!)
+        Set<String> customSlotIconSprites = new LinkedHashSet<>();
         for (String slotId : usedCuriosSlots) {
             JsonObject slotJson = new JsonObject();
             ContentDefinition.CurioSlotDef custom = curioSlots.get(slotId);
@@ -610,7 +611,9 @@ public final class ContentManager {
                 slotJson.addProperty("size", custom.size());
                 slotJson.addProperty("order", custom.order());
                 if (custom.icon() != null && !custom.icon().isBlank()) {
-                    slotJson.addProperty("icon", custom.icon());
+                    String spriteId = normalizeSlotIconId(custom.icon());
+                    slotJson.addProperty("icon", spriteId);
+                    customSlotIconSprites.add(spriteId);
                 }
             }
             JsonArray validators = new JsonArray();
@@ -618,6 +621,20 @@ public final class ContentManager {
             validators.add("luacore:dynamic_curio");
             slotJson.add("validators", validators);
             virtualPacks.putDataJson("data/luacore/curios/slots/" + slotId + ".json", slotJson);
+        }
+        // Auto-stitch custom Curios slot icons into the `minecraft:blocks` atlas so Curios renders any path
+        // (e.g. `gui/slot_battery`, `slot/...`) without requiring modders to author `atlases/blocks.json`!
+        if (!customSlotIconSprites.isEmpty()) {
+            JsonObject atlas = new JsonObject();
+            JsonArray sources = new JsonArray();
+            for (String sprite : customSlotIconSprites) {
+                JsonObject src = new JsonObject();
+                src.addProperty("type", "single");
+                src.addProperty("resource", sprite);
+                sources.add(src);
+            }
+            atlas.add("sources", sources);
+            virtualPacks.putAssetJson("assets/minecraft/atlases/blocks.json", atlas);
         }
         // Group Curios entity->slots bindings honoring custom `entities = { ... }` on each slot!
         Map<List<String>, List<String>> curiosEntitiesToSlots = new LinkedHashMap<>();
@@ -656,7 +673,7 @@ public final class ContentManager {
             if (custom != null) {
                 tSlot.addProperty("amount", custom.size());
                 if (custom.icon() != null && !custom.icon().isBlank()) {
-                    tSlot.addProperty("icon", custom.icon());
+                    tSlot.addProperty("icon", normalizeSlotIconId(custom.icon()));
                 }
             }
             JsonArray preds = new JsonArray();
@@ -673,6 +690,30 @@ public final class ContentManager {
         usedTrinketSlots.forEach(tSlots::add);
         trinketsEnt.add("slots", tSlots);
         virtualPacks.putDataJson("data/trinkets/entities/luacore.json", trinketsEnt);
+    }
+
+    /**
+     * Normalizes a Curios/Trinkets slot icon reference to canonical `namespace:path`
+     * (without `textures/` prefix or `.png` suffix), since both Trinkets (`textures/<path>.png`)
+     * and Curios expect the stripped resource ID.
+     */
+    private static String normalizeSlotIconId(String raw) {
+        if (raw == null || raw.isBlank()) return "";
+        String s = raw.trim().replace('\\', '/');
+        String ns = LuaCoreConstants.MOD_ID;
+        String path = s;
+        int colon = s.indexOf(':');
+        if (colon > 0) {
+            ns = s.substring(0, colon);
+            path = s.substring(colon + 1);
+        }
+        if (path.startsWith("textures/")) {
+            path = path.substring("textures/".length());
+        }
+        if (path.endsWith(".png")) {
+            path = path.substring(0, path.length() - 4);
+        }
+        return ns + ":" + path;
     }
     public Optional<ContentDefinition.ToolTierDef> getToolTier(String id) {
         if (id == null) return Optional.empty();
