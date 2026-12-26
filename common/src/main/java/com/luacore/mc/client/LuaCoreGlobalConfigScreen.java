@@ -19,7 +19,7 @@ import java.util.*;
 /**
  * In-game graphical editor for Minecraft's main `config/luacore.toml`.
  * Organizes every integration toggle, modloader UI switch, LAN option, and sandbox limit by category,
- * showing conflict-resolution hints on hover so users can disable conflicting hooks in 1 click!
+ * showing conflict-resolution hints on hover and an internal draggable right-side scrollbar!
  */
 public final class LuaCoreGlobalConfigScreen extends Screen {
     private static final String[] SECTIONS = {
@@ -28,8 +28,10 @@ public final class LuaCoreGlobalConfigScreen extends Screen {
     private static final String[] SECTION_LABELS = {
             "Интеграции", "Интерфейс", "Сеть / LAN", "Аддоны", "Общие", "Dev"
     };
+    private static final int ROW_H = 26;
 
     private final @Nullable Screen parent;
+    private final UiScrollbar scrollbar = new UiScrollbar();
     private int activeSectionIdx = 0;
     private int scrollOffset = 0;
 
@@ -53,6 +55,15 @@ public final class LuaCoreGlobalConfigScreen extends Screen {
         return out;
     }
 
+    private void syncScrollbarMetrics(List<LuaCoreMainConfig.OptionDescriptor> opts, int left, int panelW, int top, int bottomLimit) {
+        int visibleRows = Math.max(1, (bottomLimit - top) / ROW_H);
+        int maxScroll = Math.max(0, opts.size() - visibleRows);
+        scrollOffset = Math.max(0, Math.min(maxScroll, scrollOffset));
+        scrollbar.setBounds(left + panelW + 6 - UiScrollbar.BAR_WIDTH - 2, top - 1, Math.max(20, (bottomLimit + 3) - (top - 1)));
+        scrollbar.setMetrics(visibleRows * ROW_H, opts.size() * ROW_H);
+        scrollbar.setScroll(scrollOffset * ROW_H);
+    }
+
     private void rebuildRows() {
         clearWidgets();
         LuaCoreMod mod = LuaCoreMod.getOrNull();
@@ -67,6 +78,7 @@ public final class LuaCoreGlobalConfigScreen extends Screen {
             Button tabBtn = Button.builder(Component.literal(SECTION_LABELS[i]), b -> {
                 this.activeSectionIdx = idx;
                 this.scrollOffset = 0;
+                this.scrollbar.reset();
                 rebuildRows();
             }).bounds(pad + i * (tabW + 3), 24, tabW, 18).build();
             tabBtn.active = (i != activeSectionIdx);
@@ -77,18 +89,17 @@ public final class LuaCoreGlobalConfigScreen extends Screen {
         int panelW = Math.min(440, this.width - 32);
         int top = 50;
         int bottomLimit = this.height - 38;
-        int rowH = 26;
 
         List<LuaCoreMainConfig.OptionDescriptor> opts = currentOptions();
-        int visibleRows = Math.max(1, (bottomLimit - top) / rowH);
-        int maxScroll = Math.max(0, opts.size() - visibleRows);
-        scrollOffset = Math.max(0, Math.min(maxScroll, scrollOffset));
+        int visibleRows = Math.max(1, (bottomLimit - top) / ROW_H);
+        syncScrollbarMetrics(opts, left, panelW, top, bottomLimit);
 
+        int ctrlRight = left + panelW - UiScrollbar.RESERVED_RIGHT_PADDING + 2;
         for (int i = scrollOffset; i < Math.min(opts.size(), scrollOffset + visibleRows); i++) {
             LuaCoreMainConfig.OptionDescriptor d = opts.get(i);
-            int y = top + (i - scrollOffset) * rowH;
-            int ctrlW = 112;
-            int ctrlX = left + panelW - ctrlW;
+            int y = top + (i - scrollOffset) * ROW_H;
+            int ctrlW = 110;
+            int ctrlX = ctrlRight - ctrlW;
             Object cur = cfg.getValue(d.section(), d.key());
             Tooltip tip = Tooltip.create(Component.literal(
                     "§f" + d.description()
@@ -156,6 +167,8 @@ public final class LuaCoreGlobalConfigScreen extends Screen {
         g.fill(left - 6, top - 4, left + panelW + 6, bottomLimit + 4, 0xCC141724);
         g.fill(left - 6, top - 4, left + panelW + 6, top - 3, 0xFF49527A);
         g.fill(left - 6, bottomLimit + 3, left + panelW + 6, bottomLimit + 4, 0xFF49527A);
+        g.fill(left - 6, top - 4, left - 5, bottomLimit + 4, 0xFF49527A);
+        g.fill(left + panelW + 5, top - 4, left + panelW + 6, bottomLimit + 4, 0xFF49527A);
     }
 
     @Override
@@ -166,16 +179,15 @@ public final class LuaCoreGlobalConfigScreen extends Screen {
         int panelW = Math.min(440, this.width - 32);
         int top = 50;
         int bottomLimit = this.height - 38;
-        int rowH = 26;
 
         g.drawString(this.font, "§l" + this.title.getString(), left, 8, 0xFFFFFFFF, true);
 
         List<LuaCoreMainConfig.OptionDescriptor> opts = currentOptions();
-        int visibleRows = Math.max(1, (bottomLimit - top) / rowH);
-        int maxLabelW = panelW - 122;
+        int visibleRows = Math.max(1, (bottomLimit - top) / ROW_H);
+        int maxLabelW = panelW - 128;
         for (int i = scrollOffset; i < Math.min(opts.size(), scrollOffset + visibleRows); i++) {
             LuaCoreMainConfig.OptionDescriptor d = opts.get(i);
-            int y = top + (i - scrollOffset) * rowH;
+            int y = top + (i - scrollOffset) * ROW_H;
             String lbl = this.font.width(d.displayName()) <= maxLabelW
                     ? d.displayName()
                     : this.font.plainSubstrByWidth(d.displayName(), Math.max(16, maxLabelW - 8)) + "...";
@@ -186,12 +198,50 @@ public final class LuaCoreGlobalConfigScreen extends Screen {
             String hint = "§7" + (scrollOffset + 1) + "-" + Math.min(opts.size(), scrollOffset + visibleRows) + " / " + opts.size() + " ↕";
             g.drawString(this.font, hint, left + panelW - this.font.width(hint), 8, 0xFF9EA6C4, false);
         }
+
+        scrollbar.render(g, mouseX, mouseY);
+    }
+
+    @Override
+    public boolean mouseClicked(double mouseX, double mouseY, int button) {
+        if (scrollbar.mouseClicked(mouseX, mouseY, button)) {
+            applyRowScrollFromScrollbar();
+            return true;
+        }
+        return super.mouseClicked(mouseX, mouseY, button);
+    }
+
+    @Override
+    public boolean mouseDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
+        if (scrollbar.mouseDragged(mouseX, mouseY, button)) {
+            applyRowScrollFromScrollbar();
+            return true;
+        }
+        return super.mouseDragged(mouseX, mouseY, button, dragX, dragY);
+    }
+
+    @Override
+    public boolean mouseReleased(double mouseX, double mouseY, int button) {
+        if (scrollbar.mouseReleased(mouseX, mouseY, button)) return true;
+        return super.mouseReleased(mouseX, mouseY, button);
+    }
+
+    private void applyRowScrollFromScrollbar() {
+        int nextRow = Math.round((float) scrollbar.scroll() / ROW_H);
+        if (nextRow != scrollOffset) {
+            scrollOffset = nextRow;
+            rebuildRows();
+        }
     }
 
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
+        int prev = scrollOffset;
         scrollOffset += (scrollY < 0 ? 1 : -1);
-        rebuildRows();
+        List<LuaCoreMainConfig.OptionDescriptor> opts = currentOptions();
+        int visibleRows = Math.max(1, ((this.height - 38) - 50) / ROW_H);
+        scrollOffset = Math.max(0, Math.min(Math.max(0, opts.size() - visibleRows), scrollOffset));
+        if (scrollOffset != prev) rebuildRows();
         return true;
     }
 

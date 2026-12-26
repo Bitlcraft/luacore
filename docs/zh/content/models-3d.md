@@ -15,7 +15,7 @@ LuaCore 内置**零依赖的 3D Blockbench 与 Molang 渲染动画引擎**，**�
 - `luacore/assets/my_pack/models/block/arcane_pedestal.bbmodel`
 - `luacore/assets/my_pack/models/item/ruby_crown.bbmodel`
 
-引用 `model = "my_pack:entity/ember_golem"` 时会自动按 `.bbmodel` → `.geo.json` → `.json` 顺序解析。也支持直接在 Lua 中内联注册：
+引用 `model = "my_pack:entity/ember_golem"` 时会自动按 `.bbmodel` → `.geo.json` → `.json` 顺序解析。路径映射规则：`model`/`model_3d`/`armor_model` 自动补全 `assets/<ns>/models/`；`animations` 需包含 `animations/` 前缀（如 `my_pack:animations/golem.animation.json`）；`texture`/`emissive_texture` 自动规范化至 `assets/<ns>/textures/...png`；`luacore.mod.lua` 中的 `icon` 相对于模组根目录；`background`/`background_texture` 指向 `assets/<ns>/textures/...png`。也支持直接在 Lua 中内联注册：
 
 ```lua
 luacore.models.register_bbmodel("my_pack:entity/mini_drone.bbmodel", base64OrRawJson)
@@ -30,7 +30,7 @@ luacore.models.register_json("my_pack:item/custom_wand", {
 ## 全类型 3D 模型用法
 
 - **实体与投射物**：`model = "my_pack:entity/ember_golem.bbmodel"`（可选 `animations`、`emissive_texture`）。
-- **3D 动画方块与方块实体**：设置 `model_3d = "my_pack:block/arcane_pedestal.bbmodel"` 与 `opaque = false`，世界内通过 `DynamicBlockEntityRenderer`、手持/背包/JEI 通过 `BlockbenchItemRenderer` 自动渲染；可通过 `ctx.be:play_animation("activate", false, 0.2)` 控制动画。
+- **3D 动画方块与方块实体**：设置 `model_3d = "my_pack:block/arcane_pedestal.bbmodel"` 与 `opaque = false`，世界内通过 `DynamicBlockEntityRenderer`、手持/背包/JEI 通过 `BlockbenchItemRenderer` 自动渲染；可通过 `ctx.be:play_animation("activate", 1.0)` 控制动画。
 - **3D 手持物品**：在 `luacore.items.register` 中设置 `model_3d = "my_pack:item/runic_relic.bbmodel"`。
 - **3D 可穿戴盔甲**：设置 `type = "helmet"`（或 `chestplate`/`leggings`/`boots`）以及 `armor_model = "my_pack:item/ruby_crown.bbmodel"`，由 `HumanoidArmorLayerMixin` 自动绑定 `head`/`body`/`left_arm`/`right_arm`/`left_leg`/`right_leg` 骨骼到穿戴者姿势。
 

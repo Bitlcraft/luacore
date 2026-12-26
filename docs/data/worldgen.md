@@ -60,16 +60,26 @@ LuaCore supports **both** external `.nbt` templates (`luacore/data/<ns>/structur
 
 ### 1. Inline ASCII Structure (Zero `.nbt` Files Needed!)
 
+> **Call Location & Axis Rules:**
+> - Call `luacore.structures.register(...)` (or `luacore.worldgen.add_structure(...)`) either at the **top level of `server_scripts/*.lua`** OR inside `luacore.events.on("server.generate_data", ...)` — **both work identically!**
+> - **Axis order:** `layers[y][z][x]` — outer array is height `y = 0 .. H-1` (bottom to top), each row is `z`, each character in a row is `x`.
+> - **Air / skipped cells:** Any character **not** in `palette` (such as `"."` or `" "`) is left unchanged when placing (`include_air = false`, default). Set `include_air = true` (or map `["."] = "minecraft:air"`) to explicitly carve air blocks.
+> - **`start_height` & `heightmap`:** `start_height` is an **integer** (`absolute` Y offset; e.g. `start_height = 0` with `heightmap = "WORLD_SURFACE_WG"`, or `heightmap = "none"` with `start_height = -20` for exact underground Y=-20 placement).
+> - **`salt` & `biomes`:** Pass a custom positive integer `salt` (otherwise auto-derived deterministically from `id` via CRC32). `biomes` safely accepts mixed biome IDs and `#tags` (e.g. `{ "minecraft:dark_forest", "#minecraft:is_nether" }`).
+
 ```lua
 -- Alias `luacore.worldgen.add_structure(...)` also works identically!
 luacore.structures.register("my_pack:blood_altar", {
-    biomes = { "#minecraft:is_overworld", "#minecraft:is_forest" }, -- omit `biomes` for dynamic-only structures!
+    biomes = { "#minecraft:is_overworld", "minecraft:dark_forest" }, -- omit `biomes` (or `worldgen = false`) for dynamic-only structures!
     step = "surface_structures",
     terrain_adaptation = "beard_thin", -- none, beard_thin, beard_box, bury, encapsulate
     projection = "rigid",              -- rigid, terrain_matching
-    heightmap = "WORLD_SURFACE_WG",    -- or "none" to use exact `start_height`
+    heightmap = "WORLD_SURFACE_WG",    -- or "none" to place at exact `start_height` Y!
+    start_height = 0,                  -- integer absolute Y / offset above heightmap
+    include_air = false,               -- true = carve air for "." and " "
     spacing = 24,
     separation = 8,
+    salt = 4192837,                    -- optional deterministic salt (auto CRC32 if omitted)
     layers = {
         -- Layer 0 (bottom, y = 0)
         {

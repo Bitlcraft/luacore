@@ -43,7 +43,9 @@ luacore.blocks.register("my_pack:arcane_generator", {
     -- boxes = { { 2, 0, 2, 14, 12, 14 } },
 
     -- Built-in BlockEntity (real WorldlyContainer + NeoForge FE/Fluid/Item Capabilities!)
+    -- Providing a `block_entity = { ... }` table automatically enables the BlockEntity (`enabled = true` is optional).
     block_entity = {
+        enabled = true,            -- optional; automatically true when table is provided
         tick_interval = 20,        -- run tick callback once per second
         inventory_slots = 4,       -- persistent WorldlyContainer slots (hoppers & mod pipes work!)
         energy_capacity = 50000,   -- real FE IEnergyStorage capability (Mekanism/Powah/Create compatible!)
@@ -82,7 +84,7 @@ luacore.blocks.register("my_pack:arcane_generator", {
 - `be.id`, `be.data` (persistent `CompoundTag` metatable!), `be.energy`, `be.energy_capacity`, `be.fluid_id`, `be.fluid_amount`, `be.fluid_capacity`
 - `be:receive_energy(amount)`, `be:extract_energy(amount)`, `be:set_fluid(fluid_id, amount_mb)`, `be:fill_fluid(fluid_id, mb)`, `be:drain_fluid(mb)`
 - `be:get_item(slot)`, `be:set_item(slot, item_spec)`, `be:insert_item(item_spec)`, `be:extract_item(slot, count)`
-- `be:play_animation(clip_name, loop?, blend_sec?)` (for 3D `model_3d` blocks!), `be:mark_dirty()`
+- `be:play_animation(clip_name, speed_or_opts?)` (`speed` number or `{ speed = 1.0 }`, for 3D `model_3d` blocks!), `be:stop_animation()`, `be:mark_dirty()`
 
 ## Inline Base64 & Pixel-Art Block Textures (All Faces or Per-Face!)
 

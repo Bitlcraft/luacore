@@ -53,7 +53,9 @@ player:hud_set("mana_label", {
 
 ## 2. Интерактивные меню-контейнеры и экраны без перезапуска (`luacore.menus`)
 
-Поддерживаются как контейнеры механизмов со слотами/полосами энергии, так и чистые неинвентарные экраны вроде Альманахов/Кодексов (`player_inventory = false` **автоматически скрывает** ванильный заголовок `Inventory`!), плюс `show_title`, `panels`, `labels` (с `scale` и `word_wrap`) и `click_zones`:
+Поддерживаются как контейнеры механизмов со слотами/полосами энергии, так и чистые неинвентарные экраны вроде Альманахов/Кодексов (`player_inventory = false` **автоматически скрывает** ванильный заголовок `Inventory`!), плюс `show_title`, `panels`, `labels` (с `scale` и `word_wrap`) и `click_zones`.
+
+> **Статический и динамический текст в меню:** `labels` и `panels` задаются статически в описании меню (при этом `bars` синхронизируются с сервера в реальном времени по `energy`, `fluid` или `data_key`). Для динамического текста под конкретного игрока (например, смена страниц в Альманахе) комбинируйте меню с `player:hud_set(id, { type = "text", draw = "screen", ... })` (очищайте в `on_close`) либо используйте клиентский экран `luacore.screens.register(...)`. Во всех меню, HUD и экранах `w`/`width` и `h`/`height` взаимозаменяемы!
 
 ```lua
 luacore.menus.register("my_pack:almanac_menu", {
@@ -96,7 +98,7 @@ luacore.keybinds.register("my_pack:open_codex", {
 
 ## 4. Опциональные книги GuideME (`luacore.guides.register`)
 
-Если установлен мод **GuideME**, генерируйте многоязычные Markdown-книги прямо из Lua (без внешних файлов; безопасно игнорируется, если GuideME не установлен):
+Если установлен мод **GuideME**, генерируйте многоязычные Markdown-книги прямо из Lua (без внешних файлов; безопасно игнорируется, если GuideME не установлен). Вызывайте в `client_scripts/` *(рекомендуется — обновляется по `F3 + T`)*, либо в `content/` / `server_scripts/`. Поддерживаются вложенные пути страниц (`["chapters/act1"]`), теги GuideME (`<RecipeFor id="..."/>`, `<ItemImage id="..."/>`) и локализуемое название книги через `translate = "item.my_pack.guide"`:
 
 ```lua
 luacore.guides.register("my_pack:guide", {

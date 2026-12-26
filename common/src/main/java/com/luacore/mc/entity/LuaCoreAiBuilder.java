@@ -323,10 +323,10 @@ public final class LuaCoreAiBuilder {
             }
             if (activeAbility.sound() != null && !activeAbility.sound().isBlank()) {
                 ResourceLocation rl = LuaCoreConstants.parseId(activeAbility.sound());
-                if (BuiltInRegistries.SOUND_EVENT.containsKey(rl)) {
-                    SoundEvent snd = BuiltInRegistries.SOUND_EVENT.get(rl);
-                    mob.level().playSound(null, mob.getX(), mob.getY(), mob.getZ(), snd, SoundSource.HOSTILE, 1.2f, 1.0f);
-                }
+                SoundEvent snd = BuiltInRegistries.SOUND_EVENT.containsKey(rl)
+                        ? BuiltInRegistries.SOUND_EVENT.get(rl)
+                        : SoundEvent.createVariableRangeEvent(rl);
+                mob.level().playSound(null, mob.getX(), mob.getY(), mob.getZ(), snd, SoundSource.HOSTILE, 1.2f, 1.0f);
             }
             invokeAbilityHook(activeAbility.id(), "on_windup");
             if (windupRemaining <= 0) {

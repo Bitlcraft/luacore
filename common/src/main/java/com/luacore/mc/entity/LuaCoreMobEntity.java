@@ -438,7 +438,9 @@ public class LuaCoreMobEntity extends PathfinderMob implements LuaCoreEntityBase
     private static SoundEvent resolveSound(@Nullable String id) {
         if (id == null || id.isBlank()) return null;
         ResourceLocation rl = LuaCoreConstants.parseId(id);
-        return BuiltInRegistries.SOUND_EVENT.containsKey(rl) ? BuiltInRegistries.SOUND_EVENT.get(rl) : null;
+        return BuiltInRegistries.SOUND_EVENT.containsKey(rl)
+                ? BuiltInRegistries.SOUND_EVENT.get(rl)
+                : SoundEvent.createVariableRangeEvent(rl);
     }
 
     // --- Merchant implementation for NPC / Merchant archetype ---

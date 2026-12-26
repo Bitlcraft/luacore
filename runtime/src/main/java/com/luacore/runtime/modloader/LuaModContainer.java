@@ -158,6 +158,15 @@ public final class LuaModContainer {
         return false;
     }
 
+    public boolean hasIntentionalDynamicContent() {
+        for (String id : registeredContentIds) {
+            if (id.startsWith("dynamic_item:") || id.startsWith("dynamic_block:") || id.startsWith("dynamic_entity:")) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     public boolean isRunnable() {
         return status == Status.ENABLED_NATIVE
                 || status == Status.ENABLED_DYNAMIC

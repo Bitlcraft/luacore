@@ -173,22 +173,93 @@ public final class FabricPlatformServices implements PlatformServices {
         String norm = capabilityId.trim().toLowerCase(Locale.ROOT);
         var be = level.getBlockEntity(pos);
         if (be instanceof com.luacore.mc.content.LuaCoreBlockEntity lbe) {
-            if ("energy".equals(norm) || "fe".equals(norm)) {
+            if ("energy".equals(norm) || "fe".equals(norm) || "neoforge:energy".equals(norm)) {
                 org.squiddev.cobalt.LuaTable t = new org.squiddev.cobalt.LuaTable();
                 t.rawset("get_stored", org.squiddev.cobalt.function.LibFunction.create(s -> org.squiddev.cobalt.ValueFactory.valueOf(lbe.energy())));
                 t.rawset("get_capacity", org.squiddev.cobalt.function.LibFunction.create(s -> org.squiddev.cobalt.ValueFactory.valueOf(lbe.energyCapacity())));
+                t.rawset("can_receive", org.squiddev.cobalt.function.LibFunction.create(s -> org.squiddev.cobalt.ValueFactory.valueOf(lbe.energyCapacity() > 0)));
+                t.rawset("can_extract", org.squiddev.cobalt.function.LibFunction.create(s -> org.squiddev.cobalt.ValueFactory.valueOf(lbe.energyCapacity() > 0)));
                 t.rawset("insert", org.squiddev.cobalt.function.LibFunction.createV((s, args) ->
                         org.squiddev.cobalt.ValueFactory.valueOf(lbe.receiveEnergy(args.arg(2).checkInteger(), args.arg(3).optBoolean(false)))));
                 t.rawset("extract", org.squiddev.cobalt.function.LibFunction.createV((s, args) ->
                         org.squiddev.cobalt.ValueFactory.valueOf(lbe.extractEnergy(args.arg(2).checkInteger(), args.arg(3).optBoolean(false)))));
                 return t;
             }
+            if ("fluid".equals(norm) || "fluids".equals(norm) || "neoforge:fluid_handler".equals(norm)) {
+                org.squiddev.cobalt.LuaTable t = new org.squiddev.cobalt.LuaTable();
+                t.rawset("get_tanks", org.squiddev.cobalt.function.LibFunction.create(s -> org.squiddev.cobalt.ValueFactory.valueOf(lbe.fluidCapacityMb() > 0 ? 1 : 0)));
+                t.rawset("get_capacity", org.squiddev.cobalt.function.LibFunction.create((s, self, tankVal) ->
+                        org.squiddev.cobalt.ValueFactory.valueOf(lbe.fluidCapacityMb())));
+                t.rawset("get_fluid", org.squiddev.cobalt.function.LibFunction.create((s, self, tankVal) -> {
+                    org.squiddev.cobalt.LuaTable ft = new org.squiddev.cobalt.LuaTable();
+                    ft.rawset("id", com.luacore.runtime.vm.LuaUtf8.toLua(lbe.fluidId()));
+                    ft.rawset("amount", org.squiddev.cobalt.ValueFactory.valueOf(lbe.fluidAmountMb()));
+                    ft.rawset("is_empty", org.squiddev.cobalt.ValueFactory.valueOf(lbe.fluidAmountMb() <= 0 || "minecraft:empty".equals(lbe.fluidId())));
+                    return ft;
+                }));
+                t.rawset("fill", org.squiddev.cobalt.function.LibFunction.createV((s, args) ->
+                        org.squiddev.cobalt.ValueFactory.valueOf(lbe.fillFluid(
+                                com.luacore.runtime.vm.LuaUtf8.checkString(args.arg(2)),
+                                args.arg(3).checkInteger(), args.arg(4).optBoolean(false)))));
+                t.rawset("drain", org.squiddev.cobalt.function.LibFunction.createV((s, args) -> {
+                    String curId = lbe.fluidId();
+                    int amt = lbe.drainFluid(args.arg(2).checkInteger(), args.arg(3).optBoolean(false));
+                    org.squiddev.cobalt.LuaTable ft = new org.squiddev.cobalt.LuaTable();
+                    ft.rawset("id", com.luacore.runtime.vm.LuaUtf8.toLua(amt > 0 ? curId : "minecraft:empty"));
+                    ft.rawset("amount", org.squiddev.cobalt.ValueFactory.valueOf(amt));
+                    ft.rawset("is_empty", org.squiddev.cobalt.ValueFactory.valueOf(amt <= 0));
+                    return ft;
+                }));
+                return t;
+            }
         }
-        if (("item".equals(norm) || "items".equals(norm)) && be instanceof net.minecraft.world.Container inv) {
+        if (("item".equals(norm) || "items".equals(norm) || "neoforge:item_handler".equals(norm)) && be instanceof net.minecraft.world.Container inv) {
             org.squiddev.cobalt.LuaTable t = new org.squiddev.cobalt.LuaTable();
             t.rawset("get_slots", org.squiddev.cobalt.function.LibFunction.create(s -> org.squiddev.cobalt.ValueFactory.valueOf(inv.getContainerSize())));
             t.rawset("get_stack", org.squiddev.cobalt.function.LibFunction.create((s, self, slotVal) ->
                     com.luacore.mc.bridge.ItemBridge.wrapItemStack(inv.getItem(slotVal.checkInteger()))));
+            t.rawset("insert", org.squiddev.cobalt.function.LibFunction.createV((s, args) -> {
+                int slot = args.arg(2).checkInteger();
+                net.minecraft.world.item.ItemStack incoming = com.luacore.mc.bridge.ItemBridge.toItemStack(args.arg(3));
+                boolean sim = args.arg(4).optBoolean(false);
+                if (slot < 0 || slot >= inv.getContainerSize() || incoming.isEmpty()) {
+                    return com.luacore.mc.bridge.ItemBridge.wrapItemStack(incoming);
+                }
+                net.minecraft.world.item.ItemStack existing = inv.getItem(slot);
+                int limit = Math.min(inv.getMaxStackSize(), incoming.getMaxStackSize());
+                if (existing.isEmpty()) {
+                    int move = Math.min(limit, incoming.getCount());
+                    if (!sim) {
+                        inv.setItem(slot, incoming.copyWithCount(move));
+                        inv.setChanged();
+                    }
+                    return com.luacore.mc.bridge.ItemBridge.wrapItemStack(incoming.getCount() > move ? incoming.copyWithCount(incoming.getCount() - move) : net.minecraft.world.item.ItemStack.EMPTY);
+                }
+                if (net.minecraft.world.item.ItemStack.isSameItemSameComponents(existing, incoming) && existing.getCount() < limit) {
+                    int move = Math.min(limit - existing.getCount(), incoming.getCount());
+                    if (!sim) {
+                        existing.grow(move);
+                        inv.setChanged();
+                    }
+                    return com.luacore.mc.bridge.ItemBridge.wrapItemStack(incoming.getCount() > move ? incoming.copyWithCount(incoming.getCount() - move) : net.minecraft.world.item.ItemStack.EMPTY);
+                }
+                return com.luacore.mc.bridge.ItemBridge.wrapItemStack(incoming);
+            }));
+            t.rawset("extract", org.squiddev.cobalt.function.LibFunction.createV((s, args) -> {
+                int slot = args.arg(2).checkInteger();
+                int amt = args.arg(3).optInteger(1);
+                boolean sim = args.arg(4).optBoolean(false);
+                if (slot < 0 || slot >= inv.getContainerSize() || amt <= 0) {
+                    return com.luacore.mc.bridge.ItemBridge.wrapItemStack(net.minecraft.world.item.ItemStack.EMPTY);
+                }
+                net.minecraft.world.item.ItemStack existing = inv.getItem(slot);
+                if (existing.isEmpty()) return com.luacore.mc.bridge.ItemBridge.wrapItemStack(net.minecraft.world.item.ItemStack.EMPTY);
+                int take = Math.min(existing.getCount(), amt);
+                if (sim) return com.luacore.mc.bridge.ItemBridge.wrapItemStack(existing.copyWithCount(take));
+                net.minecraft.world.item.ItemStack taken = inv.removeItem(slot, take);
+                inv.setChanged();
+                return com.luacore.mc.bridge.ItemBridge.wrapItemStack(taken);
+            }));
             return t;
         }
         return be;

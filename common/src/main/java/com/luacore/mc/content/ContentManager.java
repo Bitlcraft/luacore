@@ -1104,7 +1104,7 @@ public final class ContentManager {
 
     private void registerItemDef(ContentDefinition.ItemDef def, LuaTable rawTable) throws LuaError {
         items.put(def.id(), def);
-        recordOwnerContent("item", def.id());
+        recordOwnerContent(def.mode() == ContentDefinition.RegistrationMode.DYNAMIC ? "dynamic_item" : "item", def.id());
         registerCallbacks(def.id(), rawTable, List.of(
                 "on_use", "on_finish_using", "on_release_using", "on_hurt_enemy", "on_mine_block", "on_eat"
         ));
@@ -1134,7 +1134,7 @@ public final class ContentManager {
 
     private void registerBlockDef(ContentDefinition.BlockDef def, LuaTable rawTable) throws LuaError {
         blocks.put(def.id(), def);
-        recordOwnerContent("block", def.id());
+        recordOwnerContent(def.mode() == ContentDefinition.RegistrationMode.DYNAMIC ? "dynamic_block" : "block", def.id());
         registerCallbacks(def.id(), rawTable, List.of(
                 "on_right_click", "on_step_on", "on_random_tick", "on_server_tick", "on_client_tick", "on_neighbor_change"
         ));
@@ -1148,7 +1148,7 @@ public final class ContentManager {
 
     private void registerEntityDef(ContentDefinition.EntityDef def, LuaTable rawTable) throws LuaError {
         entities.put(def.id(), def);
-        recordOwnerContent("entity", def.id());
+        recordOwnerContent(def.mode() == ContentDefinition.RegistrationMode.DYNAMIC ? "dynamic_entity" : "entity", def.id());
         registerCallbacks(def.id(), rawTable, List.of(
                 "on_spawn", "on_tick", "on_client_tick", "on_hurt", "on_death", "on_attack",
                 "on_interact", "on_hit_entity", "on_hit_block", "on_ride_tick", "on_tamed",
@@ -1497,10 +1497,18 @@ public final class ContentManager {
         if ((def.model() == null || def.model().isBlank()) && !"slab".equals(def.blockType())) {
             JsonObject blockModel = new JsonObject();
             JsonObject textures = new JsonObject();
+            boolean has3d = (def.model3d() != null && !def.model3d().isBlank())
+                    || (def.modelBbmodelBase64() != null && !def.modelBbmodelBase64().isBlank());
             String fallbackTex = def.textureAll() != null && !def.textureAll().isBlank()
                     ? def.textureAll() : ns + ":block/" + path;
+            boolean defaultTexExists = virtualPacks.readClientAsset("assets/" + ns + "/textures/block/" + path + ".png").isPresent();
 
-            if ("crop".equals(def.blockType())) {
+            if (has3d && (def.textureAll() == null || def.textureAll().isBlank())
+                    && (faceTextures == null || faceTextures.isEmpty()) && !defaultTexExists) {
+                // 3D Blockbench BlockEntity models render via DynamicBlockEntityRenderer (RenderShape.ENTITYBLOCK_ANIMATED).
+                // Emit a clean particle-only block model so break particles render without a missing-texture warning!
+                textures.addProperty("particle", particleFallbackForSound(def.soundType()));
+            } else if ("crop".equals(def.blockType())) {
                 blockModel.addProperty("parent", "minecraft:block/crop");
                 textures.addProperty("crop", fallbackTex);
             } else if (faceTextures != null && !faceTextures.isEmpty()) {
@@ -1547,6 +1555,21 @@ public final class ContentManager {
             }
             virtualPacks.putAssetJson("assets/" + ns + "/models/item/" + path + ".json", itemModel);
         }
+    }
+
+    private static String particleFallbackForSound(String soundType) {
+        if (soundType == null) return "minecraft:block/stone";
+        return switch (soundType.toLowerCase(Locale.ROOT)) {
+            case "wood", "bamboo" -> "minecraft:block/oak_planks";
+            case "metal", "copper", "anvil", "chain" -> "minecraft:block/iron_block";
+            case "glass", "amethyst" -> "minecraft:block/glass";
+            case "deepslate", "basalt", "netherrack" -> "minecraft:block/deepslate";
+            case "dirt", "gravel", "grass" -> "minecraft:block/dirt";
+            case "sand" -> "minecraft:block/sand";
+            case "wool" -> "minecraft:block/white_wool";
+            case "bone" -> "minecraft:block/bone_block_side";
+            default -> "minecraft:block/stone";
+        };
     }
 
     private static String firstPresent(Map<String, String> map, String fallback, String... keys) {

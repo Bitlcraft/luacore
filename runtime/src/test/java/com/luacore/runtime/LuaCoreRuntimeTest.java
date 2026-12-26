@@ -574,5 +574,20 @@ class LuaCoreRuntimeTest {
                 return tostring(ok) .. "|" .. tostring(err)
                 """, ScriptSide.SERVER);
         assertTrue(LuaUtf8.toJava(blockedRes).startsWith("false|"));
+
+        // 5. Intentional `mode = "dynamic"` content MUST NOT falsely demote a cold-booted Native mod to ENABLED_DYNAMIC!
+        var nativeMod = mm.findActiveById("core_lib").orElseThrow();
+        nativeMod.clearRegisteredContent();
+        nativeMod.recordRegisteredContent("item", "sanguis:sacrificial_dagger");
+        nativeMod.recordRegisteredContent("block", "sanguis:sanguine_altar");
+        nativeMod.recordRegisteredContent("entity", "sanguis:blood_acolyte");
+        nativeMod.recordRegisteredContent("dynamic_item", "sanguis:ephemeral_sigil"); // intentional mode="dynamic"!
+        mm.markBootCompleted(Set.of("sanguis:sacrificial_dagger", "sanguis:sanguine_altar", "sanguis:blood_acolyte"));
+        assertEquals(com.luacore.runtime.modloader.LuaModContainer.Status.ENABLED_NATIVE, nativeMod.status());
+
+        // Adding a hot-reloaded `mode = "auto"` item that was NOT boot-registered MUST switch status to ENABLED_DYNAMIC!
+        nativeMod.recordRegisteredContent("item", "sanguis:brand_new_hot_item");
+        mm.refreshRuntimeStatuses(Set.of("sanguis:sacrificial_dagger", "sanguis:sanguine_altar", "sanguis:blood_acolyte"));
+        assertEquals(com.luacore.runtime.modloader.LuaModContainer.Status.ENABLED_DYNAMIC, nativeMod.status());
     }
 }

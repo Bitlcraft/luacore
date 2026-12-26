@@ -65,7 +65,7 @@ luacore.items.register("my_pack:solar_blade", {
         -- ctx: { level, entity, item }
     end,
     on_release_using = function(ctx)
-        -- ctx: { level, entity, item, charge_ticks } (e.g. custom bows/staffs)
+        -- ctx: { level, entity, item, charge_ticks, power } (e.g. custom bows/staffs)
     end,
 })
 ```

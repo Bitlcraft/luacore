@@ -326,10 +326,10 @@ public class LuaCoreProjectileEntity extends ThrowableProjectile implements LuaC
     private void playHitSound(ContentDefinition.ProjectileDef pd) {
         if (pd.hitSound() == null || pd.hitSound().isBlank()) return;
         ResourceLocation rl = LuaCoreConstants.parseId(pd.hitSound());
-        if (BuiltInRegistries.SOUND_EVENT.containsKey(rl)) {
-            SoundEvent snd = BuiltInRegistries.SOUND_EVENT.get(rl);
-            this.level().playSound(null, this.getX(), this.getY(), this.getZ(), snd, SoundSource.NEUTRAL, 1.0f, 1.0f);
-        }
+        SoundEvent snd = BuiltInRegistries.SOUND_EVENT.containsKey(rl)
+                ? BuiltInRegistries.SOUND_EVENT.get(rl)
+                : SoundEvent.createVariableRangeEvent(rl);
+        this.level().playSound(null, this.getX(), this.getY(), this.getZ(), snd, SoundSource.NEUTRAL, 1.0f, 1.0f);
     }
 
     @Nullable

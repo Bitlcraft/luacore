@@ -80,122 +80,359 @@ luacore.items.register("my_pack:spark_wand", {
 
 Starting in **`2.0.0-alpha.1`**, LuaCore operates as a full-featured **Lua Modloader** running cleanly on top of both **NeoForge 1.21.1** and **Fabric 1.21.1** — letting you ship standalone `.luamod` / `.zip` mods, write addons for *any* Java or LuaCore mod, customize Minecraft screens, select mods per-world, and auto-download required mods over LAN with SHA-256 verification.
 
+---
+
+## 1. Packaging LuaCore Mods (`luacore/mods/` + `luacore.mod.lua`)
+
+Drop either an unpacked folder or a packaged `.luamod` / `.zip` archive into `./luacore/mods/`:
+
+```text
+luacore/
+└── mods/
+    ├── my_magic_mod/
+    │   ├── luacore.mod.lua        # Canonical Lua manifest (returns a table)
+    │   ├── icon.png               # Optional 64x64 / 32x32 PNG icon
+    │   ├── content/               # Items, blocks, entities, fluids, effects, menus, portals, boot sounds
+    │   ├── startup_scripts/       # Early boot hooks
+    │   ├── server_scripts/        # Recipes, loot, worldgen, structures, events, APIs
+    │   ├── client_scripts/        # Screen customization, tooltips, HUD, lang, sounds, GuideME
+    │   ├── lib/                   # Reusable require() modules
+    │   ├── assets/                # Textures, 3D .bbmodel models, .ogg sounds
+    │   └── data/                  # Datapacks, dimensions, jukebox_song, custom JSON
+    └── create_brass_addon.luamod  # Packaged ZIP archive with the same structure!
+```
+
+> All LuaCore mods live strictly inside `./luacore/mods/` (unpacked folders, `.luamod`, or `.zip` archives with `luacore.mod.lua`).
+
+### Complete Canonical Manifest (`luacore.mod.lua`)
+
+```lua
+return {
+    id = "brass_expansion",
+    name = "Brass Expansion",
+    version = "1.2.0",
+    authors = { "Bitlcraft" },             -- string or string[] (`author` alias also accepted)
+    description = "Adds new brass machinery and Create 6.0+ integrations written 100% in Lua.",
+    icon = "icon.png",                     -- relative PNG path inside mod; OR use icon_base64 / icon_pixels + icon_palette:
+    -- icon_base64 = "data:image/png;base64,iVBORw0KGgo...",
+    -- icon_pixels = { "....", ".RR.", ".RR.", "...." },
+    -- icon_palette = { ["."] = "transparent", ["R"] = "#FF3355" },
+    homepage = "https://example.com",
+    sources = "https://github.com/example/brass_expansion",
+    license = "MIT",
+    environment = "both",                  -- "both" (default) | "client" | "server"
+    prefer_native = true,                  -- boolean; advises restart only when running in Dynamic mode
+    java_packages = { "com.simibubi.create." }, -- optional extra ClassFilter package allowlist
+
+    -- Dependencies: supports BOTH map form AND array form (works for BOTH Java mods & LuaCore mods!)
+    -- Array form: { "sanguis_arcana", { id = "curios", version = ">=9.0.0", optional = true, reason = "Charm slots" } }
+    -- Map form:
+    dependencies = {
+        create = ">=6.0.0",                -- semver: "*", ">=1.0.0", "^1.2", "~1.2.0", "1.0.0 - 2.0.0"
+        curios = { version = ">=9.0.0", optional = true, reason = "Enables charm slots" },
+        my_core_lib = ">=1.0.0",
+    },
+
+    conflicts = { "incompatible_mod_id" }, -- list of Java or LuaCore mod IDs that cannot run alongside this mod
+
+    -- Auto-generates an in-game "Configure" GUI screen inside LuaCore Mods!
+    -- Supports BOTH array form (`{ { key = "...", ... } }`) AND keyed map form (`{ my_key = { ... } }`).
+    -- Valid `type` values: "boolean" ("bool"), "int" ("integer"), "float" ("double"/"number"), "string", "enum" (uses `options`), "color".
+    config_schema = {
+        { key = "enable_extra_recipes", type = "boolean", default = true, label = "Extra Recipes", tooltip = "Adds brass pressing recipes." },
+        { key = "bonus_damage", type = "int", default = 4, min = 0, max = 50, label = "Bonus Damage", description = "Extra sword damage." },
+        { key = "multiplier", type = "float", default = 1.5, min = 0.1, max = 10.0, label = "Speed Multiplier" },
+        { key = "greeting", type = "string", default = "Hello!", label = "Greeting Text" },
+        { key = "tier", type = "enum", default = "normal", options = { "easy", "normal", "expert" }, label = "Difficulty Tier" },
+    },
+}
+```
+
+### Reading & Writing Per-Mod Configs (`luacore.config`)
+
+Per-mod settings save automatically to `luacore/config/mods/<mod_id>.json` and are read/written anywhere with `luacore.config`:
+
+```lua
+-- Explicit mod ID (works from any script or callback):
+local dmg = luacore.config.get("brass_expansion", "bonus_damage")
+luacore.config.set("brass_expansion", "bonus_damage", 8)
+local all_settings = luacore.config.all("brass_expansion")
+
+-- Shorthand during top-level script loading (defaults to the current mod's ID):
+local mult = luacore.config.get("multiplier")
+```
+
+- Missing required dependencies automatically block the mod with a clear **`Missing Dependency`** status, display a non-blocking **Dependency Warning Screen** on Title Screen (plus a red `(!)` badge on the **LuaCore Mods** button), and never crash Minecraft.
+- Active LuaCore mods are **topologically sorted** so base mods always load before addons that depend on them.
+
+---
+
 ## 2. In-Game Modloader GUI (`LuaCore Mods`)
 
 Click **LuaCore Mods** on the **Title Screen** (or Pause Screen) to open the built-in Mod Manager:
 - Live search by name, ID, author, or status.
 - Exact status badges:
-  - **Enabled • Native** (fully registered in native Minecraft registries at boot)
-  - **Enabled • Dynamic (restart for Native)** (active immediately via Dual-Engine carriers)
-  - **Enabled • Active** (script/addon/UI mod with no registry items needing restart)
+  - **Enabled • Native** (all boot-promotable `mode = "auto"` / `"native"` content registered natively at boot; intentional `mode = "dynamic"` items do *not* trigger a false restart warning!)
+  - **Enabled • Dynamic (restart for Native)** (new `mode = "auto"` content enabled/hot-reloaded after boot — works immediately via carriers, promotes natively on next restart)
+  - **Enabled • Active** (script/addon/UI mod with no native registry items needing restart)
   - **Disabled**, **Missing Dependency**, **Mod Conflict**, **Load Error**, **Isolated in Host World**.
-- 4 inspector tabs: **Description**, **Dependencies**, **Registered Content**, and **Errors**.
+- 4 scrollable inspector tabs with internal right-edge scrollbars: **Description**, **Dependencies**, **Registered Content**, and **Errors**.
 - One-click **Enable / Disable**, **Configure** (auto-generated from `config_schema`), **Pack to `.luamod`** (exports to `luacore/exported/`), **Open Mods Folder**, **Hot-Reload Mods**, and **LuaCore Settings** (`config/luacore.toml`).
 
 ---
 
 ## 3. Universal Addons for ANY Mod (`luacore.java`, `registries`, `capabilities`, `components`, `api`)
 
-Write full-powered addons for Create, Mekanism, Botania, Ars Nouveau, AE2, or any other Java or LuaCore mod:
+### 3.1. Minimal 2-Mod Addon Pattern (`base_mod` + `addon_mod`)
 
 ```lua
--- 1. Universal Java Bridge (safe ClassFilter + hard JVM system blacklist; disabled for remote LAN mods by default)
-local Create = luacore.java.load_class("com.simibubi.create.Create")
-print("Loaded Create mod ID:", Create.ID)
+-- luacore/mods/magic_core/luacore.mod.lua
+return { id = "magic_core", name = "Magic Core", version = "1.0.0" }
 
--- Implement any Java interface callback dynamically:
+-- luacore/mods/magic_core/server_scripts/api.lua
+local API = {}
+function API.cast_spell(player, spell_id)
+    player:actionbar("<aqua>Cast " .. spell_id .. "!</aqua>")
+    return true
+end
+luacore.api.export("magic_core", API)
+```
+
+```lua
+-- luacore/mods/magic_create_addon/luacore.mod.lua
+return {
+    id = "magic_create_addon",
+    name = "Magic Core: Create Addon",
+    version = "1.0.0",
+    dependencies = {
+        magic_core = ">=1.0.0",
+        create = { version = ">=6.0.0", optional = true },
+    },
+}
+
+-- luacore/mods/magic_create_addon/server_scripts/addon.lua
+local magic = luacore.api.get("magic_core")
+if magic then
+    luacore.events.on("item.right_clicked", "minecraft:blaze_rod", function(e)
+        magic.cast_spell(e.player, "solar_flare")
+    end)
+end
+```
+
+**`luacore.api` Scope & Reload Rules:**
+- LuaCore runs a single shared Cobalt VM per JVM process (in singleplayer, `content/`, `server_scripts/`, and `client_scripts/` share the same `luacore.api` map; on dedicated servers, server and client are separate JVMs).
+- `luacore.api` is **not** wiped automatically on `/luacore reload` — re-calling `luacore.api.export("name", tbl)` cleanly replaces the entry in place.
+- Methods: `luacore.api.export(name, val)`, `luacore.api.get(name)`, `luacore.api.has(name)`, `luacore.api.list()`.
+
+### 3.2. Universal Java Interop Bridge (`luacore.java`)
+
+```lua
+-- Always wrap optional third-party class loads in pcall() — throws a LuaError if missing,
+-- blocked by ClassFilter, or disabled during remote LAN sessions!
+local ok, Create = pcall(luacore.java.load_class, "com.simibubi.create.Create")
+if ok and Create then
+    print("Create mod ID:", Create.ID) -- static field / enum / static method
+end
+
+-- Constructors: BOTH `Cls.new(...)` AND `Cls(...)` work!
+local SB = luacore.java.load_class("java.lang.StringBuilder")
+local sb = SB.new("Hello ")    -- or SB("Hello ")
+sb:append("LuaCore!")          -- instance methods accept BOTH `sb:append(x)` AND `sb.append(x)`
+print(tostring(sb))
+
+-- Dynamic Java interface proxy:
 local pred = luacore.java.proxy("java.util.function.Predicate", {
-    test = function(x) return x ~= nil end
+    test = function(x) return x ~= nil end,
 })
 
--- 2. Inspect & query ANY vanilla or modded Registry
+-- Typed Java arrays, type inspection & deep conversion to Lua tables:
+local arr = luacore.java.array("java.lang.String", { "a", "b", "c" })
+local isStr = luacore.java.is_instance(sb, "java.lang.CharSequence")
+local className = luacore.java.type_of(sb) -- "java.lang.StringBuilder"
+local luaTable = luacore.java.to_lua(arr)  -- { "a", "b", "c" }
+```
+
+**Default `ClassFilter` Security Policy:**
+- **Always allowed by default:** `net.minecraft.*`, `com.mojang.*`, `com.luacore.api.*`, `net.neoforged.neoforge.*`, `net.neoforged.fml.event.*`, `net.fabricmc.fabric.api.*`, `java.util.function.*`, `java.util.Optional`, `java.util.UUID`, `java.util.ArrayList`, `java.util.HashMap`, `java.util.LinkedHashMap`, `java.util.HashSet`, `java.lang.Math`, `String`, `StringBuilder`, and primitive wrappers.
+- **Third-party mod packages** (`com.simibubi.create.*`, `mekanism.*`, etc.): auto-allowed when `auto_allow_loaded_mod_packages = true` in `config/luacore.toml` (default `true`), or explicitly whitelisted via `java_packages` in `luacore.mod.lua` / `+pkg.` in `luacore/config/luacore.classfilter.txt`.
+- **Always hard-blocked:** `java.lang.Runtime`, `Process`, `ProcessBuilder`, `ClassLoader`, `Class`, `Thread`, `System`, `java.lang.reflect.*`, `java.lang.invoke.*`, `java.io.*`, `java.nio.file.*`, `java.net.*`, `java.security.*`, `javax.script.*`, `sun.*`, `jdk.*`, `org.spongepowered.asm.*`.
+- **LAN safety:** Disabled by default for remote LAN-downloaded mods (`allow_java_bridge_for_remote_mods = false` in `config/luacore.toml`).
+
+### 3.3. Registries, DataComponents, Capabilities & Mod Queries
+
+```lua
+-- 1. Inspect ANY vanilla or modded Registry (BuiltInRegistries + active dynamic RegistryAccess!)
+local regs = luacore.registries.list()
 if luacore.registries.contains("minecraft:item", "create:brass_ingot") then
     local keys = luacore.registries.keys("minecraft:enchantment")
+    local rawObj = luacore.registries.get("minecraft:item", "create:brass_ingot")
 end
 
--- 3. Read / write ANY mod's MC 1.21.1 DataComponents via Codec + NbtOps!
+-- 2. Read / write / remove ANY mod's MC 1.21.1 DataComponents via Codec + NbtOps!
 local data = stack:get_component("minecraft:custom_data")
 stack:set_component("minecraft:max_stack_size", 16)
+local has = stack:has_component("minecraft:enchantments")
+stack:remove_component("minecraft:custom_name")
 local allComps = stack:list_components()
 
--- 4. Query cross-loader Block Capabilities (energy / item / fluid or any third-party BlockCapability ID)
-local energy = level:get_capability(pos, "energy", "up")
-if energy then
+-- 3. Cross-loader Block Capabilities (also available as `block:get_capability(kind, side?)`!)
+-- Valid `side` strings: "up" ("top"), "down" ("bottom"), "north", "south", "east", "west", or nil
+local energy = level:get_capability(pos, "energy", "up") -- "energy" | "fe" | "neoforge:energy"
+if energy and energy:can_receive() then
     local stored = energy:get_stored()
-    energy:insert(500, false)
+    local cap = energy:get_capacity()
+    local accepted = energy:insert(500, false) -- (amount, simulate?)
+    local taken = energy:extract(100, false)
 end
 
--- 5. LuaCore-to-LuaCore Cross-Mod API Bus
--- In base mod:
-luacore.api.export("magic_core", {
-    cast_spell = function(player, id) return true end
-})
--- In addon mod (depends on magic_core):
-local magic = luacore.api.get("magic_core")
-magic.cast_spell(player, "fireball")
+local fluid = level:get_capability(pos, "fluid", "north") -- "fluid" | "fluids" | "neoforge:fluid_handler"
+if fluid and fluid:get_tanks() > 0 then
+    local info = fluid:get_fluid(0) -- { id = "minecraft:water", amount = 1000, is_empty = false }
+    fluid:fill("minecraft:water", 250, false)
+    local drained = fluid:drain(100, false) -- { id = "...", amount = ..., is_empty = ... }
+end
 
--- 6. Unified mod list & versions (both Java and LuaCore mods!)
+local inv = level:get_capability(pos, "item", "down") -- "item" | "items" | "neoforge:item_handler"
+if inv then
+    local slots = inv:get_slots()
+    local st = inv:get_stack(0)
+    local remainder = inv:insert(0, "4x minecraft:iron_ingot", false)
+    local taken = inv:extract(0, 2, false)
+end
+
+-- Any custom third-party NeoForge BlockCapability ID returns a wrapped Java object proxy:
+local customCap = level:get_capability(pos, "mekanism:chemical_handler", "up")
+
+-- 4. Unified mod queries (Java NeoForge/Fabric mods AND LuaCore mods!)
 if luacore.mods.is_loaded("create") then
     print("Create version:", luacore.mods.version("create"))
 end
+local info = luacore.mods.get("brass_expansion") -- { id, name, version, type, status, sha256, ... }
+local allLuaMods = luacore.mods.list("luacore")  -- "all" (default) | "java" | "luacore"
+local selfMod = luacore.mods.current()           -- current mod info during script loading
 ```
 
 ---
 
-## 4. Screen Customization, Custom Screens, Toasts & Custom Sounds
+## 4. Screen Customization (`luacore.screens`), Client Helpers (`luacore.client`) & Custom Sounds (`luacore.sounds`)
 
-### Customize Vanilla/Mod Screens (`luacore.screens`)
+### 4.1. Screen Customization & Standalone Lua Screens (`luacore.screens`)
+
+All `luacore.screens.*` calls belong in `client_scripts/`.
+
+**Supported `on_init(pattern, fn)` / `on_render(pattern, fn)` screen patterns:**
+- Aliases: `"title"` / `"main_menu"` (`TitleScreen`), `"pause"` (`PauseScreen`), `"create_world"` (`CreateWorldScreen`), `"*"` (every screen).
+- Or any screen's simple or full Java class name (case-insensitive substring match, e.g. `"InventoryScreen"`).
 
 ```lua
--- Customize TitleScreen branding & splash (client_scripts/)
+-- Customize TitleScreen branding & splash
 luacore.screens.set_title_branding({
     lines = { "<gold><bold>My Modpack v2.0</bold></gold>", "<gray>Powered by LuaCore Modloader</gray>" },
     splash = "<aqua>Now with 0-Java Modding!</aqua>",
-    hide_realms = true
+    background_tint = "#22000000", -- optional ARGB overlay tint
+    hide_realms = true,
 })
 
--- Hook ANY screen's init & render
+-- Hook ANY screen's init:
+-- `screen` fields: .name, .class_name, .title, .width, .height
+-- `screen` methods: :add_button(spec), :add_label(spec), :add_image(spec), :widgets(),
+--   :hide_widget(index_or_text), :remove_widget(index_or_text), :move_widget(matcher, x, y, w?), :set_widget_text(matcher, text)
 luacore.screens.on_init("title", function(screen)
     screen:add_button({
         x = 10, y = 40, w = 110, h = 20,
         text = "<gold>Open Guide</gold>",
         tooltip = "Opens custom Lua screen",
         on_click = function()
-            luacore.screens.open("my_mod:welcome")
-        end
+            luacore.screens.open("my_mod:welcome", { page = 1 }) -- works on TitleScreen AND in-world!
+        end,
     })
 end)
 
+-- Hook ANY screen's post-render pass:
+-- `ctx` fields: .name, .class_name, .width, .height, .mouse_x, .mouse_y
+-- `ctx` draw helpers: ctx.draw_rect(x,y,w,h,col), ctx.draw_gradient(x,y,w,h,c1,c2),
+--   ctx.draw_text(txt,x,y,col?,shadow?), ctx.draw_centered_text(txt,x,y,col?),
+--   ctx.draw_texture(tex_id,x,y,w,h), ctx.draw_item(item_spec,x,y)
+luacore.screens.on_render("title", function(ctx)
+    ctx.draw_rect(6, ctx.height - 20, 140, 14, "#AA121520")
+    ctx.draw_text("<aqua>Custom Overlay</aqua>", 10, ctx.height - 17, "#FFFFFFFF", true)
+end)
+
 -- Register a completely custom standalone GUI Screen in Lua!
+-- Declarative widget `type`s: "button", "input" ("textbox"), "label" ("text"), "image" ("texture"), "item".
+-- Coordinates are relative to panel top-left unless `absolute = true`. Both `w`/`width` and `h`/`height` work!
 luacore.screens.register("my_mod:welcome", {
     title = "<gold>Welcome Adventurer</gold>",
     width = 300, height = 180,
+    background_color = "#E6161822",        -- or `background_texture = "my_mod:textures/gui/bg.png"`
+    show_title = true,
+    show_close_button = true,
     widgets = {
         { type = "label", x = 150, y = 34, centered = true, text = "Choose your starting kit:" },
-        { type = "input", id = "code", x = 80, y = 60, w = 140, h = 20, default = "HERO" },
-        { type = "button", x = 90, y = 95, w = 120, h = 20, text = "<green>Claim</green>",
+        { type = "item", x = 20, y = 58, item = "minecraft:diamond" },
+        { type = "image", x = 250, y = 54, w = 24, h = 24, texture = "minecraft:textures/item/nether_star.png" },
+        { type = "input", id = "code", x = 80, y = 60, w = 140, h = 20, default = "HERO", max_length = 64 },
+        { type = "button", id = "claim", x = 90, y = 95, w = 120, h = 20, text = "<green>Claim</green>",
+          tooltip = "Redeem code",
           on_click = function(ctx)
-              luacore.client.toast({ title = "<gold>Claimed!</gold>", subtitle = ctx.get_input("code"), icon = "minecraft:diamond" })
+              -- ctx fields: .id, .width, .height, .panel_x, .panel_y, .panel_width, .panel_height, .mouse_x, .mouse_y, .params
+              -- ctx helpers: ctx.get_input(id), ctx.set_input(id, val), ctx.close()
+              luacore.client.toast({
+                  title = "<gold>Claimed!</gold>",
+                  subtitle = ctx.get_input("code"),
+                  icon = "minecraft:diamond",
+                  duration = 4000,
+              })
               ctx.close()
-          end }
-    }
+          end },
+    },
+    on_open = function(ctx) end,
+    on_render = function(ctx)
+        -- Same ctx fields + all `ctx.draw_*` helpers!
+    end,
+    on_key = function(ctx)
+        -- ctx.key, ctx.scan_code, ctx.modifiers; return true to consume key press
+    end,
+    on_close = function(ctx) end,
 })
 ```
 
-### Zero-Restart Custom Sounds (`luacore.sounds`)
+Built-in screen IDs you can open anytime via `luacore.screens.open(id)`:
+- `"luacore:mods"` — opens the LuaCore Modloader Manager screen.
+- `"luacore:settings"` — opens the in-game `config/luacore.toml` editor.
+- Call `luacore.screens.close()` to close the currently open screen.
 
-Place `.ogg` files in `assets/<ns>/sounds/` and register:
+### 4.2. Client Helpers (`luacore.client`)
+
+- **`luacore.client.toast(opts)`** (or positional `luacore.client.toast(title, subtitle?, icon_spec?)`):
+  - `title` (string / MiniMessage / text table)
+  - `subtitle` (alias `description`)
+  - `icon` (optional item spec string, e.g. `"minecraft:nether_star"`)
+  - `duration` (optional milliseconds, default `4500`)
+  - *Tip:* To trigger a toast from `server_scripts/`, send a tiny packet with `player:send_data("my_mod:toast", { title = ..., subtitle = ... })` and handle it via `luacore.network.on("my_mod:toast", ...)` in `client_scripts/`!
+- **`luacore.client.open_mods_screen()`** — opens the `LuaCore Mods` GUI screen.
+
+### 4.3. Custom Sounds (`luacore.sounds.register`) & `jukebox_song`
+
+Place `.ogg` files in `assets/<ns>/sounds/` and register them:
 
 ```lua
+-- Register in `content/` (RECOMMENDED) so LuaCore ALSO registers a native boot `SoundEvent`
+-- (required for `data/<ns>/jukebox_song/*.json` string sound IDs and `/playsound` autocomplete!).
+-- Calling `luacore.sounds.register` in `client_scripts/` also works dynamically for `play_sound`!
 luacore.sounds.register("my_mod:arcane_gong", {
-    sounds = { "my_mod:arcane_gong" },
+    sounds = { "my_mod:arcane_gong" }, -- string or string[] (alias: `sound`)
     subtitle = "Arcane Gong rings",
+    stream = false,                    -- set `true` for long music tracks / music discs (.ogg)!
     volume = 1.0,
-    pitch = 1.0
+    pitch = 1.0,
 })
--- Play anywhere (even without restarting!):
-level:play_sound("my_mod:arcane_gong", x, y, z, 1.0, 1.0)
 ```
+
+- Works everywhere: `level:play_sound(...)`, `player:play_sound(...)`, `entity:play_sound(...)`, entity `ambient_sound`/`hurt_sound`/`death_sound`/`step_sound`, Boss `abilities[].sound`, `projectile.hit_sound`, and `.bbmodel` animation timeline sound events!
+- **Jukebox Songs (`data/<ns>/jukebox_song/<track>.json`)**:
+  - When `luacore.sounds.register("my_mod:disc_theme", { stream = true, ... })` is placed in **`content/`**, the sound is registered natively in `BuiltInRegistries.SOUND_EVENT` at boot, so `"sound_event": "my_mod:disc_theme"` works directly in `jukebox_song` JSON!
+  - Alternatively, vanilla MC 1.21.1 also accepts an inline sound object `{ "sound_event": { "sound_id": "my_mod:disc_theme" }, ... }` if the sound was registered dynamically in `client_scripts/`.
 
 ---
 
@@ -213,6 +450,17 @@ level:play_sound("my_mod:arcane_gong", x, y, z, 1.0, 1.0)
 ## 6. Main Compatibility Config (`config/luacore.toml`)
 
 LuaCore generates a richly documented **`config/luacore.toml`** directly in Minecraft's main `config/` folder (also editable in-game via **Title Screen -> LuaCore Mods -> LuaCore Settings**). Every integration, mixin hook, UI button, networking sync, and addon bridge defaults to `true` (except `allow_java_bridge_for_remote_mods = false` for safety), with per-option notes explaining which conflicting third-party mods (FancyMenu, PackMenu, ModMenu, REI/EMI, Accessories, Iris/OptiFine, GeckoLib, FastWorkbench, etc.) each toggle resolves.
+
+---
+
+## 7. Migrating from LuaCore 1.0-alpha to 2.0
+
+1. **Move your pack into `luacore/mods/<my_mod>/`** and add a `luacore.mod.lua` manifest at its root (the legacy flat `./luacore/` workspace was removed in v2.0).
+2. **Switch config edits to `config/luacore.toml`** (replaces old `luacore/config/common.json`) and use `config_schema` + `luacore.config.get(mod_id, key)` for per-mod user settings.
+3. **Portal `before_teleport` return polarity**: returning `false` (or calling `ctx:cancel()`) cancels teleportation; returning `true` or `nil` allows it.
+4. **Native persistence**: `player.data`, `level.data`, `server.data`, and player stages auto-persist via `SavedData` — no manual JSON saving workaround needed.
+5. **Component-aware inventory & Curios helpers**: replace manual slot loops with `player:has_item(spec, count?)`, `player:count_item(spec)`, `player:remove_item(spec, count?)`, `player:has_curio(id)`, and `stack:get_component(id)` / `stack:set_component(id, val)`.
+6. **Custom sounds**: move `luacore.sounds.register(...)` calls for music discs (`jukebox_song`) into `content/` so they register natively into `SOUND_EVENT` at boot.
 
 
 ---
@@ -246,6 +494,18 @@ On first launch, LuaCore generates a clean **Modloader layout** under `./luacore
 | `lib/` | Reusable Lua modules imported via `require("module.name")` (works seamlessly inside `.luamod`/`.zip` archives!). | Automatically cleared & reloaded on `/luacore reload`. |
 | `assets/` | Virtual Resource Pack (textures, 3D `.bbmodel`, `.ogg` sounds, GuideME pages). | `F3 + T`. |
 | `data/` | Virtual Data Pack (custom JSON, dimensions, structures, Curios tags). | `/reload`. |
+
+## Quick Reference: Where to Register What (v2.0)
+
+| API / Namespace | Recommended Folder | Notes |
+| :--- | :--- | :--- |
+| Mod metadata, `dependencies`, `conflicts`, `config_schema` | `luacore.mod.lua` | Root of each mod folder or `.luamod`/`.zip` archive |
+| `luacore.items`, `luacore.blocks`, `luacore.entities`, `luacore.fluids`, `luacore.effects`, `luacore.tool_tiers`, `luacore.armor_tiers`, `luacore.tabs`, `luacore.menus`, `luacore.portals`, `luacore.curios.register_slot`, `luacore.models`, `luacore.textures` | `content/` | Auto-promoted natively at boot; hot-reloads via carriers while running |
+| `luacore.sounds.register` | `content/` *(recommended)* or `client_scripts/` | Registering in `content/` also registers a native `SoundEvent` at boot (required for `jukebox_song` string IDs) |
+| `luacore.items.modify`, `luacore.blocks.modify`, early `luacore.events.on("startup.init", ...)` | `startup_scripts/` | Boot-only modifications |
+| `luacore.recipes`, `luacore.tags`, `luacore.loot`, `luacore.worldgen`, `luacore.structures.register`, `luacore.gameplay`, `luacore.commands`, `luacore.data`, gameplay `luacore.events.on(...)` | `server_scripts/` | Reloads via `/luacore reload` or `/reload`; `structures`/`worldgen` work both top-level and in `server.generate_data` |
+| `luacore.screens.*`, `luacore.client.*`, `luacore.tooltips`, `luacore.hud`, `luacore.lang`, `luacore.keybinds`, `luacore.recipe_viewer` (`register_category`, `hide`, `info`), `luacore.guides.register` | `client_scripts/` | Reloads via `/luacore reload client` or `F3 + T` (`guides.register` also works in `content/` or `server_scripts/`) |
+| `luacore.api`, `luacore.config`, `luacore.mods`, `luacore.registries`, `luacore.java`, `luacore.native.on`, `luacore.network` | Any folder (`content/`, `server_scripts/`, `client_scripts/`) | Respects active side (`luacore.native.on` auto-unregisters per side on reload) |
 
 ## Deterministic Mod & Script Ordering
 
@@ -419,7 +679,7 @@ console.info("Loaded boss HP:", cfg.boss_hp)
 
 ## Time Constants & ID Helpers
 
-- Global constants: `TICK` (`50`), `SECOND` (`1000`), `MINUTE` (`60000`), `HOUR` (`3600000`).
+- Global time constants *(in **milliseconds** — NOT game ticks! For `server:schedule_ticks(ticks, fn)`, use **20 ticks = 1 second**)*: `TICK` (`50` ms), `SECOND` (`1000` ms), `MINUTE` (`60000` ms), `HOUR` (`3600000` ms).
 - ID helpers (100% `Locale.ROOT`-safe): `luacore.id.normalize("apple")` → `"minecraft:apple"`, `luacore.id.namespace(id)`, `luacore.id.path(id)`.
 
 
@@ -461,7 +721,7 @@ This generates a zero-dependency dark-mode HTML file at `luacore/exported/luacor
 
 ## Watchdog & Safe Debugging
 
-LuaCore's Cobalt VM attaches an instruction-count and timeout watchdog (`maxInstructionsPerCall` & `maxMillisPerCall` in `luacore/config/common.json`):
+LuaCore's Cobalt VM attaches an instruction-count and timeout watchdog (`max_instructions_per_call` & `max_millis_per_call` in `config/luacore.toml`):
 - Accidental infinite loops (`while true do end`) are aborted cleanly with the exact `.lua` file and line number — **never freezing or crashing your Minecraft server**.
 - Use `console.info(...)`, `console.warn(...)`, `console.error(...)`, or `print(...)` for clean logs.
 
@@ -516,7 +776,15 @@ Example output:
 
 This page is the **authoritative, exact runtime specification** matching LuaCore's Java bridges (`WorldBridge`, `ItemBridge`, `NbtBridge`, `LuaCoreBlockEntity`, `ContentManager`, `BlockbenchParser`, `ClientSystems`). Every property, method name, argument order, callback `ctx` key, enum constant, and `.bbmodel` JSON key listed here is 100% exact — no guessing or JAR inspection required.
 
-| :--- | :--- |
+---
+
+## 1. Exact Lua Object Properties & Methods
+
+> **Lua Calling Convention:** Methods use colon syntax (`player:heal(10)`). Properties use dot syntax (`player.health`). All coordinates/indices are numbers unless noted; `be:get_item(slot)` is **0-based** (`0 .. be.slots - 1`).
+
+### `Player` (`ctx.player`, `e.player`)
+| Member | Type / Signature | Notes |
+| :--- | :--- | :--- |
 | `.name` | `string` | Player profile username |
 | `.uuid` | `string` | Player UUID string |
 | `.is_player` | `boolean` | Always `true` |
@@ -573,7 +841,7 @@ This page is the **authoritative, exact runtime specification** matching LuaCore
 | `:add_effect(effect_id, ticks?, amp?)` | `nil` | Applies `MobEffect` (`ticks=100`, `amp=0`) |
 | `:clear_effects()` | `nil` | Removes all active effects |
 | `.get_target` / `:set_target(entity\|nil)` | `Entity\|nil` / `nil` | Note: `entity.get_target` is a **property** returning the current `Mob` target (not a method!) |
-| `:play_animation(clip, loop?, blend_sec?)` | `boolean` | Plays Blockbench clip on custom LuaCore entities (`loop=false`, `blend_sec=0.15`) |
+| `:play_animation(clip, speed_or_opts?)` | `boolean` | Plays Blockbench clip on custom LuaCore entities (`speed` number or `{ speed = 1.0, loop = false }`) |
 | `:stop_animation()` | `nil` | Releases manual animation lock back to auto state machine |
 | `:shoot_projectile(proj_id, speed?)` | `Entity\|nil` | Fires custom projectile toward target / look direction |
 | `:set_on_fire(seconds)`, `:heal(amt)`, `:hurt(amt)`, `:kill()` | `nil` | Combat & life helpers |
@@ -595,7 +863,10 @@ This page is the **authoritative, exact runtime specification** matching LuaCore
 | `:explode(x, y, z, radius?, fire?)` | `boolean` | Triggers TNT-style explosion (`radius=3.0`, `fire=false`) |
 | `:spawn_entity(entity_id, x, y, z)` | `Entity\|nil` | Spawns **any** vanilla OR custom Dual-Engine LuaCore entity (server only!) |
 | `:spawn_projectile(proj_id, x, y, z, vx?, vy?, vz?, speed?)` | `Entity\|nil` | Launches custom projectile from arbitrary coordinates (server only!) |
-| `:play_sound(sound_id, x, y, z, vol?, pitch?)` | `nil` | Plays world sound |
+| `:play_sound(sound_id, x, y, z, vol?, pitch?)` | `nil` | Plays world sound (supports custom `luacore.sounds` IDs!) |
+| `:get_capability(pos \| x,y,z, kind, side?)` | `table\|JavaObject\|nil` | Queries Block Capability: `"energy"` (`"fe"`), `"fluid"`, `"item"`, or custom NeoForge `BlockCapability` ID; `side`: `"up"`/`"down"`/`"north"`/`"south"`/`"east"`/`"west"`/`nil` |
+| `:get_block_entity(pos \| x,y,z)` | `JavaObject\|nil` | Returns wrapped Java BlockEntity proxy via `luacore.java` |
+| `:java_object()` | `JavaObject` | Returns wrapped Java `Level` proxy via `luacore.java` |
 
 ### `Server` (`e.server`)
 | Member | Type / Signature | Notes |
@@ -610,15 +881,38 @@ This page is the **authoritative, exact runtime specification** matching LuaCore
 
 ### `BlockPos` (`pos`), `Block` (`block`), `BlockEntity` (`be`)
 - **`BlockPos`**: `.x`, `.y`, `.z`, `:above(n?)`, `:below(n?)`, `:offset(dx, dy, dz)`, `tostring(pos)` → `"(x, y, z)"`.
-- **`Block`**: `.id`, `.pos`, `.x`, `.y`, `.z`, `.is_air`, `:set(block_id)`.
+- **`Block`**: `.id`, `.pos`, `.x`, `.y`, `.z`, `.is_air`, `:set(block_id)`, `:get_capability(kind, side?)`, `:get_block_entity()`.
 - **`BlockEntity` (`ctx.be`)**:
   - Properties: `.id`, `.data` (persistent `CompoundTag`), `.energy`, `.energy_capacity`, `.fluid_id`, `.fluid_amount`, `.fluid_capacity`, `.slots`.
-  - Methods: `:receive_energy(amt) -> int`, `:extract_energy(amt) -> int`, `:fill_fluid(fluid_id, mb) -> int`, `:drain_fluid(mb) -> int`, `:set_fluid(fluid_id, mb)`, `:get_item(slot0) -> ItemStack`, `:set_item(slot0, item_spec)`, `:insert_item(item_spec) -> remainderStack`, `:extract_item(slot0, count?) -> takenStack`, `:play_animation(clip, speed?) -> bool`, `:stop_animation()`, `:mark_dirty()`.
+  - Methods: `:receive_energy(amt) -> int`, `:extract_energy(amt) -> int`, `:fill_fluid(fluid_id, mb) -> int`, `:drain_fluid(mb) -> int`, `:set_fluid(fluid_id, mb)`, `:get_item(slot0) -> ItemStack`, `:set_item(slot0, item_spec)`, `:insert_item(item_spec) -> remainderStack`, `:extract_item(slot0, count?) -> takenStack`, `:play_animation(clip, speed_or_opts?) -> bool`, `:stop_animation()`, `:mark_dirty()`.
+
+### Capability Wrappers (`level:get_capability` / `block:get_capability`)
+Valid `side` strings: `"up"` (`"top"`), `"down"` (`"bottom"`), `"north"`, `"south"`, `"east"`, `"west"`, or `nil`.
+
+| Kind | Exact Methods |
+| :--- | :--- |
+| `"energy"` / `"fe"` / `"neoforge:energy"` | `:get_stored() -> int`, `:get_capacity() -> int`, `:can_receive() -> bool`, `:can_extract() -> bool`, `:insert(amount, simulate?) -> int`, `:extract(amount, simulate?) -> int` |
+| `"fluid"` / `"fluids"` / `"neoforge:fluid_handler"` | `:get_tanks() -> int`, `:get_capacity(tank0?) -> int`, `:get_fluid(tank0?) -> { id, amount, is_empty }`, `:fill(fluid_id, amount_mb, simulate?) -> int`, `:drain(amount_mb, simulate?) -> { id, amount, is_empty }` |
+| `"item"` / `"items"` / `"neoforge:item_handler"` | `:get_slots() -> int`, `:get_stack(slot0) -> ItemStack`, `:insert(slot0, item_spec, simulate?) -> remainderStack`, `:extract(slot0, amount?, simulate?) -> takenStack` |
+| Custom `BlockCapability` ID (e.g. `"mekanism:..."`) | Returns a wrapped `luacore.java` object proxy (or `nil` if absent) |
 
 ### `ItemStack` (`item`) & `CompoundTag` (`.data`)
 - **`ItemStack`**:
   - Read properties: `.id` (logical ID — returns custom ID even for Dynamic Carriers!), `.raw_id`, `.mod`, `.count` (**read/write**), `.max_stack_size`, `.damage` (**read/write**), `.max_damage`, `.is_empty`, `.is_dynamic`, `.display_name`, `.tags` (`string[]`), `.data` (live write-back proxy for `minecraft:custom_data` — mutating `item.data.charges = 5` writes back automatically!).
   - Methods: `:has_tag(tag)`, `:with_count(n)`, `:shrink(n?)`, `:grow(n?)`, `:copy()`, `:with_name(text)`, `:with_lore(lines_or_str)`, `:set_data(tbl)`, `:has_enchantment(ench_id)`, `:to_lua_spec()`.
+  - **MC 1.21.1 DataComponents (v2.0):** `:get_component(comp_id) -> value|nil`, `:set_component(comp_id, value) -> bool`, `:remove_component(comp_id) -> bool`, `:has_component(comp_id) -> bool`, `:list_components() -> string[]`.
+
+### Modloader & Universal Addon Namespaces (v2.0)
+| Namespace | Exact Functions |
+| :--- | :--- |
+| `luacore.mods` | `.is_loaded(id)`, `.version(id)`, `.get(id)`, `.list(filter?)` (`"all"`\|`"java"`\|`"luacore"`), `.current()` |
+| `luacore.config` | `.get([mod_id,] key)`, `.set([mod_id,] key, value)`, `.all(mod_id?)` |
+| `luacore.api` | `.export(name, value)`, `.get(name)`, `.has(name)`, `.list()` |
+| `luacore.registries` | `.list()`, `.keys(reg_id)`, `.contains(reg_id, entry_id)`, `.get(reg_id, entry_id)` |
+| `luacore.java` | `.load_class(cls)`, `.wrap(obj)`, `.proxy(iface, tbl)`, `.array(type, list)`, `.is_instance(obj, cls)`, `.type_of(obj)`, `.to_lua(obj)` |
+| `luacore.sounds` | `.register(id, { sounds, subtitle?, stream?, volume?, pitch? })` |
+| `luacore.screens` | `.on_init(pattern, fn)`, `.on_render(pattern, fn)`, `.set_title_branding(spec)`, `.register(id, spec)`, `.open(id, params?)`, `.close()` |
+| `luacore.client` | `.toast(opts \| title, subtitle?, icon?)`, `.open_mods_screen()` |
 - **`CompoundTag` (`.data`)**:
   - Direct property read/write: `player.data.kills = (player.data.kills or 0) + 1`, set `nil` to remove! All `player.data`, `level.data`, `server.data`, and `StageStore` mutations auto-mark `SavedData` dirty and persist across server restarts.
   - Methods: `:has(key)`, `:remove(key)`, `:keys()`, `:size()`, `:is_empty()`, `:copy()`, `:to_table()`, `:to_snbt()`.
@@ -646,15 +940,16 @@ This page is the **authoritative, exact runtime specification** matching LuaCore
 | Menu `on_open` / `on_close` | `{ menu_id, player, pos, be? }` | Ignored |
 | Menu `on_slot_changed` | `{ menu_id, slot, item, player, pos, be? }` | Ignored |
 | Menu `on_button` | `{ menu_id, button_id, is_zone, player, pos, be? }` | Fires for both `buttons` and `click_zones` |
-| Entity `on_spawn` / `on_tick` / `on_client_tick` / `on_death` | `{ entity, level }` | Ignored |
-| Entity `on_hurt` | `{ entity, level, amount, attacker? }` | Return `false` to cancel damage |
-| Entity `on_attack` | `{ entity, target, level }` | Ignored |
-| Entity `on_interact` / `on_tamed` | `{ entity, player, item?, level }` | Ignored |
+| Entity `on_spawn` / `on_tick` / `on_client_tick` | `{ entity, level, is_client }` | Ignored |
+| Entity `on_death` | `{ entity, level, is_client, killer? }` | Ignored (`killer` present when killed by an entity) |
+| Entity `on_hurt` | `{ entity, level, amount, damage_type, attacker? }` | Return `true` to cancel damage |
+| Entity `on_attack` | `{ entity, target, level, is_client }` | Ignored |
+| Entity `on_interact` / `on_tamed` | `{ entity, player, item?, level, is_client? }` | `on_interact` returning `true` consumes/cancels default interaction |
 | Entity `on_ride_tick` | `{ entity, driver, level }` | Ignored |
-| Entity `on_animation_event` | `{ entity, event, level }` | Ignored (`event` = timeline string) |
-| Projectile `on_hit_entity` | `{ entity, target, owner?, level }` | Ignored |
-| Projectile `on_hit_block` | `{ entity, pos, block, owner?, level }` | Ignored |
-| Boss Ability `on_windup` / `on_cast` | `{ entity, target?, level, ability_id }` | Ignored |
+| Entity `on_animation_event` | `{ entity, event, time }` | Ignored (`event` = timeline string) |
+| Projectile `on_hit_entity` | `{ entity, projectile, target, shooter?, level, is_client }` | Ignored |
+| Projectile `on_hit_block` | `{ entity, projectile, pos, block, shooter?, level, is_client }` | Ignored |
+| Boss Ability `on_windup` / `on_cast` | `{ entity, target?, level, ability }` | Ignored |
 | Custom AI Goal `can_use/can_continue/start/tick/stop` | `{ entity, target?, level }` | `can_use`/`can_continue` return `boolean` |
 | Portal `before_teleport` / `after_teleport` | `{ portal, entity, from_dimension, to_dimension, cancel() }` | `before_teleport` returning `false` OR calling `ctx:cancel()` cancels teleport |
 | Dynamic Tooltip (`luacore.tooltips.dynamic`) | `{ item, player?, shift, ctrl, alt, advanced, lines, add(line), clear() }` | Single `ctx` table (main client thread only); optional string/string[] return also appended |
@@ -819,9 +1114,9 @@ Every content definition in `luacore/content/*.lua` supports three `mode` values
 ## Live Prototyping Workflow
 
 1. Keep Minecraft open in your test world.
-2. Create or edit `luacore/content/my_weapon.lua`.
-3. Drop a 16×16 texture at `luacore/assets/my_pack/textures/item/my_weapon.png`.
-4. Run `/luacore reload` (or enable `"autoReloadOnSave": true` in `luacore/config/common.json`).
+2. Create or edit `luacore/mods/my_pack/content/my_weapon.lua`.
+3. Drop a 16×16 texture at `luacore/mods/my_pack/assets/my_pack/textures/item/my_weapon.png` (or use `texture_base64` / `texture_pixels`).
+4. Run `/luacore reload` (or enable `auto_reload_on_save = true` in `config/luacore.toml`).
 5. Run `/luacore give @s my_pack:my_weapon` — your brand-new item, name, lore, durability, food stats, and `on_use`/`on_hurt_enemy` callbacks work immediately!
 6. When you ship your modpack, every `"auto"` item and block is registered natively on boot for 100% compatibility with vanilla `#tags`, `/give`, worldgen, Create, AE2, and Mekanism.
 
@@ -896,7 +1191,7 @@ luacore.items.register("my_pack:solar_blade", {
         -- ctx: { level, entity, item }
     end,
     on_release_using = function(ctx)
-        -- ctx: { level, entity, item, charge_ticks } (e.g. custom bows/staffs)
+        -- ctx: { level, entity, item, charge_ticks, power } (e.g. custom bows/staffs)
     end,
 })
 ```
@@ -1012,7 +1307,9 @@ luacore.blocks.register("my_pack:arcane_generator", {
     -- boxes = { { 2, 0, 2, 14, 12, 14 } },
 
     -- Built-in BlockEntity (real WorldlyContainer + NeoForge FE/Fluid/Item Capabilities!)
+    -- Providing a `block_entity = { ... }` table automatically enables the BlockEntity (`enabled = true` is optional).
     block_entity = {
+        enabled = true,            -- optional; automatically true when table is provided
         tick_interval = 20,        -- run tick callback once per second
         inventory_slots = 4,       -- persistent WorldlyContainer slots (hoppers & mod pipes work!)
         energy_capacity = 50000,   -- real FE IEnergyStorage capability (Mekanism/Powah/Create compatible!)
@@ -1051,7 +1348,7 @@ luacore.blocks.register("my_pack:arcane_generator", {
 - `be.id`, `be.data` (persistent `CompoundTag` metatable!), `be.energy`, `be.energy_capacity`, `be.fluid_id`, `be.fluid_amount`, `be.fluid_capacity`
 - `be:receive_energy(amount)`, `be:extract_energy(amount)`, `be:set_fluid(fluid_id, amount_mb)`, `be:fill_fluid(fluid_id, mb)`, `be:drain_fluid(mb)`
 - `be:get_item(slot)`, `be:set_item(slot, item_spec)`, `be:insert_item(item_spec)`, `be:extract_item(slot, count)`
-- `be:play_animation(clip_name, loop?, blend_sec?)` (for 3D `model_3d` blocks!), `be:mark_dirty()`
+- `be:play_animation(clip_name, speed_or_opts?)` (`speed` number or `{ speed = 1.0 }`, for 3D `model_3d` blocks!), `be:stop_animation()`, `be:mark_dirty()`
 
 ## Inline Base64 & Pixel-Art Block Textures (All Faces or Per-Face!)
 
@@ -1270,7 +1567,7 @@ luacore.entities.register("my_pack:ruby_smith", {
     name = "<gold>Ruby Master Smith</gold>",
     trades = {
         { cost = "12x minecraft:emerald", result = "my_pack:ruby_blade", max_uses = 8, xp = 10 },
-        { cost = "4x minecraft:diamond", cost_b = "4x my_pack:orichalcum_ingot", result = "my_pack:ruby_crown", max_uses = 3, xp = 25 },
+        { cost = "4x minecraft:diamond", cost_b = "4x my_pack:orichalcum_ingot", result = "my_pack:ruby_crown", max_uses = 3, xp = 25 }, -- `cost2` and `cost_b` are interchangeable aliases!
     },
 })
 
@@ -1298,7 +1595,8 @@ All callbacks hot-reload cleanly with `/luacore reload`:
 `on_spawn`, `on_tick`, `on_client_tick`, `on_hurt`, `on_death`, `on_attack`, `on_interact`, `on_hit_entity`, `on_hit_block`, `on_ride_tick`, `on_tamed`, `on_drop_loot`, `on_animation_event`.
 
 Runtime entity methods available in Lua:
-- `entity:play_animation(clipName, loop?, blendSec?)` — trigger a Blockbench animation with smooth blending
+- `entity:play_animation(clipName, speed_or_opts?)` — trigger a Blockbench animation (`speed` number or `{ speed = 1.0, loop = false }`)
+- `entity:stop_animation()` — release manual animation lock back to automatic state machine
 - `entity:shoot_projectile(projectileId, speed?)` — launch a custom LuaCore projectile
 - `entity:add_effect(effectId, durationTicks?, amplifier?)` — apply any vanilla/modded `MobEffect`
 - `entity:set_on_fire(seconds)` — ignite entity
@@ -1328,6 +1626,18 @@ Place model files anywhere under `luacore/assets/<namespace>/models/`:
 - `luacore/assets/my_pack/models/item/ruby_crown.bbmodel`
 
 When referencing `model = "my_pack:entity/ember_golem"` (with or without extension), LuaCore automatically checks `.bbmodel` → `.geo.json` → `.json`.
+
+### Exact Asset Path Mapping Table (`Lua String -> assets/...`)
+
+| Lua Field | Example Value | Resolved Virtual / Disk Asset Path |
+| :--- | :--- | :--- |
+| `model` / `model_3d` / `armor_model` | `"my_pack:entity/golem.bbmodel"` | `assets/my_pack/models/entity/golem.bbmodel` *(auto-adds `models/` if omitted)* |
+| `animations` / `animations_3d` | `"my_pack:animations/golem.animation.json"` | `assets/my_pack/animations/golem.animation.json` *(include `animations/` prefix for Bedrock `.animation.json`)* |
+| `texture` (2D item/block) | `"my_pack:item/blade"` | `assets/my_pack/textures/item/blade.png` *(auto-adds `textures/` and `.png`)* |
+| `texture` / `emissive_texture` (3D entity/block) | `"my_pack:textures/entity/golem_glow.png"` or `"my_pack:entity/golem_glow"` | `assets/my_pack/textures/entity/golem_glow.png` *(normalized automatically!)* |
+| `icon` (`luacore.mod.lua`) | `"icon.png"` | `<mod_root>/icon.png` *(relative to the mod folder/archive root)* |
+| `icon` (`luacore.curios.register_slot`) | `"my_pack:slot/empty_ring"` | `assets/my_pack/textures/slot/empty_ring.png` |
+| `background` (`luacore.menus.register`) / `background_texture` (`luacore.screens.register`) | `"my_pack:textures/gui/almanac.png"` | `assets/my_pack/textures/gui/almanac.png` |
 
 You can also register models **directly inline from Lua** (great for single-file packs or Base64 sharing):
 
@@ -1369,7 +1679,7 @@ luacore.blocks.register("my_pack:arcane_pedestal", {
     block_entity = { tick_interval = 20, inventory_slots = 1 },
     on_right_click = function(ctx)
         if not ctx.is_client and ctx.be then
-            ctx.be:play_animation("activate", false, 0.2)
+            ctx.be:play_animation("activate", 1.0)
         end
     end,
 })
@@ -1405,8 +1715,8 @@ When an entity's model has named animation clips, `AnimationController` automati
 
 - Any un-animated standard bones (`head`, `left_arm`, `right_arm`, `left_leg`, `right_leg`) receive **automatic procedural head-tracking & walk-cycle limb swing**!
 - Trigger manual clips anytime from Lua:
-  - `entity:play_animation("roar", false, 0.2)`
-  - `be:play_animation("spin", true, 0.15)`
+  - `entity:play_animation("roar", { speed = 1.0, loop = false })`
+  - `be:play_animation("spin", 1.0)` (or `be:play_animation("spin", { speed = 1.2 })`)
 
 ### Keyframe Interpolation Modes
 Supports `linear`, `catmullrom` / `smooth`, `step`, and `bezier` easing curves directly from Blockbench keyframes.
@@ -1985,16 +2295,26 @@ LuaCore supports **both** external `.nbt` templates (`luacore/data/<ns>/structur
 
 ### 1. Inline ASCII Structure (Zero `.nbt` Files Needed!)
 
+> **Call Location & Axis Rules:**
+> - Call `luacore.structures.register(...)` (or `luacore.worldgen.add_structure(...)`) either at the **top level of `server_scripts/*.lua`** OR inside `luacore.events.on("server.generate_data", ...)` — **both work identically!**
+> - **Axis order:** `layers[y][z][x]` — outer array is height `y = 0 .. H-1` (bottom to top), each row is `z`, each character in a row is `x`.
+> - **Air / skipped cells:** Any character **not** in `palette` (such as `"."` or `" "`) is left unchanged when placing (`include_air = false`, default). Set `include_air = true` (or map `["."] = "minecraft:air"`) to explicitly carve air blocks.
+> - **`start_height` & `heightmap`:** `start_height` is an **integer** (`absolute` Y offset; e.g. `start_height = 0` with `heightmap = "WORLD_SURFACE_WG"`, or `heightmap = "none"` with `start_height = -20` for exact underground Y=-20 placement).
+> - **`salt` & `biomes`:** Pass a custom positive integer `salt` (otherwise auto-derived deterministically from `id` via CRC32). `biomes` safely accepts mixed biome IDs and `#tags` (e.g. `{ "minecraft:dark_forest", "#minecraft:is_nether" }`).
+
 ```lua
 -- Alias `luacore.worldgen.add_structure(...)` also works identically!
 luacore.structures.register("my_pack:blood_altar", {
-    biomes = { "#minecraft:is_overworld", "#minecraft:is_forest" }, -- omit `biomes` for dynamic-only structures!
+    biomes = { "#minecraft:is_overworld", "minecraft:dark_forest" }, -- omit `biomes` (or `worldgen = false`) for dynamic-only structures!
     step = "surface_structures",
     terrain_adaptation = "beard_thin", -- none, beard_thin, beard_box, bury, encapsulate
     projection = "rigid",              -- rigid, terrain_matching
-    heightmap = "WORLD_SURFACE_WG",    -- or "none" to use exact `start_height`
+    heightmap = "WORLD_SURFACE_WG",    -- or "none" to place at exact `start_height` Y!
+    start_height = 0,                  -- integer absolute Y / offset above heightmap
+    include_air = false,               -- true = carve air for "." and " "
     spacing = 24,
     separation = 8,
+    salt = 4192837,                    -- optional deterministic salt (auto CRC32 if omitted)
     layers = {
         -- Layer 0 (bottom, y = 0)
         {
@@ -2067,7 +2387,7 @@ luacore.gameplay.add_villager_trade({
     profession = "minecraft:weaponsmith",
     level = 3,
     cost = "16x minecraft:emerald",
-    cost2 = "minecraft:diamond",        -- optional second cost item
+    cost2 = "minecraft:diamond",        -- optional second cost item (`cost_b` and `cost2` are interchangeable aliases!)
     result = "my_pack:ruby_blade",
     max_uses = 4,
     xp = 15,
@@ -2369,11 +2689,16 @@ player:hud_set("mana_label", {
 -- player:hud_clear()
 ```
 
-Client scripts can also call `luacore.hud.set(id, spec)`, `luacore.hud.remove(id)`, and `luacore.hud.clear()`. Both `w`/`width`, `h`/`height`, and `draw`/`layer` are accepted interchangeably.
+Client scripts can also call `luacore.hud.set(id, spec)`, `luacore.hud.remove(id)`, and `luacore.hud.clear()`. Both `w`/`width`, `h`/`height`, and `draw`/`layer` are accepted interchangeably across `luacore.hud`, `luacore.menus`, and `luacore.screens`!
 
 ## 2. Zero-Restart Interactive Container Menus (`luacore.menus`)
 
-Define full interactive GUIs — both machine containers AND non-inventory Almanac/Codex screens (`player_inventory = false` automatically hides the vanilla `Inventory` header!) — with `slots`, live `bars`, `buttons`, `panels`, scaled/word-wrapped `labels`, and `click_zones`:
+Define full interactive GUIs — both machine containers AND non-inventory Almanac/Codex screens (`player_inventory = false` automatically hides the vanilla `Inventory` header!) — with `slots`, live server-synced `bars` (`energy`, `fluid`, or custom `be.data` keys), `buttons`, `panels`, scaled/word-wrapped `labels`, and `click_zones`:
+
+> **Static vs Dynamic Per-Player Text in Menus:**
+> - `labels` and `panels` declared inside `luacore.menus.register(...)` are static layout elements shared by the menu definition (while `bars` sync live per-BlockEntity `energy`, `fluid`, or `data_key` values automatically!).
+> - For **dynamic per-player text** (e.g. flipping pages/chapters in a Codex or showing live LP/mana stats inside an open menu), either pair your menu with `player:hud_set(id, { type = "text", draw = "screen", ... })` (cleared in `on_close` via `player:hud_clear()`), **or** build a client-side standalone screen with `luacore.screens.register(...)`!
+> - Both `w`/`width` and `h`/`height` are accepted interchangeably on the menu root, `panels`, `buttons`, `bars`, and `click_zones`.
 
 ```lua
 luacore.menus.register("my_pack:almanac_menu", {
@@ -2425,18 +2750,24 @@ luacore.keybinds.register("my_pack:open_codex", {
 
 When **GuideME** is installed, register complete localized Markdown guidebooks directly from Lua (zero external files needed, inert when GuideME is absent!):
 
+- **Where to call:** `client_scripts/` *(recommended — refreshes immediately on `F3 + T` / resource reload!)*, or `content/` / `server_scripts/` (writes to LuaCore's virtual resource pack).
+- **Nested page paths:** Keys in `pages` and `locales.<lang>` support subdirectories (e.g. `["chapters/act1"] = "# Act I..."`, automatically normalized to `.md`).
+- **GuideME Markdown Components:** Full GuideME 1.21.1 Markdown syntax works inside page strings, including `<RecipeFor id="my_pack:ruby_blade" />`, `<ItemImage id="my_pack:ruby_blade" />`, `<GameScene>`, and relative links `[Next](chapters/act1.md)`.
+- **Localized Book Title:** Pass `translate = "item.my_pack.guide_name"` (combined with `luacore.lang`) instead of static `name` to localize the GuideME book item name across languages.
+
 ```lua
 luacore.guides.register("my_pack:guide", {
-    name = "My Modpack Compendium",
-    model = "my_pack:item/almanac", -- optional item model for the book
+    name = "My Modpack Compendium",            -- or use `translate = "item.my_pack.guide"` for localized title
+    model = "my_pack:item/almanac",            -- optional item model for the book
     tooltip = { "Complete LuaCore GuideME Book" },
     pages = {
-        index = "# Welcome\n\nEverything is generated straight from Lua!",
-        machines = "# Machines\n\nHow to build the Ruby Infuser.",
+        index = "# Welcome\n\nEverything is generated straight from Lua!\n\nSee [Act I](chapters/act1.md).",
+        ["chapters/act1"] = "# Act I\n\n<RecipeFor id=\"my_pack:ruby_blade\" />",
     },
     locales = {
         ru_ru = {
             index = "# Добро пожаловать\n\nПолная поддержка UTF-8 и кириллицы!",
+            ["chapters/act1"] = "# Акт I\n\n<RecipeFor id=\"my_pack:ruby_blade\" />",
         },
     },
 })

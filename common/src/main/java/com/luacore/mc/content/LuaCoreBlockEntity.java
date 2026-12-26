@@ -289,7 +289,11 @@ public class LuaCoreBlockEntity extends BlockEntity implements WorldlyContainer 
             });
             case "play_animation" -> LibFunction.createV((st, args) -> {
                 this.syncedAnimName = LuaUtf8.checkString(args.arg(2));
-                this.syncedAnimSpeed = (float) args.arg(3).optDouble(1.0);
+                if (args.count() >= 3 && args.arg(3) instanceof LuaTable opts) {
+                    this.syncedAnimSpeed = com.luacore.runtime.vm.LuaValueCodec.optFloat(opts, "speed", 1.0f);
+                } else {
+                    this.syncedAnimSpeed = (float) args.arg(3).optDouble(1.0);
+                }
                 syncToClients();
                 return Constants.TRUE;
             });

@@ -18,7 +18,8 @@ import java.util.List;
  */
 public final class DependencyWarningScreen extends Screen {
     private final @Nullable Screen parent;
-    private int scroll = 0;
+    private final UiScrollbar scrollbar = new UiScrollbar();
+    private int left, top, panelW, bottom;
 
     public DependencyWarningScreen(@Nullable Screen parent) {
         super(Component.literal("LuaCore — Предупреждение о зависимостях модов"));
@@ -28,6 +29,12 @@ public final class DependencyWarningScreen extends Screen {
     @Override
     protected void init() {
         super.init();
+        this.panelW = Math.min(460, this.width - 36);
+        this.left = (this.width - panelW) / 2;
+        this.top = 36;
+        this.bottom = this.height - 44;
+        this.scrollbar.setBounds(left + panelW - UiScrollbar.BAR_WIDTH - 2, top + 3, Math.max(20, bottom - top - 6));
+
         int cx = this.width / 2;
         int bottomY = this.height - 32;
 
@@ -42,23 +49,16 @@ public final class DependencyWarningScreen extends Screen {
     @Override
     public void renderBackground(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
         super.renderBackground(g, mouseX, mouseY, partialTick);
-        int panelW = Math.min(460, this.width - 36);
-        int left = (this.width - panelW) / 2;
-        int top = 36;
-        int bottom = this.height - 44;
         g.fill(left, top, left + panelW, bottom, 0xCC1A1218);
         g.fill(left, top, left + panelW, top + 1, 0xFFFF5555);
         g.fill(left, bottom - 1, left + panelW, bottom, 0xFF773333);
+        g.fill(left, top, left + 1, bottom, 0xFF773333);
+        g.fill(left + panelW - 1, top, left + panelW, bottom, 0xFF773333);
     }
 
     @Override
     public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
         super.render(g, mouseX, mouseY, partialTick);
-
-        int panelW = Math.min(460, this.width - 36);
-        int left = (this.width - panelW) / 2;
-        int top = 36;
-        int bottom = this.height - 44;
 
         g.drawCenteredString(this.font, "§c§l⚠ Некоторые LuaCore-моды не были загружены", this.width / 2, 12, 0xFFFF5555);
         g.drawCenteredString(this.font, "§7Эти моды заблокированы из-за отсутствующих обязательных зависимостей или ошибок:", this.width / 2, 24, 0xFFCCCCCC);
@@ -66,38 +66,72 @@ public final class DependencyWarningScreen extends Screen {
         LuaCoreMod mod = LuaCoreMod.getOrNull();
         List<LuaModContainer> problems = mod != null ? mod.modManager().problemMods() : List.of();
 
-        g.enableScissor(left + 4, top + 4, left + panelW - 4, bottom - 4);
-        int y = top + 10 - scroll;
-        int textW = panelW - 24;
+        int contentRight = left + panelW - UiScrollbar.RESERVED_RIGHT_PADDING;
+        int textW = Math.max(60, contentRight - (left + 14));
+        int viewportH = Math.max(20, (bottom - 4) - (top + 4));
+
+        int totalH = layoutOrDraw(null, problems, left + 10, 0, textW);
+        scrollbar.setMetrics(viewportH, totalH);
+
+        g.enableScissor(left + 4, top + 4, contentRight, bottom - 4);
+        layoutOrDraw(g, problems, left + 10, top + 10 - scrollbar.scroll(), textW);
+        g.disableScissor();
+
+        scrollbar.render(g, mouseX, mouseY);
+    }
+
+    private int layoutOrDraw(@Nullable GuiGraphics g, List<LuaModContainer> problems, int x, int startY, int textW) {
+        int y = startY;
         for (LuaModContainer c : problems) {
-            g.drawString(this.font, "§c• §l" + c.name() + " §r§7(" + c.id() + " v" + c.version() + ") — " + c.status().ruLabel(), left + 10, y, 0xFFFFFFFF, true);
-            y += 12;
+            String header = "§c• §l" + c.name() + " §r§7(" + c.id() + " v" + c.version() + ") — " + c.status().ruLabel();
+            for (FormattedCharSequence line : this.font.split(Component.literal(header), textW)) {
+                if (g != null) g.drawString(this.font, line, x, y, 0xFFFFFFFF, true);
+                y += 11;
+            }
             for (String dep : c.missingDependencies()) {
                 for (FormattedCharSequence line : this.font.split(Component.literal("   §eТребуется: §f" + dep), textW)) {
-                    g.drawString(this.font, line, left + 10, y, 0xFFFFDD88, false);
+                    if (g != null) g.drawString(this.font, line, x, y, 0xFFFFDD88, false);
                     y += 10;
                 }
             }
             for (String cf : c.conflictReasons()) {
                 for (FormattedCharSequence line : this.font.split(Component.literal("   §cКонфликт: §f" + cf), textW)) {
-                    g.drawString(this.font, line, left + 10, y, 0xFFFF8888, false);
+                    if (g != null) g.drawString(this.font, line, x, y, 0xFFFF8888, false);
                     y += 10;
                 }
             }
             for (String err : c.loadErrors()) {
                 for (FormattedCharSequence line : this.font.split(Component.literal("   §cОшибка: §f" + err), textW)) {
-                    g.drawString(this.font, line, left + 10, y, 0xFFFF8888, false);
+                    if (g != null) g.drawString(this.font, line, x, y, 0xFFFF8888, false);
                     y += 10;
                 }
             }
             y += 8;
         }
-        g.disableScissor();
+        return (y - startY) + 12;
+    }
+
+    @Override
+    public boolean mouseClicked(double mouseX, double mouseY, int button) {
+        if (scrollbar.mouseClicked(mouseX, mouseY, button)) return true;
+        return super.mouseClicked(mouseX, mouseY, button);
+    }
+
+    @Override
+    public boolean mouseDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
+        if (scrollbar.mouseDragged(mouseX, mouseY, button)) return true;
+        return super.mouseDragged(mouseX, mouseY, button, dragX, dragY);
+    }
+
+    @Override
+    public boolean mouseReleased(double mouseX, double mouseY, int button) {
+        if (scrollbar.mouseReleased(mouseX, mouseY, button)) return true;
+        return super.mouseReleased(mouseX, mouseY, button);
     }
 
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
-        scroll = Math.max(0, scroll + (int) (-scrollY * 18));
+        scrollbar.scrollBy((int) (-scrollY * 18));
         return true;
     }
 

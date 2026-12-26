@@ -126,5 +126,5 @@ console.info("已加载 Boss 生命值:", cfg.boss_hp)
 
 ## 时间常量与 ID 辅助工具
 
-- 全局时间常量：`TICK`（`50`）、`SECOND`（`1000`）、`MINUTE`（`60000`）、`HOUR`（`3600000`）。
+- 全局时间常量（单位为**毫秒**，而非游戏刻！调用 `server:schedule_ticks(ticks, fn)` 时请按 **20 ticks = 1 秒** 计算）：`TICK`（`50` ms）、`SECOND`（`1000` ms）、`MINUTE`（`60000` ms）、`HOUR`（`3600000` ms）。
 - ID 辅助工具（100% 遵循 `Locale.ROOT` 安全规范）：`luacore.id.normalize("apple")` → `"minecraft:apple"`、`luacore.id.namespace(id)`、`luacore.id.path(id)`。

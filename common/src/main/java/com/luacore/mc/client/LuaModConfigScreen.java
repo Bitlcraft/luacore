@@ -21,10 +21,13 @@ import java.util.*;
  * Persists values into `luacore/config/mods/<mod_id>.json` and exposes live changes to `luacore.config.get(...)`.
  */
 public final class LuaModConfigScreen extends Screen {
+    private static final int ROW_H = 26;
+
     private final @Nullable Screen parent;
     private final LuaModContainer modContainer;
     private final Map<String, Object> workingValues = new LinkedHashMap<>();
     private final Map<String, EditBox> textInputs = new LinkedHashMap<>();
+    private final UiScrollbar scrollbar = new UiScrollbar();
     private int scrollOffset = 0;
 
     public LuaModConfigScreen(@Nullable Screen parent, LuaModContainer modContainer) {
@@ -54,18 +57,22 @@ public final class LuaModConfigScreen extends Screen {
         int panelW = Math.min(380, this.width - 40);
         int top = 36;
         int bottomLimit = this.height - 40;
-        int rowH = 26;
 
         List<LuaModManifest.ConfigField> fields = modContainer.manifest().configSchema();
-        int visibleRows = Math.max(1, (bottomLimit - top) / rowH);
+        int visibleRows = Math.max(1, (bottomLimit - top) / ROW_H);
         int maxScroll = Math.max(0, fields.size() - visibleRows);
         scrollOffset = Math.max(0, Math.min(maxScroll, scrollOffset));
 
+        scrollbar.setBounds(left + panelW + 6 - UiScrollbar.BAR_WIDTH - 2, top - 3, Math.max(20, (bottomLimit + 3) - (top - 3)));
+        scrollbar.setMetrics(visibleRows * ROW_H, fields.size() * ROW_H);
+        scrollbar.setScroll(scrollOffset * ROW_H);
+
+        int ctrlRight = left + panelW - UiScrollbar.RESERVED_RIGHT_PADDING + 2;
         for (int i = scrollOffset; i < Math.min(fields.size(), scrollOffset + visibleRows); i++) {
             LuaModManifest.ConfigField f = fields.get(i);
-            int y = top + (i - scrollOffset) * rowH;
-            int ctrlW = 130;
-            int ctrlX = left + panelW - ctrlW;
+            int y = top + (i - scrollOffset) * ROW_H;
+            int ctrlW = 126;
+            int ctrlX = ctrlRight - ctrlW;
             Object cur = workingValues.getOrDefault(f.key(), f.defaultValue());
 
             if ("bool".equals(f.type()) || "boolean".equals(f.type())) {
@@ -157,31 +164,76 @@ public final class LuaModConfigScreen extends Screen {
         int bottomLimit = this.height - 40;
         g.fill(left - 6, top - 6, left + panelW + 6, bottomLimit + 4, 0xCC141724);
         g.fill(left - 6, top - 6, left + panelW + 6, top - 5, 0xFF49527A);
+        g.fill(left - 6, bottomLimit + 3, left + panelW + 6, bottomLimit + 4, 0xFF49527A);
+        g.fill(left - 6, top - 6, left - 5, bottomLimit + 4, 0xFF49527A);
+        g.fill(left + panelW + 5, top - 6, left + panelW + 6, bottomLimit + 4, 0xFF49527A);
     }
 
     @Override
     public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
         super.render(g, mouseX, mouseY, partialTick);
         int left = Math.max(20, this.width / 2 - 190);
+        int panelW = Math.min(380, this.width - 40);
         int top = 36;
         int bottomLimit = this.height - 40;
-        int rowH = 26;
 
         g.drawCenteredString(this.font, "§l" + this.title.getString(), this.width / 2, 12, 0xFFFFFFFF);
 
         List<LuaModManifest.ConfigField> fields = modContainer.manifest().configSchema();
-        int visibleRows = Math.max(1, (bottomLimit - top) / rowH);
+        int visibleRows = Math.max(1, (bottomLimit - top) / ROW_H);
+        int maxLabelW = panelW - 144;
         for (int i = scrollOffset; i < Math.min(fields.size(), scrollOffset + visibleRows); i++) {
             LuaModManifest.ConfigField f = fields.get(i);
-            int y = top + (i - scrollOffset) * rowH;
-            g.drawString(this.font, f.label(), left, y + 6, 0xFFEAEFF8, true);
+            int y = top + (i - scrollOffset) * ROW_H;
+            String lbl = this.font.width(f.label()) <= maxLabelW
+                    ? f.label()
+                    : this.font.plainSubstrByWidth(f.label(), Math.max(16, maxLabelW - 8)) + "...";
+            g.drawString(this.font, lbl, left, y + 6, 0xFFEAEFF8, true);
+        }
+
+        scrollbar.render(g, mouseX, mouseY);
+    }
+
+    @Override
+    public boolean mouseClicked(double mouseX, double mouseY, int button) {
+        if (scrollbar.mouseClicked(mouseX, mouseY, button)) {
+            applyRowScrollFromScrollbar();
+            return true;
+        }
+        return super.mouseClicked(mouseX, mouseY, button);
+    }
+
+    @Override
+    public boolean mouseDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
+        if (scrollbar.mouseDragged(mouseX, mouseY, button)) {
+            applyRowScrollFromScrollbar();
+            return true;
+        }
+        return super.mouseDragged(mouseX, mouseY, button, dragX, dragY);
+    }
+
+    @Override
+    public boolean mouseReleased(double mouseX, double mouseY, int button) {
+        if (scrollbar.mouseReleased(mouseX, mouseY, button)) return true;
+        return super.mouseReleased(mouseX, mouseY, button);
+    }
+
+    private void applyRowScrollFromScrollbar() {
+        int nextRow = Math.round((float) scrollbar.scroll() / ROW_H);
+        if (nextRow != scrollOffset) {
+            scrollOffset = nextRow;
+            rebuildRows();
         }
     }
 
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
+        int prev = scrollOffset;
         scrollOffset += (scrollY < 0 ? 1 : -1);
-        rebuildRows();
+        List<LuaModManifest.ConfigField> fields = modContainer.manifest().configSchema();
+        int visibleRows = Math.max(1, ((this.height - 40) - 36) / ROW_H);
+        scrollOffset = Math.max(0, Math.min(Math.max(0, fields.size() - visibleRows), scrollOffset));
+        if (scrollOffset != prev) rebuildRows();
         return true;
     }
 

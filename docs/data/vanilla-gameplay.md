@@ -10,7 +10,7 @@ luacore.gameplay.add_villager_trade({
     profession = "minecraft:weaponsmith",
     level = 3,
     cost = "16x minecraft:emerald",
-    cost2 = "minecraft:diamond",        -- optional second cost item
+    cost2 = "minecraft:diamond",        -- optional second cost item (`cost_b` and `cost2` are interchangeable aliases!)
     result = "my_pack:ruby_blade",
     max_uses = 4,
     xp = 15,

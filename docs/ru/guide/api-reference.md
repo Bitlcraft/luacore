@@ -38,18 +38,26 @@
 
 ### `Entity` (`ctx.entity`, `ctx.target`, `ctx.attacker`, `e.entity`)
 - **Свойства:** `.type` (логический ID, для кастомных мобов возвращает `my_pack:...`), `.uuid`, `.name`, `.x`, `.y`, `.z`, `.pos`, `.level`, `.health`, `.max_health`, `.is_alive`, `.is_player` (`false`), `.is_tamed`, `.owner`, `.data` (NBT на кастомных сущностях), `.get_target` (**свойство**, возвращающее текущую цель моба!).
-- **Методы:** `:set_health(hp)`, `:set_custom_name(text)`, `:set_velocity(vx, vy, vz)`, `:add_effect(id, ticks?, amp?)`, `:clear_effects()`, `:set_target(entity|nil)`, `:play_animation(clip, loop?, blend_sec?)`, `:stop_animation()`, `:shoot_projectile(proj_id, speed?)`, `:set_on_fire(sec)`, `:heal(amt)`, `:hurt(amt)`, `:kill()`, `:teleport(x, y, z)`, `:play_sound(id, vol?, pitch?)`, `:has_curio(id)`, `:count_curio(id)`, `:get_curios(slot?)`.
+- **Методы:** `:set_health(hp)`, `:set_custom_name(text)`, `:set_velocity(vx, vy, vz)`, `:add_effect(id, ticks?, amp?)`, `:clear_effects()`, `:set_target(entity|nil)`, `:play_animation(clip, speed_or_opts?)`, `:stop_animation()`, `:shoot_projectile(proj_id, speed?)`, `:set_on_fire(sec)`, `:heal(amt)`, `:hurt(amt)`, `:kill()`, `:teleport(x, y, z)`, `:distance_to(ent|pos|x,y,z)`, `:play_sound(id, vol?, pitch?)`, `:has_curio(id)`, `:count_curio(id)`, `:get_curios(slot?)`.
 
 ### `Level` (`ctx.level`, `e.level`), `Server` (`e.server`), `BlockPos`, `Block`, `BlockEntity` (`ctx.be`)
-- **`Level`**: `.dimension`, `.is_client`, `.day_time`, `.game_time`, `.is_raining`, `.is_thundering`, `.data` (персистентный `SavedData`), `:get_block(pos | x,y,z)`, `:set_block(pos,id | x,y,z,id)`, **`:place_structure(id, pos|x,y,z, opts?)`** (алиас `:place_template`), `:explode(x,y,z, radius?, fire?)`, `:spawn_entity(entity_id, x,y,z)`, `:spawn_projectile(proj_id, x,y,z, vx?,vy?,vz?, speed?)`, `:play_sound(id, x,y,z, vol?, pitch?)`.
+- **`Level`**: `.dimension`, `.is_client`, `.day_time`, `.game_time`, `.is_raining`, `.is_thundering`, `.data` (персистентный `SavedData`), `:get_block(pos | x,y,z)`, `:set_block(pos,id | x,y,z,id)`, **`:place_structure(id, pos|x,y,z, opts?)`** (алиас `:place_template`), `:explode(x,y,z, radius?, fire?)`, `:spawn_entity(entity_id, x,y,z)`, `:spawn_projectile(proj_id, x,y,z, vx?,vy?,vz?, speed?)`, `:play_sound(id, x,y,z, vol?, pitch?)`, **`:get_capability(pos|x,y,z, kind, side?)`**, `:get_block_entity(pos|x,y,z)`, `:java_object()`.
 - **`Server`**: `.tick_count`, `.data` (`SavedData`), **`.players` / `:players()`** (работают оба стиля!), `:tell_all(msg)`, `:run_command(cmd)`, **`:schedule_ticks(ticks, fn)`**, `:reload_client_textures(player?)`.
 - **`BlockPos`**: `.x`, `.y`, `.z`, `:above(n?)`, `:below(n?)`, `:offset(dx, dy, dz)`.
-- **`Block`**: `.id`, `.pos`, `.x`, `.y`, `.z`, `.is_air`, `:set(block_id)`.
-- **`BlockEntity`**: `.id`, `.data`, `.energy`, `.energy_capacity`, `.fluid_id`, `.fluid_amount`, `.fluid_capacity`, `.slots`, `:receive_energy(amt)`, `:extract_energy(amt)`, `:fill_fluid(id, mb)`, `:drain_fluid(mb)`, `:set_fluid(id, mb)`, `:get_item(slot0)`, `:set_item(slot0, spec)`, `:insert_item(spec)`, `:extract_item(slot0, count?)`, `:play_animation(clip, speed?)`, `:stop_animation()`, `:mark_dirty()`.
+- **`Block`**: `.id`, `.pos`, `.x`, `.y`, `.z`, `.is_air`, `:set(block_id)`, `:get_capability(kind, side?)`, `:get_block_entity()`.
+- **`BlockEntity`**: `.id`, `.data`, `.energy`, `.energy_capacity`, `.fluid_id`, `.fluid_amount`, `.fluid_capacity`, `.slots`, `:receive_energy(amt)`, `:extract_energy(amt)`, `:fill_fluid(id, mb)`, `:drain_fluid(mb)`, `:set_fluid(id, mb)`, `:get_item(slot0)`, `:set_item(slot0, spec)`, `:insert_item(spec)`, `:extract_item(slot0, count?)`, `:play_animation(clip, speed_or_opts?)`, `:stop_animation()`, `:mark_dirty()`.
 
-### `ItemStack` (`item`) и `CompoundTag` (`.data`)
-- **`ItemStack`**: `.id` (логический ID даже для Dynamic Carrier), `.raw_id`, `.mod`, `.count` (R/W), `.max_stack_size`, `.damage` (R/W), `.max_damage`, `.is_empty`, `.is_dynamic`, `.display_name`, `.tags`, `.data`, `:has_tag(tag)`, `:with_count(n)`, `:shrink(n?)`, `:grow(n?)`, `:copy()`, `:with_name(text)`, `:with_lore(lines)`, `:set_data(tbl)`, `:has_enchantment(id)`, `:to_lua_spec()`.
+### Обёртки Capabilities (`level:get_capability` / `block:get_capability`)
+Допустимые стороны `side`: `"up"`/`"top"`, `"down"`/`"bottom"`, `"north"`, `"south"`, `"east"`, `"west"` или `nil`.
+- **`"energy"` / `"fe"` / `"neoforge:energy"`**: `:get_stored()`, `:get_capacity()`, `:can_receive()`, `:can_extract()`, `:insert(amt, sim?)`, `:extract(amt, sim?)`.
+- **`"fluid"` / `"fluids"` / `"neoforge:fluid_handler"`**: `:get_tanks()`, `:get_capacity(tank0?)`, `:get_fluid(tank0?) -> { id, amount, is_empty }`, `:fill(fluid_id, mb, sim?)`, `:drain(mb, sim?) -> { id, amount, is_empty }`.
+- **`"item"` / `"items"` / `"neoforge:item_handler"`**: `:get_slots()`, `:get_stack(slot0)`, `:insert(slot0, item_spec, sim?) -> remainder`, `:extract(slot0, amt?, sim?) -> taken`.
+- **Сторонний `BlockCapability` ID**: возвращает Java-прокси через `luacore.java` (или `nil`).
+
+### `ItemStack` (`item`), `CompoundTag` (`.data`) и пространства имён v2.0
+- **`ItemStack`**: `.id` (логический ID даже для Dynamic Carrier), `.raw_id`, `.mod`, `.count` (R/W), `.max_stack_size`, `.damage` (R/W), `.max_damage`, `.is_empty`, `.is_dynamic`, `.display_name`, `.tags`, `.data`, `:has_tag(tag)`, `:with_count(n)`, `:shrink(n?)`, `:grow(n?)`, `:copy()`, `:with_name(text)`, `:with_lore(lines)`, `:set_data(tbl)`, `:has_enchantment(id)`, `:to_lua_spec()`, **`:get_component(id)`**, **`:set_component(id, val)`**, **`:remove_component(id)`**, **`:has_component(id)`**, **`:list_components()`**.
 - **`CompoundTag`**: прямой доступ `obj.data.k = v`, `:has(k)`, `:remove(k)`, `:keys()`, `:size()`, `:is_empty()`, `:copy()`, `:to_table()`, `:to_snbt()`. Конструкторы типов: `luacore.nbt.byte/short/int/long/float/double/byte_array/int_array/long_array/uuid`.
+- **Пространства имён модлоадера v2.0:** `luacore.mods` (`.is_loaded`, `.version`, `.get`, `.list`, `.current`), `luacore.config` (`.get`, `.set`, `.all`), `luacore.api` (`.export`, `.get`, `.has`, `.list`), `luacore.registries` (`.list`, `.keys`, `.contains`, `.get`), `luacore.java` (`.load_class`, `.wrap`, `.proxy`, `.array`, `.is_instance`, `.type_of`, `.to_lua`), `luacore.sounds.register`, `luacore.screens` (`.on_init`, `.on_render`, `.set_title_branding`, `.register`, `.open`, `.close`), `luacore.client` (`.toast`, `.open_mods_screen`).
 
 ---
 
@@ -71,9 +79,9 @@
 | Блок `on_neighbor_change` | `{ level, pos, neighbor_pos, powered, be? }` | Для `detector`: задавайте `ctx.be.data.redstone_power = 0..15` |
 | Меню `on_open` / `on_close` | `{ menu_id, player, pos, be? }` | Игнорируется |
 | Меню `on_slot_changed` / `on_button` | `{ menu_id, slot, item, player, pos, be? }` / `{ menu_id, button_id, player, pos, be? }` | Игнорируется |
-| Сущность `on_spawn`/`on_tick`/`on_death`/`on_hurt`/`on_attack` | `{ entity, level, amount?, attacker?, target? }` | `on_hurt` с `return false` отменяет урон |
-| Снаряд `on_hit_entity` / `on_hit_block` | `{ entity, target, owner?, level }` / `{ entity, pos, block, owner?, level }` | Игнорируется |
-| Способность босса `on_windup` / `on_cast` | `{ entity, target?, level, ability_id }` | Игнорируется |
+| Сущность `on_spawn`/`on_tick`/`on_death`/`on_hurt`/`on_attack` | `{ entity, level, is_client, killer?, amount?, damage_type?, attacker?, target? }` | `on_hurt` с `return true` отменяет урон |
+| Снаряд `on_hit_entity` / `on_hit_block` | `{ entity, projectile, target, shooter?, level }` / `{ entity, projectile, pos, block, shooter?, level }` | Игнорируется |
+| Способность босса `on_windup` / `on_cast` | `{ entity, target?, level, ability }` | Игнорируется |
 | Портал `before_teleport` / `after_teleport` | `{ portal, entity, from_dimension, to_dimension, cancel() }` | `before_teleport` с `return false` или `ctx:cancel()` отменяет телепорт |
 | Динамический тултип `tooltips.dynamic` | `{ item, player?, shift, ctrl, alt, advanced, lines, add(line), clear() }` | Принимает единую таблицу `ctx` (только главный клиентский поток) |
 | Нативное событие `luacore.native.on` (NeoForge) | `{ class_name, is_cancellable, is_canceled(), cancel(), get(method), player?, entity?, level?, pos?, item?, raw }` | `return false` или `ev:cancel()` отменяет `ICancellableEvent`, автоотписка при reload |

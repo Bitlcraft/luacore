@@ -27,6 +27,18 @@
 | `assets/` | Виртуальный ресурспак (текстуры, 3D `.bbmodel`, звуки `.ogg`, книги GuideME). | `F3 + T`. |
 | `data/` | Виртуальный датапак (кастомные JSON, измерения, структуры, теги Curios). | `/reload`. |
 
+## Сводная таблица: где что регистрировать (v2.0)
+
+| API / Пространство имён | Рекомендуемая папка | Примечание |
+| :--- | :--- | :--- |
+| Метаданные мода, `dependencies`, `conflicts`, `config_schema` | `luacore.mod.lua` | В корне папки мода или `.luamod`/`.zip` |
+| `items`, `blocks`, `entities`, `fluids`, `effects`, `tool_tiers`, `armor_tiers`, `tabs`, `menus`, `portals`, `curios.register_slot`, `models`, `textures` | `content/` | Автопромоушен в Native при старте; горячая перезагрузка через носители |
+| `luacore.sounds.register` | `content/` *(рекомендуется)* или `client_scripts/` | В `content/` дополнительно регистрируется нативный `SoundEvent` (нужно для `jukebox_song`) |
+| `items.modify`, `blocks.modify`, ранний `startup.init` | `startup_scripts/` | Выполняется только при запуске игры |
+| `recipes`, `tags`, `loot`, `worldgen`, `structures.register`, `gameplay`, `commands`, `data`, серверные события | `server_scripts/` | `/luacore reload` или `/reload`; структуры работают и на верхнем уровне, и в `server.generate_data` |
+| `screens.*`, `client.*`, `tooltips`, `hud`, `lang`, `keybinds`, `recipe_viewer`, `guides.register` | `client_scripts/` | `/luacore reload client` или `F3 + T` (`guides.register` также работает в `content/` и `server_scripts/`) |
+| `api`, `config`, `mods`, `registries`, `java`, `native.on`, `network` | Любая папка | Учитывают текущую сторону (`native.on` авто-отписывается при reload) |
+
 ## Детерминированный порядок загрузки
 
 1. **Порядок модов**: топологическая сортировка по `dependencies` из `luacore.mod.lua` (базовые библиотеки всегда грузятся раньше аддонов).

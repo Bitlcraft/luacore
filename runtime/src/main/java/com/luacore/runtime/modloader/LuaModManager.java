@@ -337,20 +337,28 @@ public final class LuaModManager {
             c.setStatus(LuaModContainer.Status.ENABLED_SCRIPT_ONLY);
             return;
         }
-        boolean allNative = true;
+        int promotableCount = 0;
+        boolean allPromotableNative = true;
         for (String tagged : c.registeredContentIds()) {
             int sep = tagged.indexOf(':');
             if (sep <= 0) continue;
             String kind = tagged.substring(0, sep);
             String id = tagged.substring(sep + 1);
+            // Intentional `mode = "dynamic"` items/blocks/entities are recorded under `dynamic_*`
+            // so they NEVER falsely trigger "(restart for Native)" on a mod that booted natively!
             if ("item".equals(kind) || "block".equals(kind) || "entity".equals(kind)) {
+                promotableCount++;
                 if (!nativeBootContentIds.contains(id)) {
-                    allNative = false;
-                    break;
+                    allPromotableNative = false;
                 }
             }
         }
-        c.setStatus(allNative ? LuaModContainer.Status.ENABLED_NATIVE : LuaModContainer.Status.ENABLED_DYNAMIC);
+        if (promotableCount == 0) {
+            // Only boot-registered fluids/effects
+            c.setStatus(c.isLoadedAtBoot() ? LuaModContainer.Status.ENABLED_NATIVE : LuaModContainer.Status.ENABLED_DYNAMIC);
+        } else {
+            c.setStatus(allPromotableNative ? LuaModContainer.Status.ENABLED_NATIVE : LuaModContainer.Status.ENABLED_DYNAMIC);
+        }
     }
 
     public synchronized List<LuaModContainer> allMods() {

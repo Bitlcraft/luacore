@@ -27,6 +27,18 @@ On first launch, LuaCore generates a clean **Modloader layout** under `./luacore
 | `assets/` | Virtual Resource Pack (textures, 3D `.bbmodel`, `.ogg` sounds, GuideME pages). | `F3 + T`. |
 | `data/` | Virtual Data Pack (custom JSON, dimensions, structures, Curios tags). | `/reload`. |
 
+## Quick Reference: Where to Register What (v2.0)
+
+| API / Namespace | Recommended Folder | Notes |
+| :--- | :--- | :--- |
+| Mod metadata, `dependencies`, `conflicts`, `config_schema` | `luacore.mod.lua` | Root of each mod folder or `.luamod`/`.zip` archive |
+| `luacore.items`, `luacore.blocks`, `luacore.entities`, `luacore.fluids`, `luacore.effects`, `luacore.tool_tiers`, `luacore.armor_tiers`, `luacore.tabs`, `luacore.menus`, `luacore.portals`, `luacore.curios.register_slot`, `luacore.models`, `luacore.textures` | `content/` | Auto-promoted natively at boot; hot-reloads via carriers while running |
+| `luacore.sounds.register` | `content/` *(recommended)* or `client_scripts/` | Registering in `content/` also registers a native `SoundEvent` at boot (required for `jukebox_song` string IDs) |
+| `luacore.items.modify`, `luacore.blocks.modify`, early `luacore.events.on("startup.init", ...)` | `startup_scripts/` | Boot-only modifications |
+| `luacore.recipes`, `luacore.tags`, `luacore.loot`, `luacore.worldgen`, `luacore.structures.register`, `luacore.gameplay`, `luacore.commands`, `luacore.data`, gameplay `luacore.events.on(...)` | `server_scripts/` | Reloads via `/luacore reload` or `/reload`; `structures`/`worldgen` work both top-level and in `server.generate_data` |
+| `luacore.screens.*`, `luacore.client.*`, `luacore.tooltips`, `luacore.hud`, `luacore.lang`, `luacore.keybinds`, `luacore.recipe_viewer` (`register_category`, `hide`, `info`), `luacore.guides.register` | `client_scripts/` | Reloads via `/luacore reload client` or `F3 + T` (`guides.register` also works in `content/` or `server_scripts/`) |
+| `luacore.api`, `luacore.config`, `luacore.mods`, `luacore.registries`, `luacore.java`, `luacore.native.on`, `luacore.network` | Any folder (`content/`, `server_scripts/`, `client_scripts/`) | Respects active side (`luacore.native.on` auto-unregisters per side on reload) |
+
 ## Deterministic Mod & Script Ordering
 
 1. **Mod order**: Topological sort by `dependencies` in `luacore.mod.lua` (base libraries always load before addons that depend on them).

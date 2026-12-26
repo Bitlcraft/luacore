@@ -33,6 +33,6 @@ LuaCore автоматически создаст:
 
 ## Вотчдог и безопасная отладка
 
-VM Cobalt в LuaCore подключает вотчдог по числу инструкций и времени выполнения (`maxInstructionsPerCall` и `maxMillisPerCall` в `luacore/config/common.json`):
+VM Cobalt в LuaCore подключает вотчдог по числу инструкций и времени выполнения (`max_instructions_per_call` и `max_millis_per_call` в `config/luacore.toml`):
 - Случайные бесконечные циклы (`while true do end`) аккуратно прерываются с указанием точного `.lua`-файла и номера строки — **они никогда не подвесят и не уронят ваш сервер Minecraft**.
 - Используйте `console.info(...)`, `console.warn(...)`, `console.error(...)` или `print(...)` для чистого вывода в лог.

@@ -53,7 +53,7 @@ player:hud_set("mana_label", {
 
 ## 2. 零重启交互式容器菜单与自定义界面（`luacore.menus`）
 
-不仅支持机械容器（槽位、能量/流体/进度条），也支持无背包栏的典籍/手册界面（设置 `player_inventory = false` 会**自动隐藏**原版 `Inventory` 标题！），并内置 `show_title`、`panels`、`labels`（支持 `scale` 与 `word_wrap`）和 `click_zones`：
+不仅支持机械容器（槽位、实时同步的 `energy`/`fluid`/`data_key` 进度条），也支持无背包栏的典籍/手册界面（设置 `player_inventory = false` 会**自动隐藏**原版 `Inventory` 标题！），并内置 `show_title`、`panels`、`labels`（支持 `scale` 与 `word_wrap`）和 `click_zones`。注意：`labels` 为静态布局文本，如需按玩家实时翻页/更新动态文本，请配合 `player:hud_set(..., { draw = "screen" })` 或改用客户端独立界面 `luacore.screens.register(...)`；`w`/`width` 与 `h`/`height` 在菜单、HUD 与界面中完全互通：
 
 ```lua
 luacore.menus.register("my_pack:almanac_menu", {
@@ -95,7 +95,7 @@ luacore.keybinds.register("my_pack:open_codex", {
 
 ## 4. 可选 GuideME 虚拟手册（`luacore.guides.register`）
 
-安装 **GuideME** 时，可直接从 Lua 生成多语言 Markdown 指南手册（未安装 GuideME 时安全静默跳过）：
+安装 **GuideME** 时，可直接从 Lua 生成多语言 Markdown 指南手册（推荐放在 `client_scripts/`，也支持 `content/` 与 `server_scripts/`；支持子目录页面如 `["chapters/act1"]`、`<RecipeFor id="..."/>` 与 `translate` 本地化标题；未安装 GuideME 时安全静默跳过）：
 
 ```lua
 luacore.guides.register("my_pack:guide", {

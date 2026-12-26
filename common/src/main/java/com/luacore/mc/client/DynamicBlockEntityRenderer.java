@@ -159,8 +159,10 @@ public final class DynamicBlockEntityRenderer implements BlockEntityRenderer<Lua
         for (BlockbenchModel.TimelineEvent ev : events) {
             if ("sound".equals(ev.kind())) {
                 ResourceLocation rl = ResourceLocation.tryParse(ev.value());
-                if (rl != null && BuiltInRegistries.SOUND_EVENT.containsKey(rl)) {
-                    SoundEvent snd = BuiltInRegistries.SOUND_EVENT.get(rl);
+                if (rl != null) {
+                    SoundEvent snd = BuiltInRegistries.SOUND_EVENT.containsKey(rl)
+                            ? BuiltInRegistries.SOUND_EVENT.get(rl)
+                            : SoundEvent.createVariableRangeEvent(rl);
                     level.playLocalSound(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5,
                             snd, SoundSource.BLOCKS, 0.8f, 1.0f, false);
                 }

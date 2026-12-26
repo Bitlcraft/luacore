@@ -412,8 +412,10 @@ public final class WorldBridge {
                     return Constants.NIL;
                 });
                 case "play_sound" -> LibFunction.createV((st, args) -> {
-                    ResourceLocation rl = LuaCoreConstants.parseId(args.arg(2).checkString());
-                    SoundEvent sound = BuiltInRegistries.SOUND_EVENT.get(rl);
+                    ResourceLocation rl = LuaCoreConstants.parseId(LuaUtf8.checkString(args.arg(2)));
+                    SoundEvent sound = BuiltInRegistries.SOUND_EVENT.containsKey(rl)
+                            ? BuiltInRegistries.SOUND_EVENT.get(rl)
+                            : SoundEvent.createVariableRangeEvent(rl);
                     if (sound != null) {
                         e.playSound(sound, (float) args.arg(3).optDouble(1.0), (float) args.arg(4).optDouble(1.0));
                     }
@@ -613,7 +615,9 @@ public final class WorldBridge {
                 });
                 case "play_sound" -> LibFunction.createV((st, args) -> {
                     ResourceLocation rl = LuaCoreConstants.parseId(LuaUtf8.checkString(args.arg(2)));
-                    SoundEvent sound = BuiltInRegistries.SOUND_EVENT.get(rl);
+                    SoundEvent sound = BuiltInRegistries.SOUND_EVENT.containsKey(rl)
+                            ? BuiltInRegistries.SOUND_EVENT.get(rl)
+                            : SoundEvent.createVariableRangeEvent(rl);
                     if (sound != null) {
                         p.playSound(sound, (float) args.arg(3).optDouble(1.0), (float) args.arg(4).optDouble(1.0));
                     }

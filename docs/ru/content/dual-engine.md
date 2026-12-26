@@ -28,8 +28,8 @@
 ## Рабочий процесс живого прототипирования
 
 1. Держите Minecraft открытым в вашем тестовом мире.
-2. Создайте или отредактируйте `luacore/content/my_weapon.lua`.
-3. Поместите текстуру 16×16 по пути `luacore/assets/my_pack/textures/item/my_weapon.png`.
-4. Выполните `/luacore reload` (или включите `"autoReloadOnSave": true` в `luacore/config/common.json`).
+2. Создайте или отредактируйте `luacore/mods/my_pack/content/my_weapon.lua`.
+3. Поместите текстуру 16×16 по пути `luacore/mods/my_pack/assets/my_pack/textures/item/my_weapon.png` (или используйте `texture_base64` / `texture_pixels`).
+4. Выполните `/luacore reload` (или включите `auto_reload_on_save = true` в `config/luacore.toml`).
 5. Выполните `/luacore give @s my_pack:my_weapon` — ваш совершенно новый предмет, его имя, описание, прочность, характеристики еды и коллбэки `on_use`/`on_hurt_enemy` заработают мгновенно!
 6. Когда вы выпустили модпак, каждый `"auto"`-предмет и блок регистрируются нативно при запуске игры для 100% совместимости с ванильными `#tags`, `/give`, генерацией мира, Create, AE2 и Mekanism.

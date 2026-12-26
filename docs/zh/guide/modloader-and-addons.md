@@ -4,81 +4,77 @@
 
 ---
 
-## 1. 模组结构与清单（`luacore/mods/` + `luacore.mod.lua`）
-
-将解压文件夹或 `.luamod` / `.zip` 压缩包放入 `./luacore/mods/`：
+## 1. 完整清单规范（`luacore/mods/<id>/luacore.mod.lua`）
 
 ```lua
--- luacore/mods/brass_expansion/luacore.mod.lua
 return {
     id = "brass_expansion",
     name = "Brass Expansion",
     version = "1.2.0",
     authors = { "Bitlcraft" },
     description = "100% 使用 Lua 编写的 Create 6.0+ 附属模组。",
-    icon = "icon.png",
+    icon = "icon.png", -- 也支持 icon_base64 或 icon_pixels + icon_palette
+    license = "MIT",
+    environment = "both", -- "both" | "client" | "server"
     prefer_native = true,
+    java_packages = { "com.simibubi.create." },
+    -- dependencies 支持字典格式与数组格式（同时支持 Java 模组与 LuaCore 模组！）
     dependencies = {
         create = ">=6.0.0",
-        my_core_lib = ">=1.0.0"
+        curios = { version = ">=9.0.0", optional = true, reason = "启用饰品槽位" },
+        my_core_lib = ">=1.0.0",
     },
     conflicts = { "incompatible_mod_id" },
+    -- config_schema 支持数组或键值字典；type 可选: boolean/bool, int/integer, float/double/number, string, enum(options), color
     config_schema = {
-        { key = "bonus_damage", type = "int", default = 4, min = 0, max = 50, label = "额外伤害" },
-        { key = "enable_recipes", type = "boolean", default = true, label = "启用扩展配方" }
-    }
+        { key = "bonus_damage", type = "int", default = 4, min = 0, max = 50, label = "额外伤害", tooltip = "额外近战伤害" },
+        { key = "enable_recipes", type = "boolean", default = true, label = "启用扩展配方" },
+        { key = "tier", type = "enum", default = "normal", options = { "easy", "normal", "expert" }, label = "难度等级" },
+    },
 }
 ```
 
-- 缺少必需依赖（支持 Java 模组和其它 LuaCore 模组）时，问题模组会被安全拦截并标记为 **缺少依赖**，在主界面显示非阻塞警告页和红色 `(!)` 徽标，绝不崩溃游戏。
-- 模组按依赖拓扑排序加载；`config_schema` 会自动在 **LuaCore Mods** 菜单中生成“配置”界面，并通过 `luacore.config.get(mod_id, key)` 读取。
+- 模组配置自动保存至 `luacore/config/mods/<mod_id>.json`，通过 `luacore.config.get(mod_id, key)` / `set(mod_id, key, val)` / `all(mod_id)` 读写。
+- 仅当存在未在启动期晋升的 `mode = "auto"` 内容时才显示“Dynamic（建议重启）”；作者显式声明的 `mode = "dynamic"` 物品不会误触发重启提示！
 
 ---
 
-## 2. 通用附属桥（`luacore.java`、`registries`、`capabilities`、`components`、`api`）
+## 2. 通用附属桥与双模组协作（`api`、`java`、`registries`、`capabilities`、`components`）
 
 ```lua
--- 安全 Java 反射桥（受 ClassFilter + 系统黑名单保护；LAN 远端模组默认禁用）
-local Create = luacore.java.load_class("com.simibubi.create.Create")
-print("Create ID:", Create.ID)
-
--- 访问任意原版或第三方模组注册表
-local hasBrass = luacore.registries.contains("minecraft:item", "create:brass_ingot")
-
--- 读写任意模组的 MC 1.21.1 DataComponent
-local data = stack:get_component("minecraft:custom_data")
-stack:set_component("minecraft:max_stack_size", 16)
-
--- 跨加载器查询方块能力（energy / item / fluid 或第三方 Capability ID）
-local energy = level:get_capability(pos, "energy", "up")
-
--- LuaCore 模组间公共 API 总线
+-- 跨 LuaCore 模组公共 API（单进程共享 VM；/luacore reload 不清空，再次 export 即覆盖更新）
 luacore.api.export("magic_core", { cast = function(p, id) return true end })
-local magic = luacore.api.get("magic_core")
+local magic = luacore.api.get("magic_core") -- .has(name), .list()
+
+-- 安全 Java 反射桥（受 ClassFilter 保护；缺失或被拦截时抛出 LuaError，建议配合 pcall 使用！）
+local ok, Create = pcall(luacore.java.load_class, "com.simibubi.create.Create")
+local SB = luacore.java.load_class("java.lang.StringBuilder")
+local sb = SB.new("Hi ") -- 构造函数支持 Cls.new(...) 与 Cls(...)；实例方法支持 : 与 .
+sb:append("LuaCore")
+local pred = luacore.java.proxy("java.util.function.Predicate", { test = function(x) return x ~= nil end })
+local arr = luacore.java.array("java.lang.String", { "a", "b" })
+-- 另有 luacore.java.is_instance(obj, cls)、type_of(obj)、to_lua(obj)、wrap(obj)
+
+-- 注册表、DataComponent 与方块 Capability（side: "up"/"down"/"north"/"south"/"east"/"west"/nil）
+local hasBrass = luacore.registries.contains("minecraft:item", "create:brass_ingot") -- .list(), .keys(r), .get(r, k)
+local data = stack:get_component("minecraft:custom_data") -- :set_component, :remove_component, :has_component, :list_components
+local energy = level:get_capability(pos, "energy", "up")  -- :get_stored(), :get_capacity(), :can_receive(), :can_extract(), :insert(amt,sim?), :extract(amt,sim?)
+local fluid = level:get_capability(pos, "fluid", "north") -- :get_tanks(), :get_capacity(t?), :get_fluid(t?), :fill(id,mb,sim?), :drain(mb,sim?)
+local inv = level:get_capability(pos, "item", "down")     -- :get_slots(), :get_stack(s0), :insert(s0,spec,sim?), :extract(s0,amt?,sim?)
 ```
 
 ---
 
-## 3. 界面定制、Toast 通知与自定义音效
+## 3. 界面定制（`luacore.screens`）、`luacore.client` 与自定义音效（`luacore.sounds`）
 
-- `luacore.screens.set_title_branding(...)`：自定义主菜单标语、品牌文本、隐藏 Realms 等。
-- `luacore.screens.on_init(pattern, fn)` / `on_render(pattern, fn)`：向任意 Minecraft 界面添加/移动/隐藏按钮、标签与图片。
-- `luacore.screens.register(id, spec)` / `open(id)`：纯 Lua 构建独立 GUI 界面。
-- `luacore.client.toast({ title, subtitle, icon })`：弹出带物品图标的 Toast 通知。
-- `luacore.sounds.register(id, { sounds = {...}, subtitle = "..." })`：免重启注册 `.ogg` 音效。
-
----
-
-## 4. 按世界选模组与 LAN 自动下载（SHA-256 防冲突 + 隔离）
-
-1. 在**创建新世界**界面点击 **LuaCore Mods...** 为该世界单独勾选模组（保存到 `<world>/luacore_world_mods.json`）。
-2. 开启局域网或服务器后，加入的玩家会收到 SHA-256 清单并在缺失/版本不一致时弹出**下载确认窗口**：
-   - 下载的 `.luamod` 直接保存到 `luacore/mods/`。
-   - 若本地存在同名/同 ID 但 SHA-256 不同的模组，自动追加 6 位随机后缀（如 `my_mod_2DC7lf.luamod`），绝不覆盖本地文件！
-   - 玩家本地多余的个人内容模组会在房主世界期间自动隔离，退出后完整恢复。
+- `luacore.screens.on_init(pattern, fn)` / `on_render(pattern, fn)` 支持 `"title"`/`"main_menu"`、`"pause"`、`"create_world"`、`"*"` 或屏幕类名；`screen` 提供 `:add_button`/`:add_label`/`:add_image`/`:widgets`/`:hide_widget`/`:remove_widget`/`:move_widget`/`:set_widget_text`，`on_render(ctx)` 提供 `draw_rect`/`draw_gradient`/`draw_text`/`draw_centered_text`/`draw_texture`/`draw_item`。
+- `luacore.screens.register(id, spec)` 支持 `"button"`、`"input"`(`"textbox"`)、`"label"`(`"text"`)、`"image"`(`"texture"`)、`"item"`，`ctx` 含 `.id`/`.width`/`.height`/`.panel_x/y/width/height`/`.mouse_x/y`/`.params`/`.get_input(id)`/`.set_input(id,v)`/`.close()`，支持 `on_open`/`on_render`/`on_key`/`on_close`；`luacore.screens.open(id, params?)` 可在主界面与世界内使用（内置 `"luacore:mods"`、`"luacore:settings"`）。
+- `luacore.client.toast({ title, subtitle?, description?, icon?, duration? })`（默认 `4500` ms）与 `luacore.client.open_mods_screen()`。
+- `luacore.sounds.register(id, { sounds, subtitle?, stream?, volume?, pitch? })`：**推荐在 `content/` 中注册**，启动期自动原生注册为 `SoundEvent`（直接支持 `jukebox_song` 字符串 ID 与 `/playsound`，音乐唱片请设置 `stream = true`！）；在 `client_scripts/` 中也可免重启动态注册。
 
 ---
 
-## 5. 主兼容配置（`config/luacore.toml`）
+## 4. 按世界选模组、LAN 隔离与从 1.0 迁移到 2.0
 
-位于 Minecraft 根目录 `config/luacore.toml`（也可在 **LuaCore Mods -> LuaCore 设置** 中可视化修改），所有集成、Mixin 钩子、主界面按钮与网络同步默认均为 `true`（远端 Java 反射 `allow_java_bridge_for_remote_mods` 默认 `false`），每一项均附带功能说明与冲突模组提示（如 FancyMenu、REI/EMI、Accessories、Iris/OptiFine、GeckoLib 等）。
+1. 创建世界时点击 **LuaCore Mods...** 保存至 `<world>/luacore_world_mods.json`；LAN/联机自动推送 SHA-256 确认下载，版本冲突自动追加 `_XXXXXX.luamod` 且隔离多余本地模组。
+2. **1.0 → 2.0 迁移清单**：迁入 `luacore/mods/<id>/` + `luacore.mod.lua`；主配置改用 `config/luacore.toml`；`before_teleport` 返回 `false` 或 `ctx:cancel()` 取消传送；`player.data`/`level.data`/`server.data` 已自动 `SavedData` 持久化；善用 `player:has_item`、`player:has_curio`、`stack:get_component` 与 `content/` 中的 `luacore.sounds.register`。

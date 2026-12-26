@@ -32,9 +32,9 @@ import java.util.*;
  *
  * Features:
  *  - Live search by name, ID, author, or status
- *  - Left scrollable mod list with custom PNG/Base64/Pixel-Art icons and exact colored status badges
- *    (Disabled, Enabled • Native, Enabled • Dynamic (restart), Active, Missing Dependency, Conflict, Error, Isolated)
- *  - Right 4-tab inspector: Description, Dependencies, Registered Content, Load Errors
+ *  - Left scrollable mod list with custom PNG/Base64/Pixel-Art icons, colored status badges & draggable right-side scrollbar
+ *  - Right 4-tab inspector (Description, Dependencies, Registered Content, Load Errors) with word-wrapping,
+ *    exact scroll bounds (zero infinite scroll!), and internal draggable right-side scrollbar
  *  - Enable/Disable toggle, Per-Mod Configure screen, One-click `.luamod` export,
  *    LuaCore Global Settings (`config/luacore.toml`), Open Mods Folder, and Hot-Reload Mods!
  */
@@ -48,8 +48,8 @@ public final class LuaModsScreen extends Screen {
     private String searchQuery = "";
     private List<LuaModContainer> filteredMods = new ArrayList<>();
     private @Nullable LuaModContainer selectedMod;
-    private int listScroll = 0;
-    private int detailScroll = 0;
+    private final UiScrollbar listScrollbar = new UiScrollbar();
+    private final UiScrollbar detailScrollbar = new UiScrollbar();
     private int activeTab = 0; // 0=Info, 1=Deps, 2=Content, 3=Errors
 
     private Button toggleBtn;
@@ -81,12 +81,16 @@ public final class LuaModsScreen extends Screen {
         this.detailWidth = Math.max(200, this.width - detailLeft - pad);
         this.detailHeight = this.height - detailTop - 38;
 
+        this.listScrollbar.setBounds(listLeft + listWidth - UiScrollbar.BAR_WIDTH - 2, listTop + 3, listHeight - 6);
+        int detailViewportH = Math.max(20, detailHeight - 32);
+        this.detailScrollbar.setBounds(detailLeft + detailWidth - UiScrollbar.BAR_WIDTH - 2, detailTop + 3, detailViewportH - 4);
+
         this.searchBox = new EditBox(this.font, listLeft, 24, listWidth, 18, Component.literal("Search"));
         this.searchBox.setHint(Component.literal("Поиск модов..."));
         this.searchBox.setValue(searchQuery);
         this.searchBox.setResponder(q -> {
             this.searchQuery = q == null ? "" : q.trim();
-            this.listScroll = 0;
+            this.listScrollbar.reset();
             refreshList();
         });
         addRenderableWidget(searchBox);
@@ -100,7 +104,7 @@ public final class LuaModsScreen extends Screen {
             int w = (i == 3) ? (detailWidth - (tabW + tabGap) * 3) : tabW;
             tabButtons[i] = Button.builder(Component.literal(tabNames[i]), b -> {
                 this.activeTab = tabIdx;
-                this.detailScroll = 0;
+                this.detailScrollbar.reset();
                 updateActionButtons();
             }).bounds(detailLeft + i * (tabW + tabGap), 24, w, 18).build();
             addRenderableWidget(tabButtons[i]);
@@ -176,6 +180,7 @@ public final class LuaModsScreen extends Screen {
         if (selectedMod == null && !filteredMods.isEmpty()) {
             selectedMod = filteredMods.get(0);
         }
+        listScrollbar.setMetrics(Math.max(1, listHeight - 6), filteredMods.size() * ROW_HEIGHT + 4);
         updateActionButtons();
     }
 
@@ -247,8 +252,6 @@ public final class LuaModsScreen extends Screen {
 
     @Override
     public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
-        // Call super.render FIRST (runs renderBackground ONCE + renders buttons/inputs cleanly),
-        // then render crisp unblurred header, mod list & details on top!
         super.render(g, mouseX, mouseY, partialTick);
 
         LuaCoreMod mod = LuaCoreMod.getOrNull();
@@ -262,26 +265,32 @@ public final class LuaModsScreen extends Screen {
         g.drawString(this.font, summary, detailLeft + detailWidth - this.font.width(summary), 8, 0xFFCCCCCC, true);
 
         renderModList(g, mouseX, mouseY);
-        renderDetails(g);
+        renderDetails(g, mouseX, mouseY);
     }
 
     private void renderModList(GuiGraphics g, int mouseX, int mouseY) {
+        int contentAreaRight = listLeft + listWidth - UiScrollbar.RESERVED_RIGHT_PADDING;
+        listScrollbar.setMetrics(Math.max(1, listHeight - 6), filteredMods.size() * ROW_HEIGHT + 4);
+
         if (filteredMods.isEmpty()) {
             int y = listTop + 20;
-            for (FormattedCharSequence line : this.font.split(Component.literal("§7Моды в luacore/mods/ не найдены"), listWidth - 16)) {
-                g.drawCenteredString(this.font, line, listLeft + listWidth / 2, y, 0xFFAAAAAA);
+            for (FormattedCharSequence line : this.font.split(Component.literal("§7Моды в luacore/mods/ не найдены"), listWidth - 20)) {
+                g.drawCenteredString(this.font, line, listLeft + (listWidth - UiScrollbar.RESERVED_RIGHT_PADDING) / 2, y, 0xFFAAAAAA);
                 y += 11;
             }
+            listScrollbar.render(g, mouseX, mouseY);
             return;
         }
-        g.enableScissor(listLeft + 1, listTop + 1, listLeft + listWidth - 1, listTop + listHeight - 1);
-        int y = listTop + 4 - listScroll;
+
+        g.enableScissor(listLeft + 1, listTop + 1, contentAreaRight, listTop + listHeight - 1);
+        int y = listTop + 4 - listScrollbar.scroll();
+        int rowRight = contentAreaRight - 2;
         for (LuaModContainer c : filteredMods) {
             if (y + ROW_HEIGHT >= listTop && y <= listTop + listHeight) {
                 boolean isSel = selectedMod != null && selectedMod.uniqueKey().equals(c.uniqueKey());
-                boolean hovered = mouseX >= listLeft + 3 && mouseX <= listLeft + listWidth - 3 && mouseY >= y && mouseY < y + ROW_HEIGHT - 2;
+                boolean hovered = mouseX >= listLeft + 3 && mouseX <= rowRight && mouseY >= y && mouseY < y + ROW_HEIGHT - 2;
                 int bg = isSel ? 0xFF283152 : (hovered ? 0xFF1E2438 : 0xFF171A26);
-                g.fill(listLeft + 3, y, listLeft + listWidth - 3, y + ROW_HEIGHT - 2, bg);
+                g.fill(listLeft + 3, y, rowRight, y + ROW_HEIGHT - 2, bg);
                 if (isSel) {
                     g.fill(listLeft + 3, y, listLeft + 5, y + ROW_HEIGHT - 2, 0xFF7289DA);
                 }
@@ -290,84 +299,110 @@ public final class LuaModsScreen extends Screen {
                 renderModIcon(g, c, listLeft + 8, y + 5, 24);
 
                 int tx = listLeft + 36;
-                int maxW = listWidth - 42;
-                String title = trimText(c.name(), maxW - 30);
-                g.drawString(this.font, title, tx, y + 4, 0xFFFFFFFF, true);
+                int availW = Math.max(40, rowRight - tx - 4);
                 String ver = "v" + c.version();
-                g.drawString(this.font, ver, listLeft + listWidth - 6 - this.font.width(ver), y + 4, 0xFF9EA6C4, false);
+                int verW = this.font.width(ver);
+                String title = trimText(c.name(), Math.max(24, availW - verW - 4));
+                g.drawString(this.font, title, tx, y + 4, 0xFFFFFFFF, true);
+                g.drawString(this.font, ver, rowRight - 4 - verW, y + 4, 0xFF9EA6C4, false);
 
                 // Status badge
-                String badge = trimText(c.status().ruLabel(), maxW);
+                String badge = trimText(c.status().ruLabel(), availW);
                 g.drawString(this.font, badge, tx, y + 15, c.status().color(), false);
 
                 // Source / hash line
                 String meta = "#" + c.shortHash() + (c.isDownloadedFromServer() ? " • LAN" : (c.isArchive() ? " • .luamod" : ""));
-                g.drawString(this.font, trimText(meta, maxW), tx, y + 25, 0xFF7D85A3, false);
+                g.drawString(this.font, trimText(meta, availW), tx, y + 25, 0xFF7D85A3, false);
             }
             y += ROW_HEIGHT;
         }
         g.disableScissor();
+        listScrollbar.render(g, mouseX, mouseY);
     }
 
-    private void renderDetails(GuiGraphics g) {
+    private void renderDetails(GuiGraphics g, int mouseX, int mouseY) {
+        int contentBottom = detailTop + detailHeight - 30;
+        int viewportH = Math.max(20, contentBottom - (detailTop + 4));
+        int contentRight = detailLeft + detailWidth - UiScrollbar.RESERVED_RIGHT_PADDING;
+        int textW = Math.max(60, contentRight - (detailLeft + 12));
+
         if (selectedMod == null) {
+            detailScrollbar.setMetrics(viewportH, 0);
             g.drawCenteredString(this.font, "§7Выберите мод слева", detailLeft + detailWidth / 2, detailTop + 30, 0xFFAAAAAA);
+            detailScrollbar.render(g, mouseX, mouseY);
             return;
         }
-        int contentBottom = detailTop + detailHeight - 30;
-        g.enableScissor(detailLeft + 2, detailTop + 2, detailLeft + detailWidth - 2, contentBottom);
 
-        int x = detailLeft + 10;
-        int y = detailTop + 10 - detailScroll;
-        int textW = detailWidth - 20;
+        // First measure exact content height for the active tab so detailScroll is ALWAYS clamped strictly to [0, maxScroll]!
+        int totalContentH = layoutOrDrawDetails(null, detailLeft + 10, 0, textW);
+        detailScrollbar.setMetrics(viewportH, totalContentH);
+
+        g.enableScissor(detailLeft + 2, detailTop + 2, contentRight, contentBottom);
+        layoutOrDrawDetails(g, detailLeft + 10, detailTop + 10 - detailScrollbar.scroll(), textW);
+        g.disableScissor();
+
+        detailScrollbar.render(g, mouseX, mouseY);
+    }
+
+    /**
+     * Unified measure + render pass for ALL 4 right-hand detail tabs.
+     * When {@code g == null}, returns the exact vertical height in pixels without drawing anything.
+     * Guarantees 100% pixel-exact scroll bounds and zero horizontal text clipping!
+     */
+    private int layoutOrDrawDetails(@Nullable GuiGraphics g, int x, int startY, int textW) {
+        int y = startY;
+        if (selectedMod == null) return 0;
 
         if (activeTab == 0) {
-            // Header with larger 32x32 icon
-            renderModIcon(g, selectedMod, x, y, 32);
-            g.drawString(this.font, "§l" + selectedMod.name(), x + 40, y + 2, 0xFFFFFFFF, true);
-            g.drawString(this.font, "§7ID: §f" + selectedMod.id() + "   §7Версия: §f" + selectedMod.version()
-                    + "   §7SHA-256: §b#" + selectedMod.shortHash(), x + 40, y + 14, 0xFFCCCCCC, false);
-            g.drawString(this.font, "§7Статус: ", x + 40, y + 25, 0xFFCCCCCC, false);
-            g.drawString(this.font, selectedMod.status().ruLabel(), x + 40 + this.font.width("Статус: "), y + 25, selectedMod.status().color(), false);
-            y += 42;
+            // Header with 32x32 icon and cleanly wrapped metadata
+            int hx = x + 40;
+            int hw = Math.max(40, textW - 40);
+            int hy = y;
+            if (g != null) {
+                renderModIcon(g, selectedMod, x, y, 32);
+            }
+            hy = drawWrapped(g, "§l" + selectedMod.name(), hx, hy, hw, 0xFFFFFFFF, true, 11);
+            hy = drawWrapped(g, "§7ID: §f" + selectedMod.id() + "  §7v§f" + selectedMod.version() + "  §b#" + selectedMod.shortHash(),
+                    hx, hy, hw, 0xFFCCCCCC, false, 10);
+            hy = drawWrapped(g, "§7Статус: " + statusColorCode(selectedMod.status()) + selectedMod.status().ruLabel(),
+                    hx, hy, hw, 0xFFCCCCCC, false, 10);
+            y = Math.max(y + 38, hy + 4);
 
-            g.fill(x, y, x + textW, y + 1, 0xFF323954);
+            if (g != null) {
+                g.fill(x, y, x + textW, y + 1, 0xFF323954);
+            }
             y += 6;
 
-            g.drawString(this.font, "§7Автор(ы): §f" + selectedMod.manifest().authorsString(), x, y, 0xFFFFFFFF, false);
-            y += 12;
+            y = drawWrapped(g, "§7Автор(ы): §f" + selectedMod.manifest().authorsString(), x, y, textW, 0xFFFFFFFF, false, 11);
             String srcType = selectedMod.isLegacyWorkspace() ? "Корневая папка ./luacore/"
                     : (selectedMod.isArchive() ? "Архив: " + selectedMod.sourcePath().getFileName() : "Папка: " + selectedMod.sourcePath().getFileName());
-            g.drawString(this.font, "§7Источник: §f" + srcType + " §7(" + Math.max(1, selectedMod.sizeBytes() / 1024) + " КБ)", x, y, 0xFFFFFFFF, false);
-            y += 12;
+            y = drawWrapped(g, "§7Источник: §f" + srcType + " §7(" + Math.max(1, selectedMod.sizeBytes() / 1024) + " КБ)",
+                    x, y, textW, 0xFFFFFFFF, false, 11);
+
             if (selectedMod.isDownloadedFromServer()) {
-                g.drawString(this.font, "§e★ Скачан с сервера/LAN (luacore.java ограничен песочницей по умолчанию)", x, y, 0xFFFFDD66, false);
-                y += 12;
+                y = drawWrapped(g, "§e★ Скачан с сервера/LAN (luacore.java ограничен песочницей по умолчанию)",
+                        x, y, textW, 0xFFFFDD66, false, 11);
             }
-            if (selectedMod.manifest().preferNative()) {
-                g.drawString(this.font, "§6⚡ Рекомендуется полная Native-инициализация (перезапуск после установки)", x, y, 0xFFFFBB44, false);
-                y += 12;
+            if (selectedMod.status() == LuaModContainer.Status.ENABLED_DYNAMIC) {
+                y = drawWrapped(g, "§6⚡ Рекомендуется перезапуск игры для полной Native-инициализации",
+                        x, y, textW, 0xFFFFBB44, false, 11);
+            } else if (selectedMod.status() == LuaModContainer.Status.ENABLED_NATIVE && selectedMod.manifest().preferNative()) {
+                y = drawWrapped(g, "§a✓ Полная Native-инициализация активна",
+                        x, y, textW, 0xFF66FF88, false, 11);
             }
             if (!selectedMod.manifest().license().isBlank()) {
-                g.drawString(this.font, "§7Лицензия: §f" + selectedMod.manifest().license(), x, y, 0xFFFFFFFF, false);
-                y += 12;
+                y = drawWrapped(g, "§7Лицензия: §f" + selectedMod.manifest().license(), x, y, textW, 0xFFFFFFFF, false, 11);
             }
-            y += 6;
-            g.drawString(this.font, "§bОписание от автора:", x, y, 0xFF88AAFF, true);
-            y += 12;
+            y += 5;
+            y = drawWrapped(g, "§bОписание от автора:", x, y, textW, 0xFF88AAFF, true, 12);
             String desc = selectedMod.manifest().description().isBlank()
                     ? "Автор не указал описание в luacore.mod.lua."
                     : selectedMod.manifest().description();
-            for (FormattedCharSequence line : this.font.split(Component.literal(desc), textW)) {
-                g.drawString(this.font, line, x, y, 0xFFE2E6F3, false);
-                y += 10;
-            }
+            y = drawWrapped(g, desc, x, y, textW, 0xFFE2E6F3, false, 10);
         } else if (activeTab == 1) {
-            g.drawString(this.font, "§bЗависимости мода:", x, y, 0xFF88AAFF, true);
-            y += 14;
+            y = drawWrapped(g, "§bЗависимости мода:", x, y, textW, 0xFF88AAFF, true, 14);
             if (selectedMod.manifest().dependencies().isEmpty()) {
-                g.drawString(this.font, "§a✓ Внешние зависимости не требуются (работает автономно).", x, y, 0xFF77FF77, false);
-                y += 14;
+                y = drawWrapped(g, "§a✓ Внешние зависимости не требуются (работает автономно).", x, y, textW, 0xFF77FF77, false, 12);
             } else {
                 LuaCoreMod mod = LuaCoreMod.getOrNull();
                 for (LuaModManifest.DependencySpec dep : selectedMod.manifest().dependencies()) {
@@ -379,31 +414,26 @@ public final class LuaModsScreen extends Screen {
                     String prefix = satisfied ? "§a✓ " : (dep.optional() ? "§e○ " : "§c✗ ");
                     String tag = dep.optional() ? " §7[опционально]" : " §c[ОБЯЗАТЕЛЬНО]";
                     String statusTxt = satisfied ? "§7(стоит v" + ver + ")" : (ver != null ? "§c(стоит v" + ver + ", нужен " + dep.versionRange() + ")" : "§c(не установлен / выключен)");
-                    g.drawString(this.font, prefix + "§f" + dep.modId() + " §7" + dep.versionRange() + tag, x, y, 0xFFFFFFFF, false);
-                    y += 10;
-                    g.drawString(this.font, "   " + statusTxt + (dep.reason().isBlank() ? "" : " — " + dep.reason()), x, y, 0xFFCCCCCC, false);
-                    y += 14;
+                    y = drawWrapped(g, prefix + "§f" + dep.modId() + " §7" + dep.versionRange() + tag, x, y, textW, 0xFFFFFFFF, false, 10);
+                    y = drawWrapped(g, "   " + statusTxt + (dep.reason().isBlank() ? "" : " — " + dep.reason()), x, y, textW, 0xFFCCCCCC, false, 11);
+                    y += 3;
                 }
             }
             if (!selectedMod.conflictReasons().isEmpty()) {
-                y += 6;
-                g.drawString(this.font, "§cКонфликты:", x, y, 0xFFFF5555, true);
-                y += 12;
+                y += 5;
+                y = drawWrapped(g, "§cКонфликты:", x, y, textW, 0xFFFF5555, true, 12);
                 for (String cf : selectedMod.conflictReasons()) {
-                    g.drawString(this.font, "§c✗ " + cf, x, y, 0xFFFF7777, false);
-                    y += 11;
+                    y = drawWrapped(g, "§c✗ " + cf, x, y, textW, 0xFFFF7777, false, 11);
                 }
             }
         } else if (activeTab == 2) {
             List<String> items = selectedMod.contentSummary();
-            g.drawString(this.font, "§bЗарегистрированный контент (" + items.size() + "):", x, y, 0xFF88AAFF, true);
-            y += 14;
+            y = drawWrapped(g, "§bЗарегистрированный контент (" + items.size() + "):", x, y, textW, 0xFF88AAFF, true, 14);
             if (items.isEmpty()) {
-                g.drawString(this.font, "§7Этот мод не регистрирует новых предметов/блоков (скрипты, рецепты, UI или аддон).", x, y, 0xFFAAAAAA, false);
+                y = drawWrapped(g, "§7Этот мод не регистрирует новых предметов/блоков (скрипты, рецепты, UI или аддон).", x, y, textW, 0xFFAAAAAA, false, 11);
             } else {
                 for (String entry : items) {
-                    g.drawString(this.font, "• " + entry, x, y, 0xFFE0E5F5, false);
-                    y += 11;
+                    y = drawWrapped(g, "• " + entry, x, y, textW, 0xFFE0E5F5, false, 11);
                 }
             }
         } else {
@@ -411,22 +441,39 @@ public final class LuaModsScreen extends Screen {
             errs.addAll(selectedMod.missingDependencies());
             errs.addAll(selectedMod.conflictReasons());
             errs.addAll(selectedMod.loadErrors());
-            g.drawString(this.font, "§bДиагностика и ошибки (" + errs.size() + "):", x, y, 0xFF88AAFF, true);
-            y += 14;
+            y = drawWrapped(g, "§bДиагностика и ошибки (" + errs.size() + "):", x, y, textW, 0xFF88AAFF, true, 14);
             if (errs.isEmpty()) {
-                g.drawString(this.font, "§a✓ Ошибок загрузки и проблем с зависимостями нет!", x, y, 0xFF66FF66, false);
+                y = drawWrapped(g, "§a✓ Ошибок загрузки и проблем с зависимостями нет!", x, y, textW, 0xFF66FF66, false, 12);
             } else {
                 for (String err : errs) {
-                    for (FormattedCharSequence line : this.font.split(Component.literal("✗ " + err), textW)) {
-                        g.drawString(this.font, line, x, y, 0xFFFF6666, false);
-                        y += 10;
-                    }
+                    y = drawWrapped(g, "✗ " + err, x, y, textW, 0xFFFF6666, false, 10);
                     y += 4;
                 }
             }
         }
+        return (y - startY) + 12;
+    }
 
-        g.disableScissor();
+    private int drawWrapped(@Nullable GuiGraphics g, String text, int x, int y, int maxW, int color, boolean shadow, int lineStep) {
+        List<FormattedCharSequence> lines = this.font.split(Component.literal(text), Math.max(30, maxW));
+        if (lines.isEmpty()) return y + lineStep;
+        for (FormattedCharSequence line : lines) {
+            if (g != null) {
+                g.drawString(this.font, line, x, y, color, shadow);
+            }
+            y += lineStep;
+        }
+        return y;
+    }
+
+    private static String statusColorCode(LuaModContainer.Status status) {
+        return switch (status) {
+            case ENABLED_NATIVE -> "§a";
+            case ENABLED_DYNAMIC -> "§6";
+            case ENABLED_SCRIPT_ONLY -> "§b";
+            case MISSING_DEPENDENCY, CONFLICT, ERROR -> "§c";
+            default -> "§7";
+        };
     }
 
     private void renderModIcon(GuiGraphics g, LuaModContainer mod, int x, int y, int size) {
@@ -486,13 +533,17 @@ public final class LuaModsScreen extends Screen {
 
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
-        if (button == 0 && mouseX >= listLeft && mouseX <= listLeft + listWidth
+        if (listScrollbar.mouseClicked(mouseX, mouseY, button)) return true;
+        if (detailScrollbar.mouseClicked(mouseX, mouseY, button)) return true;
+
+        int contentAreaRight = listLeft + listWidth - UiScrollbar.RESERVED_RIGHT_PADDING;
+        if (button == 0 && mouseX >= listLeft && mouseX <= contentAreaRight
                 && mouseY >= listTop && mouseY <= listTop + listHeight) {
-            int relY = (int) (mouseY - listTop - 4 + listScroll);
+            int relY = (int) (mouseY - listTop - 4 + listScrollbar.scroll());
             int idx = relY / ROW_HEIGHT;
             if (idx >= 0 && idx < filteredMods.size()) {
                 selectedMod = filteredMods.get(idx);
-                detailScroll = 0;
+                detailScrollbar.reset();
                 updateActionButtons();
                 return true;
             }
@@ -501,15 +552,29 @@ public final class LuaModsScreen extends Screen {
     }
 
     @Override
+    public boolean mouseDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
+        if (listScrollbar.mouseDragged(mouseX, mouseY, button)) return true;
+        if (detailScrollbar.mouseDragged(mouseX, mouseY, button)) return true;
+        return super.mouseDragged(mouseX, mouseY, button, dragX, dragY);
+    }
+
+    @Override
+    public boolean mouseReleased(double mouseX, double mouseY, int button) {
+        boolean handled = listScrollbar.mouseReleased(mouseX, mouseY, button);
+        handled |= detailScrollbar.mouseReleased(mouseX, mouseY, button);
+        if (handled) return true;
+        return super.mouseReleased(mouseX, mouseY, button);
+    }
+
+    @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
         int delta = (int) (-scrollY * 18);
         if (mouseX >= listLeft && mouseX <= listLeft + listWidth && mouseY >= listTop && mouseY <= listTop + listHeight) {
-            int maxScroll = Math.max(0, filteredMods.size() * ROW_HEIGHT - listHeight + 8);
-            listScroll = Math.max(0, Math.min(maxScroll, listScroll + delta));
+            listScrollbar.scrollBy(delta);
             return true;
         }
         if (mouseX >= detailLeft && mouseX <= detailLeft + detailWidth && mouseY >= detailTop && mouseY <= detailTop + detailHeight) {
-            detailScroll = Math.max(0, detailScroll + delta);
+            detailScrollbar.scrollBy(delta);
             return true;
         }
         return super.mouseScrolled(mouseX, mouseY, scrollX, scrollY);

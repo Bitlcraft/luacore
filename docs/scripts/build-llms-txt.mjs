@@ -38,7 +38,7 @@ const orderedPaths = [
 ]
 
 function stripFrontmatter(md) {
-  return md.replace(/^---[\s\S]*?---\s*/m, '').trim()
+  return md.replace(/^\uFEFF?---\r?\n[\s\S]*?\r?\n---\r?\n?/, '').trim()
 }
 
 const sections = [

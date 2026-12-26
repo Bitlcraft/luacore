@@ -33,6 +33,6 @@ LuaCore 会自动生成以下文件：
 
 ## 看门狗与安全调试
 
-LuaCore 的 Cobalt 虚拟机附带了指令计数与执行超时看门狗（可在 `luacore/config/common.json` 中通过 `maxInstructionsPerCall` 与 `maxMillisPerCall` 配置）：
+LuaCore 的 Cobalt 虚拟机附带了指令计数与执行超时看门狗（可在 `config/luacore.toml` 中通过 `max_instructions_per_call` 与 `max_millis_per_call` 配置）：
 - 意外写出的死循环（如 `while true do end`）会被干净地中止，并准确报告出错的 `.lua` 文件路径和行号——**绝不会冻结或崩溃你的 Minecraft 服务器**。
 - 使用 `console.info(...)`、`console.warn(...)`、`console.error(...)` 或 `print(...)` 输出整洁的日志。

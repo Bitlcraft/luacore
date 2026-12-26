@@ -572,6 +572,16 @@ public final class LuaCoreNeoForge {
             }
         });
 
+        // Native SoundEvents for custom sounds registered in content/ or startup_scripts/ (enables jukebox_song & /playsound!)
+        event.register(Registries.SOUND_EVENT, helper -> {
+            for (String soundId : mod.addonBridge().customSounds().keySet()) {
+                ResourceLocation rl = LuaCoreConstants.parseId(soundId);
+                if (!BuiltInRegistries.SOUND_EVENT.containsKey(rl)) {
+                    helper.register(rl, net.minecraft.sounds.SoundEvent.createVariableRangeEvent(rl));
+                }
+            }
+        });
+
         event.register(Registries.CREATIVE_MODE_TAB, helper -> {
             LuaCoreDataComponents.MAIN_TAB = CreativeModeTab.builder()
                     .title(Component.literal("LuaCore"))

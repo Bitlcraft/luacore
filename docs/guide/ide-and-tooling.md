@@ -33,6 +33,6 @@ This generates a zero-dependency dark-mode HTML file at `luacore/exported/luacor
 
 ## Watchdog & Safe Debugging
 
-LuaCore's Cobalt VM attaches an instruction-count and timeout watchdog (`maxInstructionsPerCall` & `maxMillisPerCall` in `luacore/config/common.json`):
+LuaCore's Cobalt VM attaches an instruction-count and timeout watchdog (`max_instructions_per_call` & `max_millis_per_call` in `config/luacore.toml`):
 - Accidental infinite loops (`while true do end`) are aborted cleanly with the exact `.lua` file and line number — **never freezing or crashing your Minecraft server**.
 - Use `console.info(...)`, `console.warn(...)`, `console.error(...)`, or `print(...)` for clean logs.

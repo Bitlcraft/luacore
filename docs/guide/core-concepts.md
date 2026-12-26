@@ -126,5 +126,5 @@ console.info("Loaded boss HP:", cfg.boss_hp)
 
 ## Time Constants & ID Helpers
 
-- Global constants: `TICK` (`50`), `SECOND` (`1000`), `MINUTE` (`60000`), `HOUR` (`3600000`).
+- Global time constants *(in **milliseconds** — NOT game ticks! For `server:schedule_ticks(ticks, fn)`, use **20 ticks = 1 second**)*: `TICK` (`50` ms), `SECOND` (`1000` ms), `MINUTE` (`60000` ms), `HOUR` (`3600000` ms).
 - ID helpers (100% `Locale.ROOT`-safe): `luacore.id.normalize("apple")` → `"minecraft:apple"`, `luacore.id.namespace(id)`, `luacore.id.path(id)`.

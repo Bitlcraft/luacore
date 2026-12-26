@@ -126,5 +126,5 @@ console.info("Загружено HP босса:", cfg.boss_hp)
 
 ## Константы времени и хелперы ID
 
-- Глобальные константы: `TICK` (`50`), `SECOND` (`1000`), `MINUTE` (`60000`), `HOUR` (`3600000`).
+- Глобальные константы времени *(в **миллисекундах**, НЕ в игровых тиках! Для `server:schedule_ticks(ticks, fn)` используйте **20 тиков = 1 секунда**)*: `TICK` (`50` мс), `SECOND` (`1000` мс), `MINUTE` (`60000` мс), `HOUR` (`3600000` мс).
 - Хелперы ID (на 100% безопасны относительно `Locale.ROOT`): `luacore.id.normalize("apple")` → `"minecraft:apple"`, `luacore.id.namespace(id)`, `luacore.id.path(id)`.

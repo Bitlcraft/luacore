@@ -27,6 +27,18 @@
 | `assets/` | 虚拟资源包（材质、`.bbmodel` 3D 模型、`.ogg` 音效、GuideME 手册）。 | `F3 + T`。 |
 | `data/` | 虚拟数据包（维度、结构、Curios 标签、自定义 JSON）。 | `/reload`。 |
 
+## 快速速查：各项 API 应放在哪个目录（v2.0）
+
+| API / 命名空间 | 推荐目录 | 说明 |
+| :--- | :--- | :--- |
+| 模组清单、`dependencies`、`conflicts`、`config_schema` | `luacore.mod.lua` | 模组根目录或 `.luamod`/`.zip` 顶层 |
+| `items`, `blocks`, `entities`, `fluids`, `effects`, `tool_tiers`, `armor_tiers`, `tabs`, `menus`, `portals`, `curios.register_slot`, `models`, `textures` | `content/` | 启动自动原生注册，运行中热重载免重启激活 |
+| `luacore.sounds.register` | `content/`（推荐）或 `client_scripts/` | 放 `content/` 可在启动期注册原生 `SoundEvent`（供 `jukebox_song` 使用） |
+| `items.modify`, `blocks.modify`, `startup.init` | `startup_scripts/` | 仅启动阶段运行 |
+| `recipes`, `tags`, `loot`, `worldgen`, `structures.register`, `gameplay`, `commands`, `data`, 服务端事件 | `server_scripts/` | `/luacore reload` 或 `/reload` 刷新 |
+| `screens.*`, `client.*`, `tooltips`, `hud`, `lang`, `keybinds`, `recipe_viewer`, `guides.register` | `client_scripts/` | `/luacore reload client` 或 `F3 + T` 刷新 |
+| `api`, `config`, `mods`, `registries`, `java`, `native.on`, `network` | 任意脚本目录 | 按所属端生效（`native.on` 重载自动注销） |
+
 ## 确定性加载顺序与 LAN 同步
 
 - 模组按 `luacore.mod.lua` 中的 `dependencies` 拓扑排序加载；单模组内按 `--@priority` 降序与路径字母序加载。

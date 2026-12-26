@@ -260,10 +260,16 @@ public final class LuaCoreFabric implements ModInitializer {
                         new DynamicContainerMenu(syncId, inv, data.menuId(), data.pos()), MenuOpenData.STREAM_CODEC)
         );
 
-        // 8. Native MobEffects
+        // 8. Native MobEffects & Custom SoundEvents
         for (ContentDefinition.MobEffectDef def : mod.contentManager().allMobEffects()) {
             if (!mod.contentManager().shouldRegisterNativelyAtBoot(def.mode(), srvMode)) continue;
             Registry.register(BuiltInRegistries.MOB_EFFECT, LuaCoreConstants.parseId(def.id()), new LuaCoreMobEffect(def));
+        }
+        for (String soundId : mod.addonBridge().customSounds().keySet()) {
+            ResourceLocation rl = LuaCoreConstants.parseId(soundId);
+            if (!BuiltInRegistries.SOUND_EVENT.containsKey(rl)) {
+                Registry.register(BuiltInRegistries.SOUND_EVENT, rl, net.minecraft.sounds.SoundEvent.createVariableRangeEvent(rl));
+            }
         }
 
         // 9. Creative Mode Tabs (main + custom!)

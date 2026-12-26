@@ -50,11 +50,16 @@ player:hud_set("mana_label", {
 -- player:hud_clear()
 ```
 
-Client scripts can also call `luacore.hud.set(id, spec)`, `luacore.hud.remove(id)`, and `luacore.hud.clear()`. Both `w`/`width`, `h`/`height`, and `draw`/`layer` are accepted interchangeably.
+Client scripts can also call `luacore.hud.set(id, spec)`, `luacore.hud.remove(id)`, and `luacore.hud.clear()`. Both `w`/`width`, `h`/`height`, and `draw`/`layer` are accepted interchangeably across `luacore.hud`, `luacore.menus`, and `luacore.screens`!
 
 ## 2. Zero-Restart Interactive Container Menus (`luacore.menus`)
 
-Define full interactive GUIs — both machine containers AND non-inventory Almanac/Codex screens (`player_inventory = false` automatically hides the vanilla `Inventory` header!) — with `slots`, live `bars`, `buttons`, `panels`, scaled/word-wrapped `labels`, and `click_zones`:
+Define full interactive GUIs — both machine containers AND non-inventory Almanac/Codex screens (`player_inventory = false` automatically hides the vanilla `Inventory` header!) — with `slots`, live server-synced `bars` (`energy`, `fluid`, or custom `be.data` keys), `buttons`, `panels`, scaled/word-wrapped `labels`, and `click_zones`:
+
+> **Static vs Dynamic Per-Player Text in Menus:**
+> - `labels` and `panels` declared inside `luacore.menus.register(...)` are static layout elements shared by the menu definition (while `bars` sync live per-BlockEntity `energy`, `fluid`, or `data_key` values automatically!).
+> - For **dynamic per-player text** (e.g. flipping pages/chapters in a Codex or showing live LP/mana stats inside an open menu), either pair your menu with `player:hud_set(id, { type = "text", draw = "screen", ... })` (cleared in `on_close` via `player:hud_clear()`), **or** build a client-side standalone screen with `luacore.screens.register(...)`!
+> - Both `w`/`width` and `h`/`height` are accepted interchangeably on the menu root, `panels`, `buttons`, `bars`, and `click_zones`.
 
 ```lua
 luacore.menus.register("my_pack:almanac_menu", {
@@ -106,18 +111,24 @@ luacore.keybinds.register("my_pack:open_codex", {
 
 When **GuideME** is installed, register complete localized Markdown guidebooks directly from Lua (zero external files needed, inert when GuideME is absent!):
 
+- **Where to call:** `client_scripts/` *(recommended — refreshes immediately on `F3 + T` / resource reload!)*, or `content/` / `server_scripts/` (writes to LuaCore's virtual resource pack).
+- **Nested page paths:** Keys in `pages` and `locales.<lang>` support subdirectories (e.g. `["chapters/act1"] = "# Act I..."`, automatically normalized to `.md`).
+- **GuideME Markdown Components:** Full GuideME 1.21.1 Markdown syntax works inside page strings, including `<RecipeFor id="my_pack:ruby_blade" />`, `<ItemImage id="my_pack:ruby_blade" />`, `<GameScene>`, and relative links `[Next](chapters/act1.md)`.
+- **Localized Book Title:** Pass `translate = "item.my_pack.guide_name"` (combined with `luacore.lang`) instead of static `name` to localize the GuideME book item name across languages.
+
 ```lua
 luacore.guides.register("my_pack:guide", {
-    name = "My Modpack Compendium",
-    model = "my_pack:item/almanac", -- optional item model for the book
+    name = "My Modpack Compendium",            -- or use `translate = "item.my_pack.guide"` for localized title
+    model = "my_pack:item/almanac",            -- optional item model for the book
     tooltip = { "Complete LuaCore GuideME Book" },
     pages = {
-        index = "# Welcome\n\nEverything is generated straight from Lua!",
-        machines = "# Machines\n\nHow to build the Ruby Infuser.",
+        index = "# Welcome\n\nEverything is generated straight from Lua!\n\nSee [Act I](chapters/act1.md).",
+        ["chapters/act1"] = "# Act I\n\n<RecipeFor id=\"my_pack:ruby_blade\" />",
     },
     locales = {
         ru_ru = {
             index = "# Добро пожаловать\n\nПолная поддержка UTF-8 и кириллицы!",
+            ["chapters/act1"] = "# Акт I\n\n<RecipeFor id=\"my_pack:ruby_blade\" />",
         },
     },
 })

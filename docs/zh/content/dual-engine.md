@@ -28,8 +28,8 @@ LuaCore 在游戏启动时会预先注册少量多态 **动态载体（Dynamic C
 ## 实时原型开发工作流
 
 1. 保持 Minecraft 处于测试世界中运行。
-2. 新建或编辑 `luacore/content/my_weapon.lua`。
-3. 将一张 16×16 的贴图放入 `luacore/assets/my_pack/textures/item/my_weapon.png`。
-4. 执行 `/luacore reload`（或在 `luacore/config/common.json` 中启用 `"autoReloadOnSave": true`）。
+2. 新建或编辑 `luacore/mods/my_pack/content/my_weapon.lua`。
+3. 将一张 16×16 的贴图放入 `luacore/mods/my_pack/assets/my_pack/textures/item/my_weapon.png`（或使用 `texture_base64` / `texture_pixels`）。
+4. 执行 `/luacore reload`（或在 `config/luacore.toml` 中启用 `auto_reload_on_save = true`）。
 5. 执行 `/luacore give @s my_pack:my_weapon`——你的全新物品、名称、Lore、耐久度、食物属性以及 `on_use`/`on_hurt_enemy` 回调会立刻生效！
 6. 当你正式发布整合包时，所有 `"auto"` 模式的物品与方块都会在启动时自动以原生形式注册，从而与原版 `#tags`、`/give`、世界生成以及 Create、AE2、Mekanism 等模组实现 100% 完美兼容。

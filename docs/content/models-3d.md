@@ -17,6 +17,18 @@ Place model files anywhere under `luacore/assets/<namespace>/models/`:
 
 When referencing `model = "my_pack:entity/ember_golem"` (with or without extension), LuaCore automatically checks `.bbmodel` → `.geo.json` → `.json`.
 
+### Exact Asset Path Mapping Table (`Lua String -> assets/...`)
+
+| Lua Field | Example Value | Resolved Virtual / Disk Asset Path |
+| :--- | :--- | :--- |
+| `model` / `model_3d` / `armor_model` | `"my_pack:entity/golem.bbmodel"` | `assets/my_pack/models/entity/golem.bbmodel` *(auto-adds `models/` if omitted)* |
+| `animations` / `animations_3d` | `"my_pack:animations/golem.animation.json"` | `assets/my_pack/animations/golem.animation.json` *(include `animations/` prefix for Bedrock `.animation.json`)* |
+| `texture` (2D item/block) | `"my_pack:item/blade"` | `assets/my_pack/textures/item/blade.png` *(auto-adds `textures/` and `.png`)* |
+| `texture` / `emissive_texture` (3D entity/block) | `"my_pack:textures/entity/golem_glow.png"` or `"my_pack:entity/golem_glow"` | `assets/my_pack/textures/entity/golem_glow.png` *(normalized automatically!)* |
+| `icon` (`luacore.mod.lua`) | `"icon.png"` | `<mod_root>/icon.png` *(relative to the mod folder/archive root)* |
+| `icon` (`luacore.curios.register_slot`) | `"my_pack:slot/empty_ring"` | `assets/my_pack/textures/slot/empty_ring.png` |
+| `background` (`luacore.menus.register`) / `background_texture` (`luacore.screens.register`) | `"my_pack:textures/gui/almanac.png"` | `assets/my_pack/textures/gui/almanac.png` |
+
 You can also register models **directly inline from Lua** (great for single-file packs or Base64 sharing):
 
 ```lua
@@ -57,7 +69,7 @@ luacore.blocks.register("my_pack:arcane_pedestal", {
     block_entity = { tick_interval = 20, inventory_slots = 1 },
     on_right_click = function(ctx)
         if not ctx.is_client and ctx.be then
-            ctx.be:play_animation("activate", false, 0.2)
+            ctx.be:play_animation("activate", 1.0)
         end
     end,
 })
@@ -93,8 +105,8 @@ When an entity's model has named animation clips, `AnimationController` automati
 
 - Any un-animated standard bones (`head`, `left_arm`, `right_arm`, `left_leg`, `right_leg`) receive **automatic procedural head-tracking & walk-cycle limb swing**!
 - Trigger manual clips anytime from Lua:
-  - `entity:play_animation("roar", false, 0.2)`
-  - `be:play_animation("spin", true, 0.15)`
+  - `entity:play_animation("roar", { speed = 1.0, loop = false })`
+  - `be:play_animation("spin", 1.0)` (or `be:play_animation("spin", { speed = 1.2 })`)
 
 ### Keyframe Interpolation Modes
 Supports `linear`, `catmullrom` / `smooth`, `step`, and `bezier` easing curves directly from Blockbench keyframes.

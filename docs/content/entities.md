@@ -195,7 +195,7 @@ luacore.entities.register("my_pack:ruby_smith", {
     name = "<gold>Ruby Master Smith</gold>",
     trades = {
         { cost = "12x minecraft:emerald", result = "my_pack:ruby_blade", max_uses = 8, xp = 10 },
-        { cost = "4x minecraft:diamond", cost_b = "4x my_pack:orichalcum_ingot", result = "my_pack:ruby_crown", max_uses = 3, xp = 25 },
+        { cost = "4x minecraft:diamond", cost_b = "4x my_pack:orichalcum_ingot", result = "my_pack:ruby_crown", max_uses = 3, xp = 25 }, -- `cost2` and `cost_b` are interchangeable aliases!
     },
 })
 
@@ -223,7 +223,8 @@ All callbacks hot-reload cleanly with `/luacore reload`:
 `on_spawn`, `on_tick`, `on_client_tick`, `on_hurt`, `on_death`, `on_attack`, `on_interact`, `on_hit_entity`, `on_hit_block`, `on_ride_tick`, `on_tamed`, `on_drop_loot`, `on_animation_event`.
 
 Runtime entity methods available in Lua:
-- `entity:play_animation(clipName, loop?, blendSec?)` — trigger a Blockbench animation with smooth blending
+- `entity:play_animation(clipName, speed_or_opts?)` — trigger a Blockbench animation (`speed` number or `{ speed = 1.0, loop = false }`)
+- `entity:stop_animation()` — release manual animation lock back to automatic state machine
 - `entity:shoot_projectile(projectileId, speed?)` — launch a custom LuaCore projectile
 - `entity:add_effect(effectId, durationTicks?, amplifier?)` — apply any vanilla/modded `MobEffect`
 - `entity:set_on_fire(seconds)` — ignite entity

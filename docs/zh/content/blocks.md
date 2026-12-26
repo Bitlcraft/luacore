@@ -76,7 +76,7 @@ luacore.blocks.register("my_pack:arcane_generator", {
 
 ### 方块实体句柄（`ctx.be`）
 - `be.id`、`be.data`（持久化 `CompoundTag` 元表！）、`be.energy`、`be.energy_capacity`、`be.fluid_id`、`be.fluid_amount`、`be.fluid_capacity`
-- `be:receive_energy(amount)`、`be:extract_energy(amount)`、`be:set_fluid(fluid_id, amount_mb)`、`be:mark_dirty()`
+- `be:receive_energy(amount)`、`be:extract_energy(amount)`、`be:fill_fluid(fluid_id, mb)`、`be:drain_fluid(mb)`、`be:set_fluid(fluid_id, amount_mb)`、`be:get_item(slot0)`、`be:set_item(slot0, spec)`、`be:insert_item(spec)`、`be:extract_item(slot0, count?)`、`be:play_animation(clip_name, speed_or_opts?)`、`be:stop_animation()`、`be:mark_dirty()`
 
 ## 内联 Base64 与像素画方块贴图（全六面或分面定制！）
 

@@ -56,7 +56,7 @@ luacore.worldgen.remove_features({
 
 ## 原生结构 DSL（`luacore.structures.register` 与 `level:place_structure`）
 
-LuaCore 同时支持外部 `.nbt` 模板（`luacore/data/<ns>/structure/<path>.nbt`）以及**内联 Lua ASCII 分层矩阵**（自动编译为标准 MC 1.21.1 `.nbt` `StructureTemplate`，同时适用于世界生成与动态放置！）：
+LuaCore 同时支持外部 `.nbt` 模板（`luacore/data/<ns>/structure/<path>.nbt`）以及**内联 Lua ASCII 分层矩阵**（自动编译为标准 MC 1.21.1 `.nbt` `StructureTemplate`，同时适用于世界生成与动态放置！）。可在 `server_scripts/*.lua` 顶层或 `server.generate_data` 中调用；坐标轴顺序为 `layers[y][z][x]`，未在 `palette` 中映射的字符（如 `"."`/`" "`）默认跳过（设 `include_air = true` 则替换为空气）；`start_height` 为整数（配合 `heightmap = "none"` 可精确指定 Y 高度）；支持自定义 `salt` 与混合群系 ID / `#标签`：
 
 ```lua
 luacore.structures.register("my_pack:blood_altar", {

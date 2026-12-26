@@ -60,16 +60,24 @@ LuaCore поддерживает **оба** формата: внешние `.nbt
 
 ### 1. Inline ASCII-структура (без `.nbt`-файлов!)
 
+> **Правила осей и вызова:**
+> - Вызывайте `luacore.structures.register(...)` (или `luacore.worldgen.add_structure(...)`) либо на **верхнем уровне `server_scripts/*.lua`**, либо внутри `luacore.events.on("server.generate_data", ...)` — оба варианта работают одинаково.
+> - **Порядок осей:** `layers[y][z][x]` (снизу вверх `y = 0..H-1`, строки `z`, символы `x`). Символы вне `palette` (например `"."` и `" "`) пропускаются; задайте `include_air = true`, чтобы вырезать ими воздух.
+> - **`start_height` и `heightmap`:** `start_height` — целое число (`absolute` смещение по Y; при `heightmap = "none"` — точная координата Y, например `-20`). `salt` — опциональное целое число; `biomes` поддерживает смешанные ID и `#теги`.
+
 ```lua
 -- Алиас `luacore.worldgen.add_structure(...)` работает точно так же!
 luacore.structures.register("my_pack:blood_altar", {
-    biomes = { "#minecraft:is_overworld", "#minecraft:is_forest" }, -- уберите `biomes`, если структура нужна только для ручного спавна
+    biomes = { "#minecraft:is_overworld", "minecraft:dark_forest" }, -- уберите `biomes` (или `worldgen = false`), если структура нужна только для ручного спавна
     step = "surface_structures",
     terrain_adaptation = "beard_thin", -- none, beard_thin, beard_box, bury, encapsulate
     projection = "rigid",              -- rigid, terrain_matching
-    heightmap = "WORLD_SURFACE_WG",
+    heightmap = "WORLD_SURFACE_WG",    -- или "none" для точного Y в `start_height`
+    start_height = 0,
+    include_air = false,
     spacing = 24,
     separation = 8,
+    salt = 4192837,
     layers = {
         { "#####", "#SSS#", "#SGS#", "#SSS#", "#####" }, -- слой Y=0
         { "P...P", ".....", "..A..", ".....", "P...P" }, -- слой Y=1

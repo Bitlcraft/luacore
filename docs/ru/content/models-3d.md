@@ -17,6 +17,16 @@ LuaCore поставляется со **встроенным 3D-движком B
 
 При указании `model = "my_pack:entity/ember_golem"` (с расширением или без) LuaCore автоматически ищет `.bbmodel` → `.geo.json` → `.json`.
 
+### Соответствие Lua-путей и файлов в `assets/`
+
+| Поле в Lua | Пример значения | Итоговый путь в `assets/` |
+| :--- | :--- | :--- |
+| `model` / `model_3d` / `armor_model` | `"my_pack:entity/golem.bbmodel"` | `assets/my_pack/models/entity/golem.bbmodel` *(префикс `models/` добавляется сам)* |
+| `animations` / `animations_3d` | `"my_pack:animations/golem.animation.json"` | `assets/my_pack/animations/golem.animation.json` *(указывайте префикс `animations/`)* |
+| `texture` / `emissive_texture` | `"my_pack:item/blade"` или `"my_pack:textures/entity/glow.png"` | `assets/my_pack/textures/...png` *(нормализуется автоматически)* |
+| `icon` (`luacore.mod.lua`) | `"icon.png"` | `<корень_мода>/icon.png` |
+| `background` (`menus`) / `background_texture` (`screens`) | `"my_pack:textures/gui/almanac.png"` | `assets/my_pack/textures/gui/almanac.png` |
+
 Также модели можно регистрировать **напрямую из Lua**:
 
 ```lua
@@ -55,7 +65,7 @@ luacore.blocks.register("my_pack:arcane_pedestal", {
     block_entity = { tick_interval = 20, inventory_slots = 1 },
     on_right_click = function(ctx)
         if not ctx.is_client and ctx.be then
-            ctx.be:play_animation("activate", false, 0.2)
+            ctx.be:play_animation("activate", 1.0)
         end
     end,
 })
@@ -91,8 +101,8 @@ luacore.items.register("my_pack:ruby_crown", {
 
 - Если стандартные кости (`head`, `left_arm`, `right_arm`, `left_leg`, `right_leg`) не анимированы ключами, для них автоматически работает **процедурный поворот головы и взмах конечностей при ходьбе**.
 - Ручной запуск из Lua:
-  - `entity:play_animation("roar", false, 0.2)`
-  - `be:play_animation("spin", true, 0.15)`
+  - `entity:play_animation("roar", { speed = 1.0, loop = false })`
+  - `be:play_animation("spin", 1.0)` (или `be:play_animation("spin", { speed = 1.2 })`)
 
 ### Интерполяция ключей
 Поддерживаются все режимы Blockbench: `linear`, `catmullrom` / `smooth`, `step` и `bezier`.

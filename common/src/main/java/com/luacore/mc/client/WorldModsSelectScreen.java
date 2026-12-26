@@ -29,7 +29,7 @@ public final class WorldModsSelectScreen extends Screen {
     private final @Nullable Screen parent;
     private final List<LuaModContainer> allMods = new ArrayList<>();
     private final Set<String> selectedKeys = new LinkedHashSet<>();
-    private int scrollOffset = 0;
+    private final UiScrollbar scrollbar = new UiScrollbar();
 
     private int listLeft, listTop, listWidth, listHeight;
     private static final int ROW_H = 34;
@@ -61,6 +61,8 @@ public final class WorldModsSelectScreen extends Screen {
         listLeft = (this.width - listWidth) / 2;
         listTop = 44;
         listHeight = this.height - listTop - 62;
+        scrollbar.setBounds(listLeft + listWidth - UiScrollbar.BAR_WIDTH - 2, listTop + 3, listHeight - 6);
+        scrollbar.setMetrics(Math.max(1, listHeight - 6), allMods.size() * ROW_H + 4);
 
         rebuildToolbar();
     }
@@ -156,6 +158,8 @@ public final class WorldModsSelectScreen extends Screen {
         g.fill(listLeft, listTop, listLeft + listWidth, listTop + listHeight, 0xCC121520);
         g.fill(listLeft, listTop, listLeft + listWidth, listTop + 1, 0xFF4C5785);
         g.fill(listLeft, listTop + listHeight - 1, listLeft + listWidth, listTop + listHeight, 0xFF4C5785);
+        g.fill(listLeft, listTop, listLeft + 1, listTop + listHeight, 0xFF4C5785);
+        g.fill(listLeft + listWidth - 1, listTop, listLeft + listWidth, listTop + listHeight, 0xFF4C5785);
     }
 
     @Override
@@ -164,21 +168,25 @@ public final class WorldModsSelectScreen extends Screen {
         g.drawCenteredString(this.font, "§lВыбор LuaCore-модов для нового мира", this.width / 2, 10, 0xFFFFFFFF);
         g.drawCenteredString(this.font, "§7Сохраняется в мире и предлагается к докачке игрокам по LAN", this.width / 2, 24, 0xFFB8C0DC);
 
+        int contentRight = listLeft + listWidth - UiScrollbar.RESERVED_RIGHT_PADDING;
+        scrollbar.setMetrics(Math.max(1, listHeight - 6), allMods.size() * ROW_H + 4);
+
         if (allMods.isEmpty()) {
             g.drawCenteredString(this.font, "§7В папке luacore/mods/ пока нет установленных модов", this.width / 2, listTop + 26, 0xFFAAAAAA);
         } else {
-            g.enableScissor(listLeft + 2, listTop + 2, listLeft + listWidth - 2, listTop + listHeight - 2);
-            int y = listTop + 4 - scrollOffset;
+            g.enableScissor(listLeft + 2, listTop + 2, contentRight, listTop + listHeight - 2);
+            int y = listTop + 4 - scrollbar.scroll();
+            int rowRight = contentRight - 2;
             for (LuaModContainer c : allMods) {
                 if (y + ROW_H >= listTop && y <= listTop + listHeight) {
                     boolean checked = selectedKeys.contains(c.uniqueKey());
                     List<String> missing = checked ? checkMissingDeps(c) : List.of();
-                    boolean hovered = mouseX >= listLeft + 4 && mouseX <= listLeft + listWidth - 4
+                    boolean hovered = mouseX >= listLeft + 4 && mouseX <= rowRight
                             && mouseY >= y && mouseY < y + ROW_H - 2;
                     int bg = checked
                             ? (missing.isEmpty() ? 0xFF1E2D24 : 0xFF331D22)
                             : (hovered ? 0xFF1D2234 : 0xFF171A26);
-                    g.fill(listLeft + 4, y, listLeft + listWidth - 4, y + ROW_H - 2, bg);
+                    g.fill(listLeft + 4, y, rowRight, y + ROW_H - 2, bg);
 
                     // Checkbox square
                     int cbX = listLeft + 10;
@@ -187,7 +195,9 @@ public final class WorldModsSelectScreen extends Screen {
                     g.drawCenteredString(this.font, checked ? "§f✓" : "", cbX + 7, cbY + 3, 0xFFFFFFFF);
 
                     int tx = cbX + 22;
-                    g.drawString(this.font, "§l" + c.name() + " §r§7v" + c.version() + " #" + c.shortHash(), tx, y + 4, 0xFFFFFFFF, true);
+                    int maxW = Math.max(60, rowRight - tx - 4);
+                    String header = "§l" + c.name() + " §r§7v" + c.version() + " #" + c.shortHash();
+                    g.drawString(this.font, trimText(header, maxW), tx, y + 4, 0xFFFFFFFF, true);
 
                     String modeTag;
                     int modeColor;
@@ -204,25 +214,28 @@ public final class WorldModsSelectScreen extends Screen {
                         modeTag = "Dual-Engine • Активируется для этого мира без перезапуска";
                         modeColor = 0xFFFFCC44;
                     }
-                    g.drawString(this.font, modeTag, tx, y + 17, modeColor, false);
+                    g.drawString(this.font, trimText(modeTag, maxW), tx, y + 17, modeColor, false);
                 }
                 y += ROW_H;
             }
             g.disableScissor();
         }
+        scrollbar.render(g, mouseX, mouseY);
     }
 
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
-        if (button == 0 && mouseX >= listLeft && mouseX <= listLeft + listWidth
+        if (scrollbar.mouseClicked(mouseX, mouseY, button)) return true;
+
+        int contentRight = listLeft + listWidth - UiScrollbar.RESERVED_RIGHT_PADDING;
+        if (button == 0 && mouseX >= listLeft && mouseX <= contentRight
                 && mouseY >= listTop && mouseY <= listTop + listHeight) {
-            int idx = (int) (mouseY - listTop - 4 + scrollOffset) / ROW_H;
+            int idx = (int) (mouseY - listTop - 4 + scrollbar.scroll()) / ROW_H;
             if (idx >= 0 && idx < allMods.size()) {
                 LuaModContainer c = allMods.get(idx);
                 if (selectedKeys.contains(c.uniqueKey())) {
                     selectedKeys.remove(c.uniqueKey());
                 } else {
-                    // Deselect any other version with the same mod ID so two hashes of the same ID don't collide
                     for (LuaModContainer other : allMods) {
                         if (other.id().equals(c.id())) selectedKeys.remove(other.uniqueKey());
                     }
@@ -235,10 +248,27 @@ public final class WorldModsSelectScreen extends Screen {
     }
 
     @Override
+    public boolean mouseDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
+        if (scrollbar.mouseDragged(mouseX, mouseY, button)) return true;
+        return super.mouseDragged(mouseX, mouseY, button, dragX, dragY);
+    }
+
+    @Override
+    public boolean mouseReleased(double mouseX, double mouseY, int button) {
+        if (scrollbar.mouseReleased(mouseX, mouseY, button)) return true;
+        return super.mouseReleased(mouseX, mouseY, button);
+    }
+
+    @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
-        int maxScroll = Math.max(0, allMods.size() * ROW_H - listHeight + 8);
-        scrollOffset = Math.max(0, Math.min(maxScroll, scrollOffset + (int) (-scrollY * 18)));
+        scrollbar.scrollBy((int) (-scrollY * 18));
         return true;
+    }
+
+    private String trimText(String s, int maxWidth) {
+        if (s == null) return "";
+        if (this.font.width(s) <= maxWidth) return s;
+        return this.font.plainSubstrByWidth(s, Math.max(8, maxWidth - 8)) + "...";
     }
 
     @Override

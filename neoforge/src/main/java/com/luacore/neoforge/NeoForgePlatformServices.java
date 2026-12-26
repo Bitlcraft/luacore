@@ -235,6 +235,31 @@ public final class NeoForgePlatformServices implements PlatformServices {
                 ft.rawset("is_empty", ValueFactory.valueOf(fs.isEmpty()));
                 return ft;
             }));
+            t.rawset("fill", LibFunction.createV((s, args) -> {
+                String fId = LuaUtf8.checkString(args.arg(2));
+                int amt = args.arg(3).checkInteger();
+                boolean sim = args.arg(4).optBoolean(false);
+                var rl = LuaCoreConstants.parseId(fId);
+                if (!net.minecraft.core.registries.BuiltInRegistries.FLUID.containsKey(rl) || amt <= 0) {
+                    return ValueFactory.valueOf(0);
+                }
+                var fl = net.minecraft.core.registries.BuiltInRegistries.FLUID.get(rl);
+                var action = sim ? net.neoforged.neoforge.fluids.capability.IFluidHandler.FluidAction.SIMULATE
+                        : net.neoforged.neoforge.fluids.capability.IFluidHandler.FluidAction.EXECUTE;
+                return ValueFactory.valueOf(cap.fill(new net.neoforged.neoforge.fluids.FluidStack(fl, amt), action));
+            }));
+            t.rawset("drain", LibFunction.createV((s, args) -> {
+                int amt = args.arg(2).checkInteger();
+                boolean sim = args.arg(3).optBoolean(false);
+                var action = sim ? net.neoforged.neoforge.fluids.capability.IFluidHandler.FluidAction.SIMULATE
+                        : net.neoforged.neoforge.fluids.capability.IFluidHandler.FluidAction.EXECUTE;
+                var drained = cap.drain(amt, action);
+                LuaTable ft = new LuaTable();
+                ft.rawset("id", LuaUtf8.toLua(net.minecraft.core.registries.BuiltInRegistries.FLUID.getKey(drained.getFluid()).toString()));
+                ft.rawset("amount", ValueFactory.valueOf(drained.getAmount()));
+                ft.rawset("is_empty", ValueFactory.valueOf(drained.isEmpty()));
+                return ft;
+            }));
             t.rawset("__java_object__", ValueFactory.userdataOf(cap));
             return t;
         }

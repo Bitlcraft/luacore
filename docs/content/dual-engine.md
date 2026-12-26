@@ -28,8 +28,8 @@ Every content definition in `luacore/content/*.lua` supports three `mode` values
 ## Live Prototyping Workflow
 
 1. Keep Minecraft open in your test world.
-2. Create or edit `luacore/content/my_weapon.lua`.
-3. Drop a 16×16 texture at `luacore/assets/my_pack/textures/item/my_weapon.png`.
-4. Run `/luacore reload` (or enable `"autoReloadOnSave": true` in `luacore/config/common.json`).
+2. Create or edit `luacore/mods/my_pack/content/my_weapon.lua`.
+3. Drop a 16×16 texture at `luacore/mods/my_pack/assets/my_pack/textures/item/my_weapon.png` (or use `texture_base64` / `texture_pixels`).
+4. Run `/luacore reload` (or enable `auto_reload_on_save = true` in `config/luacore.toml`).
 5. Run `/luacore give @s my_pack:my_weapon` — your brand-new item, name, lore, durability, food stats, and `on_use`/`on_hurt_enemy` callbacks work immediately!
 6. When you ship your modpack, every `"auto"` item and block is registered natively on boot for 100% compatibility with vanilla `#tags`, `/give`, worldgen, Create, AE2, and Mekanism.

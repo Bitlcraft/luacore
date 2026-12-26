@@ -256,6 +256,30 @@ public class LuaCoreAnimalEntity extends TamableAnimal implements LuaCoreEntityB
     }
 
     @Override
+    public boolean hurt(DamageSource source, float amount) {
+        if (!this.level().isClientSide()) {
+            LuaTable extra = new LuaTable();
+            extra.rawset("amount", ValueFactory.valueOf(amount));
+            extra.rawset("damage_type", ValueFactory.valueOf(source.getMsgId()));
+            if (source.getEntity() != null) extra.rawset("attacker", WorldBridge.wrapEntity(source.getEntity()));
+            if (invokeLuaCancelable("on_hurt", extra)) {
+                return false;
+            }
+        }
+        return super.hurt(source, amount);
+    }
+
+    @Override
+    public void die(DamageSource cause) {
+        if (!this.level().isClientSide()) {
+            LuaTable extra = new LuaTable();
+            if (cause.getEntity() != null) extra.rawset("killer", WorldBridge.wrapEntity(cause.getEntity()));
+            invokeLua("on_death", extra);
+        }
+        super.die(cause);
+    }
+
+    @Override
     protected void dropCustomDeathLoot(ServerLevel level, DamageSource source, boolean recentlyHit) {
         super.dropCustomDeathLoot(level, source, recentlyHit);
         entityDef().ifPresent(def -> {
@@ -311,6 +335,21 @@ public class LuaCoreAnimalEntity extends TamableAnimal implements LuaCoreEntityB
             mod.runtime().invokeFunction(fn, ctx);
         } catch (Exception e) {
             mod.reportScriptError("Animal " + logicalEntityId() + " " + hook, e);
+        }
+    }
+
+    private boolean invokeLuaCancelable(String hook, LuaTable ctx) {
+        LuaCoreMod mod = LuaCoreMod.getOrNull();
+        if (mod == null) return false;
+        Optional<LiveCallbackRegistry.CallbackEntry> cb = mod.runtime().callbackRegistry().get(logicalEntityId(), hook);
+        if (cb.isEmpty() || !(cb.get().callable() instanceof LuaFunction fn)) return false;
+        ctx.rawset("entity", WorldBridge.wrapEntity(this));
+        ctx.rawset("level", WorldBridge.wrapLevel(this.level()));
+        try {
+            return mod.runtime().invokeFunction(fn, ctx).toBoolean();
+        } catch (Exception e) {
+            mod.reportScriptError("Animal " + logicalEntityId() + " " + hook, e);
+            return false;
         }
     }
 }

@@ -189,11 +189,11 @@ public final class LuaCoreEntityRenderer<T extends Entity & LuaCoreEntityBase> e
             switch (ev.kind()) {
                 case "sound" -> {
                     ResourceLocation rl = LuaCoreConstants.parseId(ev.value());
-                    if (BuiltInRegistries.SOUND_EVENT.containsKey(rl)) {
-                        SoundEvent snd = BuiltInRegistries.SOUND_EVENT.get(rl);
-                        entity.level().playLocalSound(entity.getX(), entity.getY(), entity.getZ(),
-                                snd, SoundSource.NEUTRAL, 1.0f, 1.0f, false);
-                    }
+                    SoundEvent snd = BuiltInRegistries.SOUND_EVENT.containsKey(rl)
+                            ? BuiltInRegistries.SOUND_EVENT.get(rl)
+                            : SoundEvent.createVariableRangeEvent(rl);
+                    entity.level().playLocalSound(entity.getX(), entity.getY(), entity.getZ(),
+                            snd, SoundSource.NEUTRAL, 1.0f, 1.0f, false);
                 }
                 case "particle" -> {
                     ResourceLocation rl = LuaCoreConstants.parseId(ev.value());
