@@ -285,45 +285,62 @@ local function spawn_3x3x3_reactor_at(level, core_pos, cube_assembled, builtin_t
     end
 end
 
---- Checks if a 3x3x3 Reactor Casing cube (26 outer casings + Magma/Lava/Casing core) contains `clicked_pos`
-local function try_assemble_3x3x3_cube(level, clicked_pos, player)
+--- Checks if a 3x3x3 Reactor Casing cube (26 outer casings + REQUIRED Magma/Lava core) contains `clicked_pos`
+local function try_assemble_3x3x3_cube(level, clicked_pos, player, holding_empty)
     -- Search candidate bottom-center positions (cx, y0, cz) within [-1..1, -2..0, -1..1] of clicked_pos
     for ox = -1, 1 do
         for oy = -2, 0 do
             for oz = -1, 1 do
                 local base_center = clicked_pos:offset(ox, oy, oz)
-                local valid = true
+                local valid_shell = true
                 local thermo = 0
+                local has_thermo_core = false
                 for dy = 0, 2 do
                     for dx = -1, 1 do
                         for dz = -1, 1 do
                             local b = level:get_block(base_center:offset(dx, dy, dz))
                             if dx == 0 and dy == 1 and dz == 0 then
-                                -- Center of the 3x3x3 cube can be Magma, Lava, Casing, or hollow Air!
-                                if not b then valid = false; break end
-                                if b.id == "minecraft:lava" then thermo = 120
-                                elseif b.id == "minecraft:magma_block" then thermo = 80
-                                elseif b.id == "mini_tech:reactor_casing" or b.is_air or b.id == "minecraft:air" then thermo = thermo
-                                else valid = false; break end
+                                -- Center of the 3x3x3 cube MUST be Magma or Lava (or Casing ONLY if bottom-center is Magma/Lava)
+                                if not b then valid_shell = false; break end
+                                if b.id == "minecraft:lava" then
+                                    thermo = math.max(thermo, 120)
+                                    has_thermo_core = true
+                                elseif b.id == "minecraft:magma_block" then
+                                    thermo = math.max(thermo, 80)
+                                    has_thermo_core = true
+                                elseif b.id ~= "mini_tech:reactor_casing" and not b.is_air and b.id ~= "minecraft:air" then
+                                    valid_shell = false; break
+                                end
                             elseif dx == 0 and dy == 0 and dz == 0 then
-                                -- Bottom center can also be Magma, Lava, or Casing!
-                                if not b then valid = false; break end
-                                if b.id == "minecraft:lava" then thermo = math.max(thermo, 120)
-                                elseif b.id == "minecraft:magma_block" then thermo = math.max(thermo, 80)
-                                elseif b.id ~= "mini_tech:reactor_casing" then valid = false; break end
+                                -- Bottom center can be Casing, Magma, or Lava
+                                if not b then valid_shell = false; break end
+                                if b.id == "minecraft:lava" then
+                                    thermo = math.max(thermo, 120)
+                                    has_thermo_core = true
+                                elseif b.id == "minecraft:magma_block" then
+                                    thermo = math.max(thermo, 80)
+                                    has_thermo_core = true
+                                elseif b.id ~= "mini_tech:reactor_casing" then
+                                    valid_shell = false; break
+                                end
                             else
                                 if not b or b.id ~= "mini_tech:reactor_casing" then
-                                    valid = false; break
+                                    valid_shell = false; break
                                 end
                             end
                         end
-                        if not valid then break end
+                        if not valid_shell then break end
                     end
-                    if not valid then break end
+                    if not valid_shell then break end
                 end
-                if valid then
-                    spawn_3x3x3_reactor_at(level, base_center, true, thermo, player)
-                    return true
+                if valid_shell then
+                    if has_thermo_core then
+                        spawn_3x3x3_reactor_at(level, base_center, true, thermo, player)
+                        return true
+                    elseif holding_empty and player then
+                        player:actionbar("<yellow>3x3x3 Reactor Casing cube needs a Magma Block or Lava in the center!</yellow>")
+                        return true
+                    end
                 end
             end
         end
@@ -331,14 +348,22 @@ local function try_assemble_3x3x3_cube(level, clicked_pos, player)
     return false
 end
 
---- Checks if a flat 3x3 ring (8 Reactor Casings + Magma/Lava center) contains `clicked_pos`,
+--- Checks if a flat 3x3 ring (8 Reactor Casings + REQUIRED Magma/Lava center) contains `clicked_pos`,
 --- and auto-assembles the 3x3x3 Tri-Core Reactor directly on top of the ring!
-local function try_assemble_flat_ring(level, clicked_pos, player)
+--- Only triggers when holding empty hand or Tri-Core Reactor (never while placing Casings/blocks!).
+local function try_assemble_flat_ring(level, clicked_pos, player, held_item)
+    local is_empty = (not held_item) or held_item.is_empty
+    local is_reactor = held_item and (not held_item.is_empty) and held_item.id == "mini_tech:tricore_reactor"
+    if not is_empty and not is_reactor then
+        return false
+    end
+
     for ox = -1, 1 do
         for oz = -1, 1 do
             local ring_center = clicked_pos:offset(ox, 0, oz)
             local cb = level:get_block(ring_center)
-            if cb and (cb.id == "minecraft:magma_block" or cb.id == "minecraft:lava" or cb.id == "mini_tech:reactor_casing") then
+            -- Center of flat 3x3 ring MUST be Magma Block or Lava (NEVER Reactor Casing!)
+            if cb and (cb.id == "minecraft:magma_block" or cb.id == "minecraft:lava") then
                 local casings = 0
                 for dx = -1, 1 do
                     for dz = -1, 1 do
@@ -367,17 +392,17 @@ local function try_assemble_flat_ring(level, clicked_pos, player)
                         if not clear then break end
                     end
                     if clear then
-                        -- Consume a Tri-Core Reactor item in survival if present (free in creative!)
-                        local can_build = player.is_creative or player:has_item("mini_tech:tricore_reactor", 1)
+                        -- In survival requires holding/having Tri-Core Reactor; in creative empty hand or reactor works!
+                        local can_build = is_reactor or player.is_creative or player:has_item("mini_tech:tricore_reactor", 1)
                         if can_build then
                             if not player.is_creative then
                                 player:remove_item("mini_tech:tricore_reactor", 1)
                             end
-                            local thermo = (cb.id == "minecraft:lava") and 120 or ((cb.id == "minecraft:magma_block") and 80 or 0)
+                            local thermo = (cb.id == "minecraft:lava") and 120 or 80
                             spawn_3x3x3_reactor_at(level, core_pos, false, thermo, player)
                             return true
                         else
-                            player:actionbar("<yellow>3x3 Reactor Base detected! Hold a Tri-Core Reactor and right-click (or build a 3x3x3 Casing cube).</yellow>")
+                            player:actionbar("<yellow>3x3 Reactor Base detected! Hold a Tri-Core Reactor and right-click (or build a 3x3x3 Casing cube with Magma inside).</yellow>")
                             return true
                         end
                     end
@@ -394,11 +419,12 @@ for _, target_blk in ipairs({ "mini_tech:reactor_casing", "minecraft:magma_block
         if not e.player or not e.block then return end
         local level = e.player.level
         if not level or level.is_client then return end
-        if try_assemble_3x3x3_cube(level, e.block.pos, e.player) then
+        local holding_empty = (not e.item) or e.item.is_empty
+        if try_assemble_3x3x3_cube(level, e.block.pos, e.player, holding_empty) then
             e:cancel()
             return
         end
-        if try_assemble_flat_ring(level, e.block.pos, e.player) then
+        if try_assemble_flat_ring(level, e.block.pos, e.player, e.item) then
             e:cancel()
             return
         end
