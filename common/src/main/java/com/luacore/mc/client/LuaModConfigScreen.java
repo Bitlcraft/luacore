@@ -9,6 +9,7 @@ import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.resources.language.I18n;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -31,7 +32,7 @@ public final class LuaModConfigScreen extends Screen {
     private int scrollOffset = 0;
 
     public LuaModConfigScreen(@Nullable Screen parent, LuaModContainer modContainer) {
-        super(Component.literal("Настройки: " + modContainer.name()));
+        super(Component.translatable("luacore.gui.mod_config.title", modContainer.name()));
         this.parent = parent;
         this.modContainer = modContainer;
         LuaCoreMod mod = LuaCoreMod.getOrNull();
@@ -77,10 +78,10 @@ public final class LuaModConfigScreen extends Screen {
 
             if ("bool".equals(f.type()) || "boolean".equals(f.type())) {
                 boolean on = Boolean.TRUE.equals(cur) || "true".equalsIgnoreCase(String.valueOf(cur));
-                Button btn = Button.builder(Component.literal(on ? "§aВКЛ (true)" : "§cВЫКЛ (false)"), b -> {
+                Button btn = Button.builder(boolComponent(on), b -> {
                     boolean next = !(Boolean.TRUE.equals(workingValues.get(f.key())));
                     workingValues.put(f.key(), next);
-                    b.setMessage(Component.literal(next ? "§aВКЛ (true)" : "§cВЫКЛ (false)"));
+                    b.setMessage(boolComponent(next));
                 }).bounds(ctrlX, y, ctrlW, 20).build();
                 if (!f.tooltip().isBlank()) btn.setTooltip(Tooltip.create(Component.literal(f.tooltip())));
                 addRenderableWidget(btn);
@@ -106,14 +107,14 @@ public final class LuaModConfigScreen extends Screen {
         }
 
         int bottomY = this.height - 28;
-        addRenderableWidget(Button.builder(Component.literal("Сбросить"), b -> {
+        addRenderableWidget(Button.builder(Component.translatable("luacore.gui.common.reset"), b -> {
             for (LuaModManifest.ConfigField f : fields) {
                 workingValues.put(f.key(), f.defaultValue());
             }
             rebuildRows();
         }).bounds(left, bottomY, 96, 20).build());
 
-        addRenderableWidget(Button.builder(Component.literal("§aСохранить"), b -> saveAndClose())
+        addRenderableWidget(Button.builder(Component.literal("§a" + I18n.get("luacore.gui.common.save")), b -> saveAndClose())
                 .bounds(left + panelW - 204, bottomY, 100, 20).build());
 
         addRenderableWidget(Button.builder(Component.translatable("gui.cancel"), b -> onClose())
@@ -142,13 +143,17 @@ public final class LuaModConfigScreen extends Screen {
         };
     }
 
+    private static Component boolComponent(boolean on) {
+        return Component.literal(on ? "§a" + I18n.get("luacore.gui.common.on") : "§c" + I18n.get("luacore.gui.common.off"));
+    }
+
     private void saveAndClose() {
         LuaCoreMod mod = LuaCoreMod.getOrNull();
         if (mod != null) {
             for (Map.Entry<String, Object> e : workingValues.entrySet()) {
                 mod.modManager().setModConfigValue(modContainer.id(), e.getKey(), e.getValue());
             }
-            LuaCoreToast.show(Component.literal("§aНастройки сохранены"),
+            LuaCoreToast.show(Component.literal("§a" + I18n.get("luacore.gui.mod_config.saved")),
                     Component.literal(modContainer.name()),
                     new ItemStack(Items.WRITABLE_BOOK), 3000L);
         }

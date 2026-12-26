@@ -8,6 +8,7 @@ import com.luacore.runtime.dsl.ItemSpec;
 import com.luacore.runtime.modloader.LuaModContainer;
 import com.luacore.runtime.vm.LuaUtf8;
 import com.luacore.runtime.vm.LuaValueCodec;
+import com.mojang.blaze3d.systems.RenderSystem;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
@@ -56,11 +57,14 @@ public final class ScreenCustomizationManager {
             boolean hideRealms
     ) {}
 
+    private static final ResourceLocation LUACORE_ICON_TEX = LuaCoreConstants.id("textures/gui/luacore_icon.png");
+
     private static final List<ScreenHook> INIT_HOOKS = new CopyOnWriteArrayList<>();
     private static final List<ScreenHook> RENDER_HOOKS = new CopyOnWriteArrayList<>();
     private static final Map<String, LuaTable> CUSTOM_SCREENS = new LinkedHashMap<>();
     private static final Map<Screen, List<ExtraLabel>> SCREEN_LABELS = Collections.synchronizedMap(new WeakHashMap<>());
     private static final Map<Screen, List<ExtraImage>> SCREEN_IMAGES = Collections.synchronizedMap(new WeakHashMap<>());
+    private static final Map<Screen, TabSyncedButton> TAB_SYNCED_BUTTONS = Collections.synchronizedMap(new WeakHashMap<>());
 
     private static volatile @Nullable TitleBranding titleBranding = null;
     private static volatile boolean dependencyWarningShownThisSession = false;
@@ -187,6 +191,7 @@ public final class ScreenCustomizationManager {
 
         SCREEN_LABELS.remove(screen);
         SCREEN_IMAGES.remove(screen);
+        TAB_SYNCED_BUTTONS.remove(screen);
 
         // 1. Title Screen: Dependency Warning Screen (once per launch) + 'LuaCore Mods' button
         if (screen instanceof TitleScreen) {
@@ -199,48 +204,24 @@ public final class ScreenCustomizationManager {
             if (cfg.enableTitleScreenModsButton) {
                 int total = mod.modManager().allMods().size();
                 int problems = mod.modManager().problemMods().size();
-                String label = problems > 0
-                        ? "§c(!) §fLuaCore Mods (" + total + ")"
-                        : "LuaCore Mods (" + total + ")";
 
-                // Align pixel-perfectly on the exact row of the "Mods" button (NeoForge/ModMenu) or "Realms"/"Multiplayer"
-                AbstractWidget anchor = null;
-                for (GuiEventListener child : existingChildren) {
-                    if (child instanceof AbstractWidget aw) {
-                        String msg = aw.getMessage().getString().toLowerCase(Locale.ROOT);
-                        if (msg.equals("mods") || msg.contains("моды")) {
-                            anchor = aw;
-                            break;
-                        }
-                    }
-                }
-                if (anchor == null) {
-                    for (GuiEventListener child : existingChildren) {
-                        if (child instanceof AbstractWidget aw) {
-                            String msg = aw.getMessage().getString().toLowerCase(Locale.ROOT);
-                            if (msg.contains("realms") || msg.contains("multiplayer") || msg.contains("сетевая")) {
-                                anchor = aw;
-                            }
-                        }
-                    }
-                }
+                // Compact 20x20 LuaCore logo icon button tucked cleanly in bottom-left right above MC/Loader version lines!
+                int bx = 4 + cfg.titleScreenButtonOffsetX;
+                int by = Math.max(4, screen.height - 44 + cfg.titleScreenButtonOffsetY);
+                if (bx + 20 > screen.width - 4) bx = screen.width - 24;
+                if (bx < 4) bx = 4;
 
-                int btnW = 104;
-                int bx = (anchor != null ? anchor.getX() + anchor.getWidth() + 4 : screen.width / 2 + 104)
-                        + cfg.titleScreenButtonOffsetX;
-                int by = (anchor != null ? anchor.getY() : screen.height / 4 + 48 + 72)
-                        + cfg.titleScreenButtonOffsetY;
-                if (bx + btnW > screen.width - 4) {
-                    bx = screen.width - btnW - 4;
-                }
-                Button modsBtn = Button.builder(Component.literal(label), b ->
-                                Minecraft.getInstance().setScreen(new LuaModsScreen(screen, false)))
-                        .bounds(bx, by, btnW, 20)
-                        .tooltip(Tooltip.create(Component.literal(
-                                problems > 0
-                                        ? "Управление LuaCore-модами — обнаружено проблем: " + problems
-                                        : "Управление LuaCore-модами, конфигами и настройками LuaCore")))
-                        .build();
+                Component tooltipText = problems > 0
+                        ? Component.translatable("luacore.gui.title.tooltip.problems", total, problems)
+                        : Component.translatable("luacore.gui.title.tooltip", total);
+
+                LuaCoreIconButton modsBtn = new LuaCoreIconButton(
+                        bx, by, 20, 20,
+                        Component.translatable("luacore.gui.mods_button", total),
+                        problems > 0,
+                        b -> Minecraft.getInstance().setScreen(new LuaModsScreen(screen, false))
+                );
+                modsBtn.setTooltip(Tooltip.create(tooltipText));
                 addWidget.accept(modsBtn);
             }
 
@@ -258,23 +239,51 @@ public final class ScreenCustomizationManager {
         // 2. Pause Screen: compact 'LuaCore Mods' button
         if (screen instanceof PauseScreen && cfg.enablePauseScreenModsButton) {
             int activeCount = mod.modManager().activeMods().size();
-            Button pauseModsBtn = Button.builder(Component.literal("LuaCore Mods (" + activeCount + ")"), b ->
+            Button pauseModsBtn = Button.builder(Component.translatable("luacore.gui.mods_button", activeCount), b ->
                             Minecraft.getInstance().setScreen(new LuaModsScreen(screen, true)))
-                    .bounds(screen.width - 114, 8, 106, 20)
+                    .bounds(screen.width - 122, 8, 114, 20)
                     .build();
             addWidget.accept(pauseModsBtn);
         }
 
-        // 3. Create World Screen: 'LuaCore Mods...' placed cleanly below the top tab bar (y=32, zero overlap with Game/World/More tabs!)
+        // 3. Create World Screen: place 'LuaCore Mods (N)...' directly below 'Allow Commands' on the Game tab
+        //    (matching its exact 210px center column and auto-hiding when switching to World / More tabs!)
         if (screen instanceof CreateWorldScreen && cfg.enableCreateWorldModsButton) {
             Set<String> pending = mod.worldModsStorage().pendingCreateWorldSelection();
             int selCount = pending != null ? pending.size() : mod.modManager().activeMods().size();
-            Button worldModsBtn = Button.builder(Component.literal("LuaCore Mods (" + selCount + ")..."), b ->
-                            Minecraft.getInstance().setScreen(new WorldModsSelectScreen(screen)))
-                    .bounds(screen.width - 134, 32, 126, 20)
-                    .tooltip(Tooltip.create(Component.literal("Выбрать LuaCore-моды для этого мира (и для докачки по LAN)")))
-                    .build();
-            addWidget.accept(worldModsBtn);
+
+            AbstractWidget gameTabAnchor = null;
+            for (GuiEventListener child : existingChildren) {
+                if (child instanceof AbstractWidget aw && aw.visible) {
+                    int centerX = aw.getX() + aw.getWidth() / 2;
+                    if (aw.getWidth() >= 180 && aw.getWidth() <= 230
+                            && Math.abs(centerX - screen.width / 2) <= 14
+                            && aw.getY() >= 40 && aw.getY() < screen.height - 52) {
+                        if (gameTabAnchor == null || aw.getY() > gameTabAnchor.getY()) {
+                            gameTabAnchor = aw;
+                        }
+                    }
+                }
+            }
+
+            Component label = Component.translatable("luacore.gui.mods_button.world", selCount);
+            Tooltip tip = Tooltip.create(Component.translatable("luacore.gui.create_world.tooltip"));
+            if (gameTabAnchor != null) {
+                TabSyncedButton worldModsBtn = new TabSyncedButton(
+                        screen, gameTabAnchor, 8, label,
+                        b -> Minecraft.getInstance().setScreen(new WorldModsSelectScreen(screen))
+                );
+                worldModsBtn.setTooltip(tip);
+                TAB_SYNCED_BUTTONS.put(screen, worldModsBtn);
+                addWidget.accept(worldModsBtn);
+            } else {
+                Button worldModsBtn = Button.builder(label, b ->
+                                Minecraft.getInstance().setScreen(new WorldModsSelectScreen(screen)))
+                        .bounds(screen.width - 134, 32, 126, 20)
+                        .tooltip(tip)
+                        .build();
+                addWidget.accept(worldModsBtn);
+            }
         }
 
         // 4. Lua `luacore.screens.on_init(...)` hooks
@@ -300,6 +309,10 @@ public final class ScreenCustomizationManager {
      * Called from BOTH NeoForge (`ScreenEvent.Render.Post`) and Fabric (`ScreenEvents.afterRender`)!
      */
     public static void onScreenRenderPost(Screen screen, GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+        TabSyncedButton tabBtn = TAB_SYNCED_BUTTONS.get(screen);
+        if (tabBtn != null) {
+            tabBtn.syncWithAnchor();
+        }
         LuaCoreMod mod = LuaCoreMod.getOrNull();
         if (mod == null) return;
         Font font = Minecraft.getInstance().font;
@@ -318,8 +331,19 @@ public final class ScreenCustomizationManager {
                 }
             }
             if (!b.splash().isBlank()) {
+                // Position cleanly ABOVE the topmost centered menu button (Singleplayer) so it never overlaps!
+                int topMenuY = screen.height / 4 + 48;
+                for (GuiEventListener child : screen.children()) {
+                    if (child instanceof AbstractWidget aw && aw.visible && aw.getWidth() >= 150) {
+                        int cx = aw.getX() + aw.getWidth() / 2;
+                        if (Math.abs(cx - screen.width / 2) <= 20 && aw.getY() >= 48) {
+                            topMenuY = Math.min(topMenuY, aw.getY());
+                        }
+                    }
+                }
+                int splashY = Math.max(46, topMenuY - 14);
                 graphics.drawCenteredString(font, TextBridge.parseMiniString(b.splash()),
-                        screen.width / 2, screen.height / 4 + 34, 0xFFFFFF55);
+                        screen.width / 2, splashY, 0xFFFFFF55);
             }
         }
 
@@ -580,5 +604,81 @@ public final class ScreenCustomizationManager {
             return c;
         }
         return fallback;
+    }
+
+    /**
+     * Compact 20x20 Minecraft button displaying LuaCore's custom Lua+Gear logo icon
+     * (plus an optional red alert dot when mod dependency problems exist).
+     */
+    private static final class LuaCoreIconButton extends Button {
+        private final boolean hasProblems;
+
+        LuaCoreIconButton(int x, int y, int w, int h, Component narration, boolean hasProblems, OnPress onPress) {
+            super(x, y, w, h, Component.empty(), onPress, s -> Component.translatable("gui.narrate.button", narration));
+            this.hasProblems = hasProblems;
+        }
+
+        @Override
+        protected void renderWidget(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+            super.renderWidget(graphics, mouseX, mouseY, partialTick);
+            RenderSystem.enableBlend();
+            RenderSystem.defaultBlendFunc();
+            int ix = this.getX() + 2;
+            int iy = this.getY() + 2;
+            graphics.blit(LUACORE_ICON_TEX, ix, iy, 0, 0, 16, 16, 16, 16);
+            RenderSystem.disableBlend();
+
+            if (hasProblems) {
+                int bx = this.getX() + this.width - 7;
+                int by = this.getY() + 1;
+                graphics.fill(bx, by, bx + 6, by + 6, 0xFFE53935);
+                graphics.fill(bx + 2, by + 1, bx + 4, by + 3, 0xFFFFFFFF);
+                graphics.fill(bx + 2, by + 4, bx + 4, by + 5, 0xFFFFFFFF);
+            }
+        }
+    }
+
+    /**
+     * Button anchored directly beneath a CreateWorldScreen Game-tab widget (`Allow Commands`)
+     * that mirrors the anchor's visibility and geometry across tab switches (`Game` / `World` / `More`).
+     */
+    private static final class TabSyncedButton extends Button {
+        private final Screen hostScreen;
+        private final AbstractWidget anchor;
+        private final int gapY;
+
+        TabSyncedButton(Screen hostScreen, AbstractWidget anchor, int gapY, Component label, OnPress onPress) {
+            super(anchor.getX(), anchor.getY() + anchor.getHeight() + gapY, anchor.getWidth(), 20,
+                    label, onPress, DEFAULT_NARRATION);
+            this.hostScreen = hostScreen;
+            this.anchor = anchor;
+            this.gapY = gapY;
+            syncWithAnchor();
+        }
+
+        void syncWithAnchor() {
+            // MC 1.21.1 TabManager detaches inactive tab widgets from screen.children() rather than toggling visible=false!
+            boolean activeOnTab = anchor.visible && hostScreen.children().contains(anchor);
+            this.visible = activeOnTab;
+            this.active = activeOnTab;
+            if (activeOnTab) {
+                this.setX(anchor.getX());
+                this.setY(anchor.getY() + anchor.getHeight() + gapY);
+                this.setWidth(anchor.getWidth());
+            }
+        }
+
+        @Override
+        protected void renderWidget(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+            syncWithAnchor();
+            if (!this.visible) return;
+            super.renderWidget(graphics, mouseX, mouseY, partialTick);
+        }
+
+        @Override
+        public boolean mouseClicked(double mouseX, double mouseY, int button) {
+            syncWithAnchor();
+            return super.mouseClicked(mouseX, mouseY, button);
+        }
     }
 }

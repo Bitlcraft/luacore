@@ -9,6 +9,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.resources.language.I18n;
 import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 
@@ -35,7 +36,7 @@ public final class WorldModsSelectScreen extends Screen {
     private static final int ROW_H = 34;
 
     public WorldModsSelectScreen(@Nullable Screen parent) {
-        super(Component.literal("LuaCore Моды для нового мира"));
+        super(Component.translatable("luacore.gui.world_mods.title"));
         this.parent = parent;
         LuaCoreMod mod = LuaCoreMod.getOrNull();
         if (mod != null) {
@@ -73,7 +74,7 @@ public final class WorldModsSelectScreen extends Screen {
         int y2 = this.height - 28;
         int w3 = (listWidth - 8) / 3;
 
-        addRenderableWidget(Button.builder(Component.literal("Выбрать все"), b -> {
+        addRenderableWidget(Button.builder(Component.translatable("luacore.gui.world_mods.btn.select_all"), b -> {
             selectedKeys.clear();
             Set<String> seenIds = new HashSet<>();
             for (LuaModContainer c : allMods) {
@@ -81,19 +82,19 @@ public final class WorldModsSelectScreen extends Screen {
             }
         }).bounds(listLeft, y1, w3, 20).build());
 
-        addRenderableWidget(Button.builder(Component.literal("Снять все"), b -> selectedKeys.clear())
+        addRenderableWidget(Button.builder(Component.translatable("luacore.gui.world_mods.btn.deselect_all"), b -> selectedKeys.clear())
                 .bounds(listLeft + w3 + 4, y1, w3, 20).build());
 
-        addRenderableWidget(Button.builder(Component.literal("Включить зависимости"), b -> autoSelectDependencies())
+        addRenderableWidget(Button.builder(Component.translatable("luacore.gui.world_mods.btn.enable_deps"), b -> autoSelectDependencies())
                 .bounds(listLeft + (w3 + 4) * 2, y1, listWidth - (w3 + 4) * 2, 20).build());
 
-        addRenderableWidget(Button.builder(Component.literal("По умолчанию"), b -> {
+        addRenderableWidget(Button.builder(Component.translatable("luacore.gui.world_mods.btn.default"), b -> {
             LuaCoreMod mod = LuaCoreMod.getOrNull();
             if (mod != null) mod.worldModsStorage().clearPendingCreateWorldSelection();
             Minecraft.getInstance().setScreen(parent);
         }).bounds(listLeft, y2, 120, 20).build());
 
-        addRenderableWidget(Button.builder(Component.literal("§aСохранить для мира"), b -> {
+        addRenderableWidget(Button.builder(Component.literal("§a" + I18n.get("luacore.gui.world_mods.btn.save")), b -> {
             LuaCoreMod mod = LuaCoreMod.getOrNull();
             if (mod != null) {
                 mod.worldModsStorage().setPendingCreateWorldSelection(selectedKeys);
@@ -133,7 +134,7 @@ public final class WorldModsSelectScreen extends Screen {
             if (PlatformServices.INSTANCE.isModLoaded(dep.modId())) {
                 String v = PlatformServices.INSTANCE.getModVersion(dep.modId());
                 if (!SemverMatcher.matches(v, dep.versionRange())) {
-                    missing.add(dep.modId() + " " + dep.versionRange() + " (стоит " + v + ")");
+                    missing.add(I18n.get("luacore.gui.world_mods.dep_installed", dep.modId(), dep.versionRange(), v));
                 }
                 continue;
             }
@@ -165,14 +166,14 @@ public final class WorldModsSelectScreen extends Screen {
     @Override
     public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
         super.render(g, mouseX, mouseY, partialTick);
-        g.drawCenteredString(this.font, "§lВыбор LuaCore-модов для нового мира", this.width / 2, 10, 0xFFFFFFFF);
-        g.drawCenteredString(this.font, "§7Сохраняется в мире и предлагается к докачке игрокам по LAN", this.width / 2, 24, 0xFFB8C0DC);
+        g.drawCenteredString(this.font, "§l" + I18n.get("luacore.gui.world_mods.title"), this.width / 2, 10, 0xFFFFFFFF);
+        g.drawCenteredString(this.font, "§7" + I18n.get("luacore.gui.world_mods.subtitle"), this.width / 2, 24, 0xFFB8C0DC);
 
         int contentRight = listLeft + listWidth - UiScrollbar.RESERVED_RIGHT_PADDING;
         scrollbar.setMetrics(Math.max(1, listHeight - 6), allMods.size() * ROW_H + 4);
 
         if (allMods.isEmpty()) {
-            g.drawCenteredString(this.font, "§7В папке luacore/mods/ пока нет установленных модов", this.width / 2, listTop + 26, 0xFFAAAAAA);
+            g.drawCenteredString(this.font, "§7" + I18n.get("luacore.gui.world_mods.empty"), this.width / 2, listTop + 26, 0xFFAAAAAA);
         } else {
             g.enableScissor(listLeft + 2, listTop + 2, contentRight, listTop + listHeight - 2);
             int y = listTop + 4 - scrollbar.scroll();
@@ -202,16 +203,16 @@ public final class WorldModsSelectScreen extends Screen {
                     String modeTag;
                     int modeColor;
                     if (!checked) {
-                        modeTag = "Отключён для этого мира";
+                        modeTag = I18n.get("luacore.gui.world_mods.status.disabled");
                         modeColor = 0xFF888E9F;
                     } else if (!missing.isEmpty()) {
-                        modeTag = "⚠ Не хватает: " + String.join(", ", missing);
+                        modeTag = "⚠ " + I18n.get("luacore.gui.world_mods.status.missing", String.join(", ", missing));
                         modeColor = 0xFFFF6666;
                     } else if (c.isLoadedAtBoot()) {
-                        modeTag = "Native • Готов (и для LAN)";
+                        modeTag = I18n.get("luacore.gui.world_mods.status.native");
                         modeColor = 0xFF66FF88;
                     } else {
-                        modeTag = "Dual-Engine • Активируется для этого мира без перезапуска";
+                        modeTag = I18n.get("luacore.gui.world_mods.status.dynamic");
                         modeColor = 0xFFFFCC44;
                     }
                     g.drawString(this.font, trimText(modeTag, maxW), tx, y + 17, modeColor, false);

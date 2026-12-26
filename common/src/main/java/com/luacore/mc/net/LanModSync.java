@@ -8,7 +8,9 @@ import com.luacore.mc.LuaCoreMod;
 import com.luacore.mc.platform.PlatformServices;
 import com.luacore.runtime.modloader.LuaModContainer;
 import com.luacore.runtime.modloader.LuaModManager;
+import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
@@ -167,7 +169,7 @@ public final class LanModSync {
     public static void handleClientResponseOnServer(LuaCoreMod mod, ServerPlayer player, LuaCorePayloads.WorldModResponsePayload response) {
         Map<String, LuaModContainer> sessionMods = SERVER_SESSIONS.remove(response.sessionId());
         if (!response.accepted()) {
-            player.connection.disconnect(Component.literal("Вы отказались от установки обязательных LuaCore-модов этого мира."));
+            player.connection.disconnect(Component.translatable("luacore.lan.disconnect.declined"));
             return;
         }
         if (sessionMods == null) return;
@@ -194,8 +196,8 @@ public final class LanModSync {
                 byte[] bytes = c.exportToLuamodBytes();
                 totalBytes += bytes.length;
                 if (totalBytes > maxBytes) {
-                    player.connection.disconnect(Component.literal(
-                            "Суммарный размер LuaCore-модов превышает лимит (" + mod.mainConfig().maxLanDownloadMb + " МБ)."));
+                    player.connection.disconnect(Component.translatable(
+                            "luacore.lan.disconnect.size_limit", mod.mainConfig().maxLanDownloadMb));
                     return;
                 }
                 toSend.add(c);
@@ -295,8 +297,8 @@ public final class LanModSync {
                 mod.applyRemoteHostModIsolation(requiredIdToSha);
                 PlatformServices.INSTANCE.triggerClientResourceReload("Host world mod isolation");
                 PlatformServices.INSTANCE.showClientToast(
-                        Component.literal("§eИзоляция модов мира"),
-                        Component.literal("Временно скрыто ваших локальных модов: " + extraLocalMods),
+                        Component.translatable("luacore.lan.toast.isolated.title").withStyle(ChatFormatting.YELLOW),
+                        Component.translatable("luacore.lan.toast.isolated.sub", extraLocalMods),
                         new ItemStack(Items.SHIELD)
                 );
             }
@@ -308,8 +310,8 @@ public final class LanModSync {
 
         if (!mod.mainConfig().enableLanModAutoDownload) {
             PlatformServices.INSTANCE.showClientToast(
-                    Component.literal("§cТребуются LuaCore-моды"),
-                    Component.literal("Авто-докачка отключена в config/luacore.toml"),
+                    Component.translatable("luacore.lan.toast.disabled.title").withStyle(ChatFormatting.RED),
+                    Component.translatable("luacore.lan.toast.disabled.sub"),
                     new ItemStack(Items.BARRIER)
             );
             return;
@@ -334,7 +336,7 @@ public final class LanModSync {
                 offer.sessionId(), false, "[]"
         ));
         PlatformServices.INSTANCE.disconnectClientFromServer(
-                Component.literal("Отключено: не установлены обязательные LuaCore-моды мира."));
+                Component.translatable("luacore.lan.disconnect.client_declined"));
     }
 
     public static void handleRemoteModChunkOnClient(LuaCorePayloads.RemoteModChunkPayload payload) {
@@ -347,8 +349,8 @@ public final class LanModSync {
         if (dl.totalBytesReceived > maxBytes) {
             activeClientDownload = null;
             clientOfferScreenCloser.run();
-            PlatformServices.INSTANCE.disconnectClientFromServer(Component.literal(
-                    "Загрузка отменена: превышен ваш лимит max_lan_download_mb (" + mod.mainConfig().maxLanDownloadMb + " МБ)."));
+            PlatformServices.INSTANCE.disconnectClientFromServer(Component.translatable(
+                    "luacore.lan.disconnect.client_limit", mod.mainConfig().maxLanDownloadMb));
             return;
         }
 
@@ -414,12 +416,16 @@ public final class LanModSync {
         PlatformServices.INSTANCE.triggerClientResourceReload("Downloaded LAN LuaCore mods");
         clientOfferScreenCloser.run();
 
-        String subtitle = "Сохранено в luacore/mods/: " + installedCount
-                + (renamedCount > 0 ? " (с суффиксом: " + renamedCount + ")" : "")
-                + (anyPreferNative ? " • Рекомендуется перезапуск для Native" : "");
+        MutableComponent subtitle = Component.translatable("luacore.lan.toast.installed.sub", installedCount);
+        if (renamedCount > 0) {
+            subtitle.append(Component.translatable("luacore.lan.toast.installed.renamed", renamedCount));
+        }
+        if (anyPreferNative) {
+            subtitle.append(Component.translatable("luacore.lan.toast.installed.native"));
+        }
         PlatformServices.INSTANCE.showClientToast(
-                Component.literal("§aМоды мира установлены!"),
-                Component.literal(subtitle),
+                Component.translatable("luacore.lan.toast.installed.title").withStyle(ChatFormatting.GREEN),
+                subtitle,
                 new ItemStack(Items.EMERALD)
         );
     }

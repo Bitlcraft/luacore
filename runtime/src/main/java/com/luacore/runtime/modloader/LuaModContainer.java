@@ -26,25 +26,28 @@ import java.util.zip.ZipOutputStream;
 public final class LuaModContainer {
 
     public enum Status {
-        DISABLED("Выключен", "Disabled", 0xFF909090),
-        ENABLED_NATIVE("Включён • Native", "Enabled • Native", 0xFF55FF55),
-        ENABLED_DYNAMIC("Включён • Dynamic (перезапуск)", "Enabled • Dynamic (restart for Native)", 0xFFFFCC44),
-        ENABLED_SCRIPT_ONLY("Включён • Активен", "Enabled • Active", 0xFF55FFFF),
-        MISSING_DEPENDENCY("Нет зависимости", "Missing Dependency", 0xFFFF5555),
-        CONFLICT("Конфликт модов", "Mod Conflict", 0xFFFF5555),
-        ERROR("Ошибка загрузки", "Load Error", 0xFFFF4444),
-        ISOLATED_REMOTE("Изолирован в этом мире", "Isolated in Host World", 0xFFAAAAAA);
+        DISABLED("luacore.status.disabled", "Выключен", "Disabled", 0xFF909090),
+        ENABLED_NATIVE("luacore.status.enabled_native", "Включён • Native", "Enabled • Native", 0xFF55FF55),
+        ENABLED_DYNAMIC("luacore.status.enabled_dynamic", "Включён • Dynamic (перезапуск)", "Enabled • Dynamic (restart for Native)", 0xFFFFCC44),
+        ENABLED_SCRIPT_ONLY("luacore.status.enabled_script_only", "Включён • Активен", "Enabled • Active", 0xFF55FFFF),
+        MISSING_DEPENDENCY("luacore.status.missing_dependency", "Нет зависимости", "Missing Dependency", 0xFFFF5555),
+        CONFLICT("luacore.status.conflict", "Конфликт модов", "Mod Conflict", 0xFFFF5555),
+        ERROR("luacore.status.error", "Ошибка загрузки", "Load Error", 0xFFFF4444),
+        ISOLATED_REMOTE("luacore.status.isolated_remote", "Изолирован в этом мире", "Isolated in Host World", 0xFFAAAAAA);
 
+        private final String translationKey;
         private final String ruLabel;
         private final String enLabel;
         private final int color;
 
-        Status(String ruLabel, String enLabel, int color) {
+        Status(String translationKey, String ruLabel, String enLabel, int color) {
+            this.translationKey = translationKey;
             this.ruLabel = ruLabel;
             this.enLabel = enLabel;
             this.color = color;
         }
 
+        public String translationKey() { return translationKey; }
         public String ruLabel() { return ruLabel; }
         public String enLabel() { return enLabel; }
         public int color() { return color; }

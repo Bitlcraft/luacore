@@ -6,6 +6,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.resources.language.I18n;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.FormattedCharSequence;
 import org.jetbrains.annotations.Nullable;
@@ -22,7 +23,7 @@ public final class DependencyWarningScreen extends Screen {
     private int left, top, panelW, bottom;
 
     public DependencyWarningScreen(@Nullable Screen parent) {
-        super(Component.literal("LuaCore — Предупреждение о зависимостях модов"));
+        super(Component.translatable("luacore.gui.dep_warning.title"));
         this.parent = parent;
     }
 
@@ -38,11 +39,11 @@ public final class DependencyWarningScreen extends Screen {
         int cx = this.width / 2;
         int bottomY = this.height - 32;
 
-        addRenderableWidget(Button.builder(Component.literal("§eОткрыть LuaCore Mods"), b ->
+        addRenderableWidget(Button.builder(Component.literal("§e" + I18n.get("luacore.gui.dep_warning.btn.open_mods")), b ->
                         Minecraft.getInstance().setScreen(new LuaModsScreen(parent, false)))
                 .bounds(cx - 156, bottomY, 150, 20).build());
 
-        addRenderableWidget(Button.builder(Component.literal("Продолжить без них"), b -> onClose())
+        addRenderableWidget(Button.builder(Component.translatable("luacore.gui.dep_warning.btn.continue"), b -> onClose())
                 .bounds(cx + 6, bottomY, 150, 20).build());
     }
 
@@ -60,8 +61,8 @@ public final class DependencyWarningScreen extends Screen {
     public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
         super.render(g, mouseX, mouseY, partialTick);
 
-        g.drawCenteredString(this.font, "§c§l⚠ Некоторые LuaCore-моды не были загружены", this.width / 2, 12, 0xFFFF5555);
-        g.drawCenteredString(this.font, "§7Эти моды заблокированы из-за отсутствующих обязательных зависимостей или ошибок:", this.width / 2, 24, 0xFFCCCCCC);
+        g.drawCenteredString(this.font, "§c§l⚠ " + I18n.get("luacore.gui.dep_warning.header"), this.width / 2, 12, 0xFFFF5555);
+        g.drawCenteredString(this.font, "§7" + I18n.get("luacore.gui.dep_warning.subtitle"), this.width / 2, 24, 0xFFCCCCCC);
 
         LuaCoreMod mod = LuaCoreMod.getOrNull();
         List<LuaModContainer> problems = mod != null ? mod.modManager().problemMods() : List.of();
@@ -83,25 +84,25 @@ public final class DependencyWarningScreen extends Screen {
     private int layoutOrDraw(@Nullable GuiGraphics g, List<LuaModContainer> problems, int x, int startY, int textW) {
         int y = startY;
         for (LuaModContainer c : problems) {
-            String header = "§c• §l" + c.name() + " §r§7(" + c.id() + " v" + c.version() + ") — " + c.status().ruLabel();
+            String header = "§c• §l" + c.name() + " §r§7(" + c.id() + " v" + c.version() + ") — " + LuaModsScreen.statusLabel(c.status());
             for (FormattedCharSequence line : this.font.split(Component.literal(header), textW)) {
                 if (g != null) g.drawString(this.font, line, x, y, 0xFFFFFFFF, true);
                 y += 11;
             }
             for (String dep : c.missingDependencies()) {
-                for (FormattedCharSequence line : this.font.split(Component.literal("   §eТребуется: §f" + dep), textW)) {
+                for (FormattedCharSequence line : this.font.split(Component.literal("   §e" + I18n.get("luacore.gui.dep_warning.required", dep)), textW)) {
                     if (g != null) g.drawString(this.font, line, x, y, 0xFFFFDD88, false);
                     y += 10;
                 }
             }
             for (String cf : c.conflictReasons()) {
-                for (FormattedCharSequence line : this.font.split(Component.literal("   §cКонфликт: §f" + cf), textW)) {
+                for (FormattedCharSequence line : this.font.split(Component.literal("   §c" + I18n.get("luacore.gui.dep_warning.conflict", cf)), textW)) {
                     if (g != null) g.drawString(this.font, line, x, y, 0xFFFF8888, false);
                     y += 10;
                 }
             }
             for (String err : c.loadErrors()) {
-                for (FormattedCharSequence line : this.font.split(Component.literal("   §cОшибка: §f" + err), textW)) {
+                for (FormattedCharSequence line : this.font.split(Component.literal("   §c" + I18n.get("luacore.gui.dep_warning.error", err)), textW)) {
                     if (g != null) g.drawString(this.font, line, x, y, 0xFFFF8888, false);
                     y += 10;
                 }

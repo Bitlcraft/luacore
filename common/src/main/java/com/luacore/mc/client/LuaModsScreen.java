@@ -15,6 +15,7 @@ import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.renderer.texture.DynamicTexture;
+import net.minecraft.client.resources.language.I18n;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.FormattedCharSequence;
@@ -62,7 +63,7 @@ public final class LuaModsScreen extends Screen {
     private static final int ROW_HEIGHT = 36;
 
     public LuaModsScreen(@Nullable Screen parent, boolean inWorldMode) {
-        super(Component.literal("LuaCore Mods"));
+        super(Component.translatable("luacore.gui.mods.title"));
         this.parent = parent;
         this.inWorldMode = inWorldMode;
     }
@@ -85,8 +86,8 @@ public final class LuaModsScreen extends Screen {
         int detailViewportH = Math.max(20, detailHeight - 32);
         this.detailScrollbar.setBounds(detailLeft + detailWidth - UiScrollbar.BAR_WIDTH - 2, detailTop + 3, detailViewportH - 4);
 
-        this.searchBox = new EditBox(this.font, listLeft, 24, listWidth, 18, Component.literal("Search"));
-        this.searchBox.setHint(Component.literal("Поиск модов..."));
+        this.searchBox = new EditBox(this.font, listLeft, 24, listWidth, 18, Component.translatable("luacore.gui.mods.search_hint"));
+        this.searchBox.setHint(Component.translatable("luacore.gui.mods.search_hint"));
         this.searchBox.setValue(searchQuery);
         this.searchBox.setResponder(q -> {
             this.searchQuery = q == null ? "" : q.trim();
@@ -96,13 +97,18 @@ public final class LuaModsScreen extends Screen {
         addRenderableWidget(searchBox);
 
         // 4 detail tabs (sized cleanly so zero text ever clips)
-        String[] tabNames = {"Описание", "Завис.", "Контент", "Ошибки"};
+        String[] tabKeys = {
+                "luacore.gui.mods.tab.info",
+                "luacore.gui.mods.tab.deps",
+                "luacore.gui.mods.tab.content",
+                "luacore.gui.mods.tab.errors"
+        };
         int tabGap = 3;
         int tabW = Math.max(48, (detailWidth - tabGap * 3) / 4);
         for (int i = 0; i < 4; i++) {
             final int tabIdx = i;
             int w = (i == 3) ? (detailWidth - (tabW + tabGap) * 3) : tabW;
-            tabButtons[i] = Button.builder(Component.literal(tabNames[i]), b -> {
+            tabButtons[i] = Button.builder(Component.translatable(tabKeys[i]), b -> {
                 this.activeTab = tabIdx;
                 this.detailScrollbar.reset();
                 updateActionButtons();
@@ -113,11 +119,11 @@ public final class LuaModsScreen extends Screen {
         // Per-mod action bar at bottom of detail panel
         int actionY = detailTop + detailHeight - 24;
         int actW = Math.max(66, (detailWidth - 16) / 3);
-        toggleBtn = Button.builder(Component.literal("Выключить"), b -> onToggleSelected())
+        toggleBtn = Button.builder(Component.translatable("luacore.gui.mods.btn.disable"), b -> onToggleSelected())
                 .bounds(detailLeft + 4, actionY, actW, 20).build();
-        configBtn = Button.builder(Component.literal("Настроить"), b -> onConfigureSelected())
+        configBtn = Button.builder(Component.translatable("luacore.gui.mods.btn.configure"), b -> onConfigureSelected())
                 .bounds(detailLeft + 8 + actW, actionY, actW, 20).build();
-        exportBtn = Button.builder(Component.literal("В .luamod"), b -> onExportSelected())
+        exportBtn = Button.builder(Component.translatable("luacore.gui.mods.btn.export"), b -> onExportSelected())
                 .bounds(detailLeft + 12 + actW * 2, actionY, Math.max(66, detailWidth - (16 + actW * 2)), 20).build();
         addRenderableWidget(toggleBtn);
         addRenderableWidget(configBtn);
@@ -130,22 +136,22 @@ public final class LuaModsScreen extends Screen {
         int bw = Math.min(130, (totalBottomW - btnGap * 3) / 4);
         int startX = pad;
 
-        addRenderableWidget(Button.builder(Component.literal("Настройки LuaCore"), b ->
+        addRenderableWidget(Button.builder(Component.translatable("luacore.gui.mods.btn.settings"), b ->
                         Minecraft.getInstance().setScreen(new LuaCoreGlobalConfigScreen(this)))
                 .bounds(startX, bottomY, bw, 20).build());
 
-        addRenderableWidget(Button.builder(Component.literal("Папка модов"), b -> {
+        addRenderableWidget(Button.builder(Component.translatable("luacore.gui.mods.btn.folder"), b -> {
             LuaCoreMod mod = LuaCoreMod.getOrNull();
             if (mod != null) Util.getPlatform().openFile(mod.folders().modsDir().toFile());
         }).bounds(startX + (bw + btnGap), bottomY, bw, 20).build());
 
-        Button reloadBtn = Button.builder(Component.literal("Hot-Reload модов"), b -> {
+        Button reloadBtn = Button.builder(Component.translatable("luacore.gui.mods.btn.reload"), b -> {
             LuaCoreMod mod = LuaCoreMod.getOrNull();
             if (mod != null) {
                 mod.reloadAllModsFromGui();
                 refreshList();
-                LuaCoreToast.show(Component.literal("§aLuaCore Mods"),
-                        Component.literal("Перезагружено модов: " + mod.modManager().activeMods().size()),
+                LuaCoreToast.show(Component.literal("§a" + I18n.get("luacore.gui.mods.title")),
+                        Component.translatable("luacore.gui.mods.toast.reloaded", mod.modManager().activeMods().size()),
                         new ItemStack(Items.NETHER_STAR), 3500L);
             }
         }).bounds(startX + (bw + btnGap) * 2, bottomY, bw, 20).build();
@@ -168,7 +174,7 @@ public final class LuaModsScreen extends Screen {
                         || c.name().toLowerCase(Locale.ROOT).contains(q)
                         || c.id().toLowerCase(Locale.ROOT).contains(q)
                         || c.manifest().authorsString().toLowerCase(Locale.ROOT).contains(q)
-                        || c.status().ruLabel().toLowerCase(Locale.ROOT).contains(q)) {
+                        || statusLabel(c.status()).toLowerCase(Locale.ROOT).contains(q)) {
                     filteredMods.add(c);
                 }
             }
@@ -194,7 +200,9 @@ public final class LuaModsScreen extends Screen {
             exportBtn.active = false;
             return;
         }
-        toggleBtn.setMessage(Component.literal(selectedMod.isEnabled() ? "§cВыключить" : "§aВключить"));
+        toggleBtn.setMessage(Component.literal(selectedMod.isEnabled()
+                ? "§c" + I18n.get("luacore.gui.mods.btn.disable")
+                : "§a" + I18n.get("luacore.gui.mods.btn.enable")));
         toggleBtn.active = !inWorldMode;
         configBtn.active = !selectedMod.manifest().configSchema().isEmpty();
         exportBtn.active = !selectedMod.isArchive() && !selectedMod.isLegacyWorkspace();
@@ -208,12 +216,12 @@ public final class LuaModsScreen extends Screen {
         mod.modManager().resolveStatusesAndOrder(PlatformServices.INSTANCE::isModLoaded, PlatformServices.INSTANCE::getModVersion);
         mod.mountActiveModPacks();
         refreshList();
-        String msg = next
-                ? (selectedMod.manifest().preferNative()
-                        ? "Включён (перезапуск для Native или Hot-Reload)"
-                        : "Включён — нажмите Hot-Reload или перезапустите игру")
-                : "Выключен (нажмите Hot-Reload или перезапустите)";
-        LuaCoreToast.show(Component.literal(selectedMod.name()), Component.literal(msg),
+        Component msg = next
+                ? Component.translatable(selectedMod.manifest().preferNative()
+                        ? "luacore.gui.mods.toast.enabled_native"
+                        : "luacore.gui.mods.toast.enabled_dynamic")
+                : Component.translatable("luacore.gui.mods.toast.disabled");
+        LuaCoreToast.show(Component.literal(selectedMod.name()), msg,
                 new ItemStack(next ? Items.LIME_DYE : Items.GRAY_DYE), 3500L);
     }
 
@@ -232,11 +240,11 @@ public final class LuaModsScreen extends Screen {
             Path out = mod.folders().exportedDir().resolve(selectedMod.id() + "-" + safeVer + ".luamod");
             Files.createDirectories(out.getParent());
             Files.write(out, bytes);
-            LuaCoreToast.show(Component.literal("§aУпаковано в .luamod!"),
+            LuaCoreToast.show(Component.literal("§a" + I18n.get("luacore.gui.mods.toast.exported")),
                     Component.literal("luacore/exported/" + out.getFileName()),
                     new ItemStack(Items.CHEST), 4500L);
         } catch (Exception e) {
-            LuaCoreToast.show(Component.literal("§cОшибка упаковки"),
+            LuaCoreToast.show(Component.literal("§c" + I18n.get("luacore.gui.mods.toast.export_error")),
                     Component.literal(String.valueOf(e.getMessage())),
                     new ItemStack(Items.BARRIER), 4500L);
         }
@@ -260,8 +268,10 @@ public final class LuaModsScreen extends Screen {
         int problems = mod != null ? mod.modManager().problemMods().size() : 0;
 
         // Header (right-aligned summary prevents any overlap with title!)
-        g.drawString(this.font, "§lLuaCore Modloader §r§7v" + LuaCoreConstants.MOD_VERSION_FALLBACK, listLeft, 8, 0xFFFFFFFF, true);
-        String summary = "Модов: §f" + total + "  §aАктивно: " + active + (problems > 0 ? "  §cПроблем: " + problems : "");
+        g.drawString(this.font, "§l" + I18n.get("luacore.gui.mods.header") + " §r§7v" + LuaCoreConstants.MOD_VERSION_FALLBACK, listLeft, 8, 0xFFFFFFFF, true);
+        String summary = problems > 0
+                ? I18n.get("luacore.gui.mods.summary.problems", total, active, problems)
+                : I18n.get("luacore.gui.mods.summary", total, active);
         g.drawString(this.font, summary, detailLeft + detailWidth - this.font.width(summary), 8, 0xFFCCCCCC, true);
 
         renderModList(g, mouseX, mouseY);
@@ -274,7 +284,7 @@ public final class LuaModsScreen extends Screen {
 
         if (filteredMods.isEmpty()) {
             int y = listTop + 20;
-            for (FormattedCharSequence line : this.font.split(Component.literal("§7Моды в luacore/mods/ не найдены"), listWidth - 20)) {
+            for (FormattedCharSequence line : this.font.split(Component.literal("§7" + I18n.get("luacore.gui.mods.empty")), listWidth - 20)) {
                 g.drawCenteredString(this.font, line, listLeft + (listWidth - UiScrollbar.RESERVED_RIGHT_PADDING) / 2, y, 0xFFAAAAAA);
                 y += 11;
             }
@@ -307,7 +317,7 @@ public final class LuaModsScreen extends Screen {
                 g.drawString(this.font, ver, rowRight - 4 - verW, y + 4, 0xFF9EA6C4, false);
 
                 // Status badge
-                String badge = trimText(c.status().ruLabel(), availW);
+                String badge = trimText(statusLabel(c.status()), availW);
                 g.drawString(this.font, badge, tx, y + 15, c.status().color(), false);
 
                 // Source / hash line
@@ -328,7 +338,7 @@ public final class LuaModsScreen extends Screen {
 
         if (selectedMod == null) {
             detailScrollbar.setMetrics(viewportH, 0);
-            g.drawCenteredString(this.font, "§7Выберите мод слева", detailLeft + detailWidth / 2, detailTop + 30, 0xFFAAAAAA);
+            g.drawCenteredString(this.font, "§7" + I18n.get("luacore.gui.mods.select_hint"), detailLeft + detailWidth / 2, detailTop + 30, 0xFFAAAAAA);
             detailScrollbar.render(g, mouseX, mouseY);
             return;
         }
@@ -364,7 +374,7 @@ public final class LuaModsScreen extends Screen {
             hy = drawWrapped(g, "§l" + selectedMod.name(), hx, hy, hw, 0xFFFFFFFF, true, 11);
             hy = drawWrapped(g, "§7ID: §f" + selectedMod.id() + "  §7v§f" + selectedMod.version() + "  §b#" + selectedMod.shortHash(),
                     hx, hy, hw, 0xFFCCCCCC, false, 10);
-            hy = drawWrapped(g, "§7Статус: " + statusColorCode(selectedMod.status()) + selectedMod.status().ruLabel(),
+            hy = drawWrapped(g, "§7" + I18n.get("luacore.gui.mods.detail.status", statusColorCode(selectedMod.status()) + statusLabel(selectedMod.status())),
                     hx, hy, hw, 0xFFCCCCCC, false, 10);
             y = Math.max(y + 38, hy + 4);
 
@@ -373,36 +383,40 @@ public final class LuaModsScreen extends Screen {
             }
             y += 6;
 
-            y = drawWrapped(g, "§7Автор(ы): §f" + selectedMod.manifest().authorsString(), x, y, textW, 0xFFFFFFFF, false, 11);
-            String srcType = selectedMod.isLegacyWorkspace() ? "Корневая папка ./luacore/"
-                    : (selectedMod.isArchive() ? "Архив: " + selectedMod.sourcePath().getFileName() : "Папка: " + selectedMod.sourcePath().getFileName());
-            y = drawWrapped(g, "§7Источник: §f" + srcType + " §7(" + Math.max(1, selectedMod.sizeBytes() / 1024) + " КБ)",
+            y = drawWrapped(g, "§7" + I18n.get("luacore.gui.mods.detail.authors", selectedMod.manifest().authorsString()), x, y, textW, 0xFFFFFFFF, false, 11);
+            String srcType = selectedMod.isLegacyWorkspace()
+                    ? I18n.get("luacore.gui.mods.detail.source.legacy")
+                    : (selectedMod.isArchive()
+                            ? I18n.get("luacore.gui.mods.detail.source.archive", selectedMod.sourcePath().getFileName())
+                            : I18n.get("luacore.gui.mods.detail.source.folder", selectedMod.sourcePath().getFileName()));
+            String sizeStr = I18n.get("luacore.gui.common.kb", Math.max(1, selectedMod.sizeBytes() / 1024));
+            y = drawWrapped(g, "§7" + I18n.get("luacore.gui.mods.detail.source", srcType, sizeStr),
                     x, y, textW, 0xFFFFFFFF, false, 11);
 
             if (selectedMod.isDownloadedFromServer()) {
-                y = drawWrapped(g, "§e★ Скачан с сервера/LAN (luacore.java ограничен песочницей по умолчанию)",
+                y = drawWrapped(g, "§e★ " + I18n.get("luacore.gui.mods.detail.remote_notice"),
                         x, y, textW, 0xFFFFDD66, false, 11);
             }
             if (selectedMod.status() == LuaModContainer.Status.ENABLED_DYNAMIC) {
-                y = drawWrapped(g, "§6⚡ Рекомендуется перезапуск игры для полной Native-инициализации",
+                y = drawWrapped(g, "§6⚡ " + I18n.get("luacore.gui.mods.detail.dynamic_notice"),
                         x, y, textW, 0xFFFFBB44, false, 11);
             } else if (selectedMod.status() == LuaModContainer.Status.ENABLED_NATIVE && selectedMod.manifest().preferNative()) {
-                y = drawWrapped(g, "§a✓ Полная Native-инициализация активна",
+                y = drawWrapped(g, "§a✓ " + I18n.get("luacore.gui.mods.detail.native_notice"),
                         x, y, textW, 0xFF66FF88, false, 11);
             }
             if (!selectedMod.manifest().license().isBlank()) {
-                y = drawWrapped(g, "§7Лицензия: §f" + selectedMod.manifest().license(), x, y, textW, 0xFFFFFFFF, false, 11);
+                y = drawWrapped(g, "§7" + I18n.get("luacore.gui.mods.detail.license", selectedMod.manifest().license()), x, y, textW, 0xFFFFFFFF, false, 11);
             }
             y += 5;
-            y = drawWrapped(g, "§bОписание от автора:", x, y, textW, 0xFF88AAFF, true, 12);
+            y = drawWrapped(g, "§b" + I18n.get("luacore.gui.mods.detail.description_header"), x, y, textW, 0xFF88AAFF, true, 12);
             String desc = selectedMod.manifest().description().isBlank()
-                    ? "Автор не указал описание в luacore.mod.lua."
+                    ? I18n.get("luacore.gui.mods.detail.no_description")
                     : selectedMod.manifest().description();
             y = drawWrapped(g, desc, x, y, textW, 0xFFE2E6F3, false, 10);
         } else if (activeTab == 1) {
-            y = drawWrapped(g, "§bЗависимости мода:", x, y, textW, 0xFF88AAFF, true, 14);
+            y = drawWrapped(g, "§b" + I18n.get("luacore.gui.mods.deps.header"), x, y, textW, 0xFF88AAFF, true, 14);
             if (selectedMod.manifest().dependencies().isEmpty()) {
-                y = drawWrapped(g, "§a✓ Внешние зависимости не требуются (работает автономно).", x, y, textW, 0xFF77FF77, false, 12);
+                y = drawWrapped(g, "§a✓ " + I18n.get("luacore.gui.mods.deps.none"), x, y, textW, 0xFF77FF77, false, 12);
             } else {
                 LuaCoreMod mod = LuaCoreMod.getOrNull();
                 for (LuaModManifest.DependencySpec dep : selectedMod.manifest().dependencies()) {
@@ -412,8 +426,14 @@ public final class LuaModsScreen extends Screen {
                             : luaOpt.map(LuaModContainer::version).orElse(null);
                     boolean satisfied = ver != null && SemverMatcher.matches(ver, dep.versionRange());
                     String prefix = satisfied ? "§a✓ " : (dep.optional() ? "§e○ " : "§c✗ ");
-                    String tag = dep.optional() ? " §7[опционально]" : " §c[ОБЯЗАТЕЛЬНО]";
-                    String statusTxt = satisfied ? "§7(стоит v" + ver + ")" : (ver != null ? "§c(стоит v" + ver + ", нужен " + dep.versionRange() + ")" : "§c(не установлен / выключен)");
+                    String tag = dep.optional()
+                            ? " §7" + I18n.get("luacore.gui.mods.deps.optional")
+                            : " §c" + I18n.get("luacore.gui.mods.deps.required");
+                    String statusTxt = satisfied
+                            ? "§7" + I18n.get("luacore.gui.mods.deps.installed", ver)
+                            : (ver != null
+                                    ? "§c" + I18n.get("luacore.gui.mods.deps.wrong_version", ver, dep.versionRange())
+                                    : "§c" + I18n.get("luacore.gui.mods.deps.missing"));
                     y = drawWrapped(g, prefix + "§f" + dep.modId() + " §7" + dep.versionRange() + tag, x, y, textW, 0xFFFFFFFF, false, 10);
                     y = drawWrapped(g, "   " + statusTxt + (dep.reason().isBlank() ? "" : " — " + dep.reason()), x, y, textW, 0xFFCCCCCC, false, 11);
                     y += 3;
@@ -421,16 +441,16 @@ public final class LuaModsScreen extends Screen {
             }
             if (!selectedMod.conflictReasons().isEmpty()) {
                 y += 5;
-                y = drawWrapped(g, "§cКонфликты:", x, y, textW, 0xFFFF5555, true, 12);
+                y = drawWrapped(g, "§c" + I18n.get("luacore.gui.mods.deps.conflicts"), x, y, textW, 0xFFFF5555, true, 12);
                 for (String cf : selectedMod.conflictReasons()) {
                     y = drawWrapped(g, "§c✗ " + cf, x, y, textW, 0xFFFF7777, false, 11);
                 }
             }
         } else if (activeTab == 2) {
             List<String> items = selectedMod.contentSummary();
-            y = drawWrapped(g, "§bЗарегистрированный контент (" + items.size() + "):", x, y, textW, 0xFF88AAFF, true, 14);
+            y = drawWrapped(g, "§b" + I18n.get("luacore.gui.mods.content.header", items.size()), x, y, textW, 0xFF88AAFF, true, 14);
             if (items.isEmpty()) {
-                y = drawWrapped(g, "§7Этот мод не регистрирует новых предметов/блоков (скрипты, рецепты, UI или аддон).", x, y, textW, 0xFFAAAAAA, false, 11);
+                y = drawWrapped(g, "§7" + I18n.get("luacore.gui.mods.content.empty"), x, y, textW, 0xFFAAAAAA, false, 11);
             } else {
                 for (String entry : items) {
                     y = drawWrapped(g, "• " + entry, x, y, textW, 0xFFE0E5F5, false, 11);
@@ -441,9 +461,9 @@ public final class LuaModsScreen extends Screen {
             errs.addAll(selectedMod.missingDependencies());
             errs.addAll(selectedMod.conflictReasons());
             errs.addAll(selectedMod.loadErrors());
-            y = drawWrapped(g, "§bДиагностика и ошибки (" + errs.size() + "):", x, y, textW, 0xFF88AAFF, true, 14);
+            y = drawWrapped(g, "§b" + I18n.get("luacore.gui.mods.errors.header", errs.size()), x, y, textW, 0xFF88AAFF, true, 14);
             if (errs.isEmpty()) {
-                y = drawWrapped(g, "§a✓ Ошибок загрузки и проблем с зависимостями нет!", x, y, textW, 0xFF66FF66, false, 12);
+                y = drawWrapped(g, "§a✓ " + I18n.get("luacore.gui.mods.errors.none"), x, y, textW, 0xFF66FF66, false, 12);
             } else {
                 for (String err : errs) {
                     y = drawWrapped(g, "✗ " + err, x, y, textW, 0xFFFF6666, false, 10);
@@ -452,6 +472,10 @@ public final class LuaModsScreen extends Screen {
             }
         }
         return (y - startY) + 12;
+    }
+
+    static String statusLabel(LuaModContainer.Status status) {
+        return I18n.exists(status.translationKey()) ? I18n.get(status.translationKey()) : status.enLabel();
     }
 
     private int drawWrapped(@Nullable GuiGraphics g, String text, int x, int y, int maxW, int color, boolean shadow, int lineStep) {

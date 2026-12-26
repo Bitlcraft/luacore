@@ -9,6 +9,7 @@ import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.resources.language.I18n;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -25,9 +26,6 @@ public final class LuaCoreGlobalConfigScreen extends Screen {
     private static final String[] SECTIONS = {
             "integrations", "modloader_ui", "networking_and_lan", "addon_bridge_and_sandbox", "general", "developer"
     };
-    private static final String[] SECTION_LABELS = {
-            "Интеграции", "Интерфейс", "Сеть / LAN", "Аддоны", "Общие", "Dev"
-    };
     private static final int ROW_H = 26;
 
     private final @Nullable Screen parent;
@@ -36,7 +34,7 @@ public final class LuaCoreGlobalConfigScreen extends Screen {
     private int scrollOffset = 0;
 
     public LuaCoreGlobalConfigScreen(@Nullable Screen parent) {
-        super(Component.literal("Настройки LuaCore (config/luacore.toml)"));
+        super(Component.translatable("luacore.gui.global_config.title"));
         this.parent = parent;
     }
 
@@ -75,7 +73,7 @@ public final class LuaCoreGlobalConfigScreen extends Screen {
         int tabW = Math.max(58, (this.width - pad * 2 - (tabCount - 1) * 3) / tabCount);
         for (int i = 0; i < tabCount; i++) {
             final int idx = i;
-            Button tabBtn = Button.builder(Component.literal(SECTION_LABELS[i]), b -> {
+            Button tabBtn = Button.builder(Component.translatable("luacore.gui.global_config.tab." + SECTIONS[i]), b -> {
                 this.activeSectionIdx = idx;
                 this.scrollOffset = 0;
                 this.scrollbar.reset();
@@ -101,16 +99,18 @@ public final class LuaCoreGlobalConfigScreen extends Screen {
             int ctrlW = 110;
             int ctrlX = ctrlRight - ctrlW;
             Object cur = cfg.getValue(d.section(), d.key());
+            String descTxt = optDesc(d);
+            String conflictTxt = optConflict(d);
             Tooltip tip = Tooltip.create(Component.literal(
-                    "§f" + d.description()
-                            + (d.conflictHint().isBlank() ? "" : "\n§eКонфликты: §7" + d.conflictHint())));
+                    "§f" + descTxt
+                            + (conflictTxt.isBlank() ? "" : "\n§e" + I18n.get("luacore.gui.global_config.conflicts_prefix") + " §7" + conflictTxt)));
 
             if (d.type() == LuaCoreMainConfig.OptionType.BOOLEAN) {
                 boolean on = Boolean.TRUE.equals(cur);
-                Button btn = Button.builder(Component.literal(on ? "§aВКЛ (true)" : "§cВЫКЛ (false)"), b -> {
+                Button btn = Button.builder(boolComponent(on), b -> {
                     boolean next = !Boolean.TRUE.equals(cfg.getValue(d.section(), d.key()));
                     cfg.setValue(d.section(), d.key(), next);
-                    b.setMessage(Component.literal(next ? "§aВКЛ (true)" : "§cВЫКЛ (false)"));
+                    b.setMessage(boolComponent(next));
                 }).bounds(ctrlX, y, ctrlW, 20).tooltip(tip).build();
                 addRenderableWidget(btn);
             } else if (!d.allowedStrings().isEmpty()) {
@@ -123,7 +123,7 @@ public final class LuaCoreGlobalConfigScreen extends Screen {
                 }).bounds(ctrlX, y, ctrlW, 20).tooltip(tip).build();
                 addRenderableWidget(btn);
             } else {
-                EditBox box = new EditBox(this.font, ctrlX, y, ctrlW, 20, Component.literal(d.displayName()));
+                EditBox box = new EditBox(this.font, ctrlX, y, ctrlW, 20, Component.literal(optName(d)));
                 box.setMaxLength(128);
                 box.setValue(cur == null ? "" : String.valueOf(cur));
                 box.setResponder(v -> cfg.setValue(d.section(), d.key(), v));
@@ -133,20 +133,20 @@ public final class LuaCoreGlobalConfigScreen extends Screen {
         }
 
         int bottomY = this.height - 28;
-        addRenderableWidget(Button.builder(Component.literal("Открыть luacore.toml"), b ->
+        addRenderableWidget(Button.builder(Component.translatable("luacore.gui.global_config.btn.open_toml"), b ->
                         Util.getPlatform().openFile(cfg.configFile().toFile()))
                 .bounds(pad, bottomY, 134, 20).build());
 
-        addRenderableWidget(Button.builder(Component.literal("Сбросить всё"), b -> {
+        addRenderableWidget(Button.builder(Component.translatable("luacore.gui.common.reset_all"), b -> {
             cfg.resetToDefaults();
             rebuildRows();
         }).bounds(pad + 140, bottomY, 96, 20).build());
 
-        addRenderableWidget(Button.builder(Component.literal("§aСохранить"), b -> {
+        addRenderableWidget(Button.builder(Component.literal("§a" + I18n.get("luacore.gui.common.save")), b -> {
             cfg.save();
             mod.applyMainConfigLive();
-            LuaCoreToast.show(Component.literal("§aconfig/luacore.toml сохранён"),
-                    Component.literal("Некоторые миксины/кнопки применяются сразу или после перезапуска"),
+            LuaCoreToast.show(Component.literal("§a" + I18n.get("luacore.gui.global_config.toast.saved")),
+                    Component.translatable("luacore.gui.global_config.toast.saved_sub"),
                     new ItemStack(Items.COMPARATOR), 4000L);
             onClose();
         }).bounds(this.width - pad - 186, bottomY, 90, 20).build());
@@ -188,9 +188,10 @@ public final class LuaCoreGlobalConfigScreen extends Screen {
         for (int i = scrollOffset; i < Math.min(opts.size(), scrollOffset + visibleRows); i++) {
             LuaCoreMainConfig.OptionDescriptor d = opts.get(i);
             int y = top + (i - scrollOffset) * ROW_H;
-            String lbl = this.font.width(d.displayName()) <= maxLabelW
-                    ? d.displayName()
-                    : this.font.plainSubstrByWidth(d.displayName(), Math.max(16, maxLabelW - 8)) + "...";
+            String rawLbl = optName(d);
+            String lbl = this.font.width(rawLbl) <= maxLabelW
+                    ? rawLbl
+                    : this.font.plainSubstrByWidth(rawLbl, Math.max(16, maxLabelW - 8)) + "...";
             g.drawString(this.font, lbl, left, y + 6, 0xFFEAEFF8, true);
         }
 
@@ -243,6 +244,25 @@ public final class LuaCoreGlobalConfigScreen extends Screen {
         scrollOffset = Math.max(0, Math.min(Math.max(0, opts.size() - visibleRows), scrollOffset));
         if (scrollOffset != prev) rebuildRows();
         return true;
+    }
+
+    private static Component boolComponent(boolean on) {
+        return Component.literal(on ? "§a" + I18n.get("luacore.gui.common.on") : "§c" + I18n.get("luacore.gui.common.off"));
+    }
+
+    private static String optName(LuaCoreMainConfig.OptionDescriptor d) {
+        String k = "luacore.config." + d.section() + "." + d.key();
+        return I18n.exists(k) ? I18n.get(k) : d.displayName();
+    }
+
+    private static String optDesc(LuaCoreMainConfig.OptionDescriptor d) {
+        String k = "luacore.config." + d.section() + "." + d.key() + ".desc";
+        return I18n.exists(k) ? I18n.get(k) : d.description();
+    }
+
+    private static String optConflict(LuaCoreMainConfig.OptionDescriptor d) {
+        String k = "luacore.config." + d.section() + "." + d.key() + ".conflict";
+        return I18n.exists(k) ? I18n.get(k) : d.conflictHint();
     }
 
     @Override

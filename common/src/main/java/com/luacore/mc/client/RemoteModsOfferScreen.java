@@ -5,6 +5,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.resources.language.I18n;
 import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 
@@ -25,7 +26,7 @@ public final class RemoteModsOfferScreen extends Screen {
     private Button declineBtn;
 
     public RemoteModsOfferScreen(LanModSync.PendingOfferState offer) {
-        super(Component.literal("Требуются LuaCore-моды мира"));
+        super(Component.translatable("luacore.gui.remote_offer.title"));
         this.offer = offer;
     }
 
@@ -47,17 +48,19 @@ public final class RemoteModsOfferScreen extends Screen {
         int bottomY = this.height - 32;
 
         long kb = Math.max(1, offer.totalDownloadBytes() / 1024);
-        String sizeLabel = kb >= 1024 ? String.format("%.1f МБ", kb / 1024.0) : (kb + " КБ");
+        String sizeLabel = kb >= 1024
+                ? I18n.get("luacore.gui.common.mb", String.format("%.1f", kb / 1024.0))
+                : I18n.get("luacore.gui.common.kb", kb);
 
-        acceptBtn = Button.builder(Component.literal("§aСкачать и подключиться (" + sizeLabel + ")"), b -> {
+        acceptBtn = Button.builder(Component.literal("§a" + I18n.get("luacore.gui.remote_offer.btn.accept", sizeLabel)), b -> {
             this.downloading = true;
             acceptBtn.active = false;
-            acceptBtn.setMessage(Component.literal("§eЗагрузка модов..."));
+            acceptBtn.setMessage(Component.literal("§e" + I18n.get("luacore.gui.remote_offer.btn.downloading")));
             LanModSync.acceptPendingOfferOnClient(offer);
         }).bounds(cx - 190, bottomY, 210, 20).build();
         acceptBtn.active = !downloading;
 
-        declineBtn = Button.builder(Component.literal("§cОтключиться"), b ->
+        declineBtn = Button.builder(Component.literal("§c" + I18n.get("luacore.gui.remote_offer.btn.decline")), b ->
                         LanModSync.declinePendingOfferOnClient(offer))
                 .bounds(cx + 28, bottomY, 162, 20).build();
 
@@ -84,8 +87,8 @@ public final class RemoteModsOfferScreen extends Screen {
     public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
         super.render(g, mouseX, mouseY, partialTick);
 
-        g.drawCenteredString(this.font, "§b§lМир «" + offer.hostName() + "» требует LuaCore-моды", this.width / 2, 10, 0xFFFFFFFF);
-        g.drawCenteredString(this.font, "§7Моды сохранятся в luacore/mods/ (при совпадении имени с другой версией — с суффиксом _XXXXXX)", this.width / 2, 24, 0xFFB8C0DC);
+        g.drawCenteredString(this.font, "§b§l" + I18n.get("luacore.gui.remote_offer.header", offer.hostName()), this.width / 2, 10, 0xFFFFFFFF);
+        g.drawCenteredString(this.font, "§7" + I18n.get("luacore.gui.remote_offer.subtitle"), this.width / 2, 24, 0xFFB8C0DC);
 
         int contentRight = left + panelW - UiScrollbar.RESERVED_RIGHT_PADDING;
         scrollbar.setMetrics(Math.max(20, bottom - top - 8), offer.entries().size() * ROW_H + 8);
@@ -105,19 +108,19 @@ public final class RemoteModsOfferScreen extends Screen {
 
             String shortSha = om.sha256().length() >= 6 ? om.sha256().substring(0, 6) : om.sha256();
             long modKb = Math.max(1, om.sizeBytes() / 1024);
-            String line1 = "§l" + om.name() + " §r§7v" + om.version() + " #" + shortSha + " (" + modKb + " КБ)";
+            String line1 = "§l" + om.name() + " §r§7v" + om.version() + " #" + shortSha + " (" + I18n.get("luacore.gui.common.kb", modKb) + ")";
             g.drawString(this.font, trimText(line1, maxTextW), left + 12, y + 4, 0xFFFFFFFF, true);
 
             String statusStr = switch (entry.matchState()) {
-                case MATCHED -> "§a✓ Уже установлен (SHA-256 совпадает)";
-                case MISSING -> "§b↓ Будет скачан в luacore/mods/" + om.id() + ".luamod";
-                case HASH_MISMATCH_COLLISION -> "§e⚠ Другая версия (у вас " + entry.existingLocalVersion() + ") → суффикс _XXXXXX";
+                case MATCHED -> "§a✓ " + I18n.get("luacore.gui.remote_offer.match.matched");
+                case MISSING -> "§b↓ " + I18n.get("luacore.gui.remote_offer.match.missing", om.id());
+                case HASH_MISMATCH_COLLISION -> "§e⚠ " + I18n.get("luacore.gui.remote_offer.match.collision", entry.existingLocalVersion());
             };
             g.drawString(this.font, trimText(statusStr, maxTextW), left + 12, y + 15, 0xFFFFFFFF, false);
 
-            String extra = "§7Автор: " + om.authors()
-                    + (om.preferNative() ? "  §6⚡ Рекомендуется перезапуск (Native)" : "")
-                    + (om.usesJavaBridge() ? "  §c[luacore.java ограничен]" : "");
+            String extra = "§7" + I18n.get("luacore.gui.remote_offer.author", om.authors())
+                    + (om.preferNative() ? "  §6⚡ " + I18n.get("luacore.gui.remote_offer.prefer_native") : "")
+                    + (om.usesJavaBridge() ? "  §c" + I18n.get("luacore.gui.remote_offer.java_restricted") : "");
             g.drawString(this.font, trimText(extra, maxTextW), left + 12, y + 25, 0xFFBBBBCC, false);
 
             y += ROW_H;
@@ -129,11 +132,11 @@ public final class RemoteModsOfferScreen extends Screen {
         int infoY = bottom + 6;
         if (offer.extraLocalModsCount() > 0) {
             g.drawCenteredString(this.font,
-                    "§e🛡 Изоляция: ваши лишние локальные моды (" + offer.extraLocalModsCount() + " шт.) не будут работать в мире хоста.",
+                    "§e🛡 " + I18n.get("luacore.gui.remote_offer.isolation_extra", offer.extraLocalModsCount()),
                     this.width / 2, infoY, 0xFFFFDD66);
         } else {
             g.drawCenteredString(this.font,
-                    "§7🛡 Песочница LuaCore: удалённые моды изолированы и не имеют доступа к Java/файловой системе.",
+                    "§7🛡 " + I18n.get("luacore.gui.remote_offer.sandbox_note"),
                     this.width / 2, infoY, 0xFFAABBCC);
         }
 
@@ -143,13 +146,16 @@ public final class RemoteModsOfferScreen extends Screen {
             int barY = infoY + 14;
             g.fill(barX, barY, barX + barW, barY + 10, 0xFF202436);
             float frac = 0.05f;
-            String label = "Ожидание потока от хоста...";
+            String label = I18n.get("luacore.gui.remote_offer.waiting");
             if (progress != null) {
                 float modStep = 1.0f / Math.max(1, progress.totalMods());
                 float chunkFrac = (float) progress.chunkIndex() / Math.max(1, progress.totalChunks());
                 frac = Math.min(1.0f, progress.modIndex() * modStep + chunkFrac * modStep);
-                label = "Скачивание " + progress.currentModId() + " (" + (progress.modIndex() + 1) + "/" + progress.totalMods()
-                        + ") — " + Math.max(1, progress.bytesReceived() / 1024) + " КБ";
+                label = I18n.get("luacore.gui.remote_offer.downloading_mod",
+                        progress.currentModId(),
+                        progress.modIndex() + 1,
+                        progress.totalMods(),
+                        I18n.get("luacore.gui.common.kb", Math.max(1, progress.bytesReceived() / 1024)));
             }
             g.fill(barX, barY, barX + (int) (barW * frac), barY + 10, 0xFF43B581);
             g.drawCenteredString(this.font, label, this.width / 2, barY + 1, 0xFFFFFFFF);

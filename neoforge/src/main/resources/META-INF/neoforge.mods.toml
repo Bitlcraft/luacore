@@ -7,6 +7,7 @@ issueTrackerURL="${mod_issues}"
 modId="${mod_id}"
 version="${mod_version}"
 displayName="${mod_name}"
+logoFile="assets/luacore/icon.png"
 displayURL="${mod_homepage}"
 authors="${mod_author}"
 description='''${mod_description}'''
