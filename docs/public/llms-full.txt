@@ -699,11 +699,13 @@ Unlike KubeJS (which requires installing the third-party `ProbeJS` addon), **Lua
    ```
 3. Open your `luacore/` folder in VS Code.
 
+![LuaCore VS Code LuaLS Autocomplete](/showcase/showcase_ide.png)
+
 LuaCore automatically creates:
-- `luacore/.luarc.json` — pre-configured with `runtime.version = "Lua 5.2"`, `lib/?.lua` module search paths, and `.luacore/types` workspace library!
-- `luacore/.luacore/types/luacore_api.lua` — complete `---@meta` EmmyLua/LuaCATS class & method definitions.
+- `luacore/.luarc.json` — pre-configured with `runtime.version = "Lua 5.2"`, module search paths (`lib/?.lua` and `mods/*/lib/?.lua`), global declarations, and `.luacore/types` workspace library!
+- `luacore/.luacore/types/luacore_api.lua` — complete `---@meta` LuaCATS definitions for all 34 `luacore.*` namespaces, Spec tables (`ItemRegisterSpec`, `BlockRegisterSpec`, `EntityRegisterSpec`, `MenuRegisterSpec`, `CurioItemSpec`, `HudWidgetSpec`), runtime wrappers (`Player : Entity`, `BlockEntity`, `ItemStack`, `Level`, `Server`), and typed callback contexts (`ctx.be`, `ctx.player`, `ctx.item`).
 - `luacore/.luacore/types/luacore_events.lua` — literal union of all event IDs with side badges.
-- `luacore/.luacore/types/alias_*.lua` — chunked literal string unions for every live registry in your modpack (`ItemId`, `BlockId`, `FluidId`, `EntityId`, `SoundId`, `MobEffectId`)!
+- `luacore/.luacore/types/alias_*.lua` — multi-chunk literal string unions for every live registry in your modpack (`ItemId`, `BlockId`, `FluidId`, `EntityId`, `SoundId`, `MobEffectId`, `TagId`)!
 
 ::: tip Why chunked aliases?
 Large 400-mod packs can choke TypeScript servers (`tsserver`). LuaCore caps and chunks registry literal unions cleanly so LuaLS stays instant even in massive modpacks.
@@ -884,7 +886,7 @@ This page is the **authoritative, exact runtime specification** matching LuaCore
 - **`Block`**: `.id`, `.pos`, `.x`, `.y`, `.z`, `.is_air`, `:set(block_id)`, `:get_capability(kind, side?)`, `:get_block_entity()`.
 - **`BlockEntity` (`ctx.be`)**:
   - Properties: `.id`, `.data` (persistent `CompoundTag`), `.energy`, `.energy_capacity`, `.fluid_id`, `.fluid_amount`, `.fluid_capacity`, `.slots`.
-  - Methods: `:receive_energy(amt) -> int`, `:extract_energy(amt) -> int`, `:fill_fluid(fluid_id, mb) -> int`, `:drain_fluid(mb) -> int`, `:set_fluid(fluid_id, mb)`, `:get_item(slot0) -> ItemStack`, `:set_item(slot0, item_spec)`, `:insert_item(item_spec) -> remainderStack`, `:extract_item(slot0, count?) -> takenStack`, `:play_animation(clip, speed_or_opts?) -> bool`, `:stop_animation()`, `:mark_dirty()`.
+  - Methods: `:generate_energy(amt) -> int` (alias `:add_energy`, bypasses `energy_max_receive`), `:set_energy(amt) -> int`, `:receive_energy(amt) -> int`, `:extract_energy(amt) -> int`, `:push_energy(max_per_side?) -> int`, `:fill_fluid(fluid_id, mb) -> int`, `:drain_fluid(mb) -> int`, `:set_fluid(fluid_id, mb)`, `:get_item(slot0) -> ItemStack`, `:set_item(slot0, item_spec)`, `:insert_item(item_spec) -> remainderStack`, `:extract_item(slot0, count?) -> takenStack`, `:play_animation(clip, speed_or_opts?) -> bool`, `:stop_animation()`, `:mark_dirty()`.
 
 ### Capability Wrappers (`level:get_capability` / `block:get_capability`)
 Valid `side` strings: `"up"` (`"top"`), `"down"` (`"bottom"`), `"north"`, `"south"`, `"east"`, `"west"`, or `nil`.
@@ -1346,7 +1348,7 @@ luacore.blocks.register("my_pack:arcane_generator", {
 
 ### BlockEntity Handle (`ctx.be`)
 - `be.id`, `be.data` (persistent `CompoundTag` metatable!), `be.energy`, `be.energy_capacity`, `be.fluid_id`, `be.fluid_amount`, `be.fluid_capacity`
-- `be:receive_energy(amount)`, `be:extract_energy(amount)`, `be:set_fluid(fluid_id, amount_mb)`, `be:fill_fluid(fluid_id, mb)`, `be:drain_fluid(mb)`
+- `be:generate_energy(amount)` / `be:add_energy(amount)` (internal generation, bypasses `energy_max_receive`), `be:set_energy(amount)`, `be:receive_energy(amount)`, `be:extract_energy(amount)`, `be:push_energy(max_per_side?)`, `be:set_fluid(fluid_id, amount_mb)`, `be:fill_fluid(fluid_id, mb)`, `be:drain_fluid(mb)` (set `be.data.fe_rate` to customize the live `FE/t` shown in GUI energy bar tooltips!)
 - `be:get_item(slot)`, `be:set_item(slot, item_spec)`, `be:insert_item(item_spec)`, `be:extract_item(slot, count)`
 - `be:play_animation(clip_name, speed_or_opts?)` (`speed` number or `{ speed = 1.0 }`, for 3D `model_3d` blocks!), `be:stop_animation()`, `be:mark_dirty()`
 

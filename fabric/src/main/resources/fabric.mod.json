@@ -35,5 +35,12 @@
     "minecraft": "~${minecraft_version}",
     "java": ">=21",
     "fabric-api": "*"
+  },
+  "suggests": {
+    "jei": "*",
+    "trinkets": "*",
+    "roughlyenoughitems": "*",
+    "emi": "*",
+    "guideme": "*"
   }
 }

@@ -11,11 +11,13 @@
    ```
 3. 使用 VS Code 打开 `luacore/` 目录。
 
+![LuaCore VS Code LuaLS 自动补全](/showcase/showcase_ide.png)
+
 LuaCore 会自动生成以下文件：
-- `luacore/.luarc.json` — 已预先配置好 `runtime.version = "Lua 5.2"`、`lib/?.lua` 模块搜索路径以及 `.luacore/types` 工作区类型库！
-- `luacore/.luacore/types/luacore_api.lua` — 完整的 `---@meta` EmmyLua/LuaCATS 类与方法定义。
+- `luacore/.luarc.json` — 已预先配置好 `runtime.version = "Lua 5.2"`、模块搜索路径（`lib/?.lua` 与 `mods/*/lib/?.lua`）、全局变量声明以及 `.luacore/types` 工作区类型库！
+- `luacore/.luacore/types/luacore_api.lua` — 完整的 `---@meta` LuaCATS 定义，涵盖全部 34 个 `luacore.*` 命名空间、Spec 配置表（`ItemRegisterSpec`、`BlockRegisterSpec`、`EntityRegisterSpec`、`MenuRegisterSpec`、`CurioItemSpec`、`HudWidgetSpec`）、运行时包装类（`Player : Entity`、`BlockEntity`、`ItemStack`、`Level`、`Server`）以及带类型推断的回调上下文（`ctx.be`、`ctx.player`、`ctx.item`）。
 - `luacore/.luacore/types/luacore_events.lua` — 包含所有事件 ID 及运行端（服务端/客户端）标记的字面量联合类型。
-- `luacore/.luacore/types/alias_*.lua` — 涵盖当前整合包全部实时注册表的分块字符串字面量联合类型（`ItemId`、`BlockId`、`FluidId`、`EntityId`、`SoundId`、`MobEffectId`）！
+- `luacore/.luacore/types/alias_*.lua` — 涵盖当前整合包全部实时注册表的分块字符串字面量联合类型（`ItemId`、`BlockId`、`FluidId`、`EntityId`、`SoundId`、`MobEffectId`、`TagId`）！
 
 ::: tip 为什么要分块生成别名？
 包含 400+ 模组的大型整合包很容易把 TypeScript 语言服务器（`tsserver`）拖垮。LuaCore 对注册表字面量联合类型进行了合理的上限控制与分块拆分，让 LuaLS 在超大型整合包中也能保持毫秒级响应。

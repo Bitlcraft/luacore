@@ -196,13 +196,34 @@ class LuaCoreRuntimeTest {
     @Test
     void lualsStubAndOfflineHtmlGeneration(@TempDir Path tempDir) throws Exception {
         DocModel model = new DocModel();
-        model.addLiteralAlias("ItemId", List.of("minecraft:stone", "minecraft:diamond_sword"));
+        List<String> manyItems = new java.util.ArrayList<>();
+        for (int i = 0; i < 1305; i++) {
+            manyItems.add("minecraft:item_" + i);
+        }
+        model.addLiteralAlias("ItemId", manyItems);
         model.addGlobal("luacore", "LuaCoreRoot");
+        model.addClass(new DocModel.ClassDoc(
+                "Entity",
+                "Base entity wrapper",
+                List.of(new DocModel.FieldDoc("x", "number", "X coord")),
+                List.of()
+        ));
+        model.addClass(new DocModel.ClassDoc(
+                "Player",
+                "Entity",
+                "Player wrapper inheriting Entity",
+                List.of(new DocModel.FieldDoc("name", "string", "Username")),
+                List.of(new DocModel.FunctionDoc("tell", "Send chat message",
+                        List.of(new DocModel.ParamDoc("msg", "TextLike", false, "Message")), "nil", true))
+        ));
         model.addClass(new DocModel.ClassDoc(
                 "LuaCoreRoot",
                 "Root entry point for LuaCore scripts",
                 List.of(new DocModel.FieldDoc("version", "string", "LuaCore version")),
-                List.of(new DocModel.FunctionDoc("reload", "Reload scripts", List.of(), "nil", false))
+                List.of(new DocModel.FunctionDoc("on", "Subscribe to event",
+                        List.of(new DocModel.ParamDoc("event", "LuaCoreEventId", false, "Event ID")),
+                        "integer", false,
+                        List.of("fun(event: LuaCoreEventId, fn: fun(e: table)): integer")))
         ));
         model.addEvent(new DocModel.EventDoc("block.right_clicked", "common", true, "BlockId", "BlockClickEvent", "Fired on block right click"));
 
@@ -210,6 +231,30 @@ class LuaCoreRuntimeTest {
         assertTrue(Files.isRegularFile(tempDir.resolve(".luarc.json")));
         assertTrue(Files.isRegularFile(tempDir.resolve(".luacore/types/luacore_api.lua")));
         assertTrue(Files.isRegularFile(tempDir.resolve(".luacore/types/alias_ItemId.lua")));
+        assertTrue(Files.isRegularFile(tempDir.resolve(".luacore/types/alias_ItemId_1.lua")));
+        assertTrue(Files.isRegularFile(tempDir.resolve(".luacore/types/alias_ItemId_2.lua")));
+
+        String luarc = Files.readString(tempDir.resolve(".luarc.json"));
+        assertTrue(luarc.contains("mods/*/lib/?.lua"));
+        assertTrue(luarc.contains(".luacore/types"));
+
+        String apiLua = Files.readString(tempDir.resolve(".luacore/types/luacore_api.lua"));
+        assertTrue(apiLua.contains("---@class Player : Entity"));
+        assertTrue(apiLua.contains("---@overload fun(event: LuaCoreEventId, fn: fun(e: table)): integer"));
+
+        String chunk1 = Files.readString(tempDir.resolve(".luacore/types/alias_ItemId_1.lua"));
+        assertTrue(chunk1.contains("---| \"minecraft:item_0\""), "LuaLS string literal union must use clean quotes");
+        assertFalse(chunk1.contains("'\"minecraft:item_0\"'"), "Must not emit nested double-single quotes");
+
+        // Verify EVERY generated LuaLS stub file parses cleanly with Cobalt's Lua 5.2 compiler!
+        LuaCoreRuntime runtime = new LuaCoreRuntime(tempDir, false);
+        try (var stream = Files.list(tempDir.resolve(".luacore/types"))) {
+            for (Path stub : stream.filter(p -> p.toString().endsWith(".lua")).toList()) {
+                String src = Files.readString(stub);
+                assertDoesNotThrow(() -> runtime.eval("@" + stub.getFileName(), src, ScriptSide.SERVER),
+                        "Generated LuaLS stub must be valid Lua 5.2 syntax: " + stub.getFileName());
+            }
+        }
 
         Path html = OfflineHtmlDocGenerator.generate(model, tempDir.resolve("exported/docs.html"));
         String content = Files.readString(html);

@@ -1,61 +1,69 @@
-<p align="center">
-  <strong>Write full Minecraft mods, custom 3D mobs, machines, GUIs, recipes, and universal mod addons in clean Lua — with zero-restart hot prototyping and native NeoForge + Fabric 1.21.1 support.</strong>
-</p>
+![LuaCore Banner](https://bitlcraft.github.io/luacore/showcase/banner.png)
 
-<p align="center">
-  <a href="https://bitlcraft.github.io/luacore/">
-    <img src="https://img.shields.io/badge/READ%20THE%20OFFICIAL%20WIKI%20(EN%20%7C%20RU%20%7C%20%E4%B8%AD%E6%96%87)-0052CC?style=for-the-badge&logo=gitbook&logoColor=white" alt="LuaCore Official Wiki" />
-  </a>
-</p>
+**LuaCore** is a **zero-restart modpack scripting engine** and **full in-game Lua Modloader** — build custom 3D Blockbench mobs, animated multiblock machines, tools, armor, GUIs, recipes, worldgen, and universal cross-mod addons in clean Lua.
+
+![LuaCore Feature Overview](https://bitlcraft.github.io/luacore/showcase/showcase_architecture.png)
 
 ---
 
 ## Why LuaCore?
 
-**LuaCore** is both a **modpack customization engine** and a **full in-game Lua Modloader** built from the ground up for Minecraft **1.21.1** (NeoForge & Fabric).
+| Capability | What You Get |
+| :--- | :--- |
+| **Dual-Engine Hot Reload** | Register new items, paxels, armor, blocks, machines & GUIs live via `/luacore reload` — then auto-promote to **100% native Minecraft registry entries** on restart. |
+| **In-Game Lua Modloader** | Drop folders or `.luamod`/`.zip` archives into `luacore/mods/`. Toggle mods, check dependencies, edit auto-generated configs, and pack `.luamod` builds right inside Minecraft. |
+| **Per-World & LAN Sync** | Pick active LuaCore mods per world on **Create New World** and auto-stream missing mods to joining LAN/multiplayer friends with SHA-256 verification. |
+| **Native 3D Models & Molang** | Load `.bbmodel`, Bedrock `.geo.json`/`.animation.json`, and Java `.json` directly for mobs, bosses, projectiles, items, wearable 3D armor, animated BlockEntities, and Curios/Trinkets. |
+| **Universal Cross-Mod Addons** | Hook into any installed Java mod or other LuaCore mod via `luacore.java`, `luacore.registries`, `get_capability`, `get_component`/`set_component`, and `luacore.api`. |
+| **Instant IDE Autocomplete** | Run `/luacore dump` to generate complete **LuaLS (`---@meta`)** type definitions for every loaded item, block, fluid, entity, sound, event, and API class. |
 
-- ⚡ **Zero-Restart Hot Prototyping (Auto-Promotion Dual-Engine):** Add brand-new items, paxels, tools, armor, blocks, machines, and interactive container GUIs while Minecraft is running and run `/luacore reload` — they appear immediately via Data Component carriers and automatically promote to **100% native registry entries** on next restart.
-- 📦 **Built-in Lua Modloader (`luacore/mods/`):** Drop folders or `.luamod`/`.zip` packages with a `luacore.mod.lua` manifest. Manage mods from the in-game **LuaCore Mods** screen (enable/disable, dependencies, auto-generated Config GUI, `.luamod` packaging, live reload).
-- 🌐 **Per-World Mod Selection & LAN Auto-Download:** Choose which LuaCore mods are enabled per world right from the **Create New World** screen, and automatically offer & stream missing mods to joining LAN/multiplayer friends with SHA-256 verification.
-- 🎨 **Native 3D Blockbench & Molang (No GeckoLib Needed):** Load `.bbmodel` and Bedrock `.geo.json`/`.animation.json` models directly for custom mobs, bosses, projectiles, items, wearable 3D armor, animated BlockEntities, and Curios/Trinkets accessories.
-- 🔋 **Complete Modpack & Tech Toolkit:** Recipes with live `modify_result` crafting preview (preserve FE/NBT across upgrades!), Declarative Recipe Schemas, Tags, Loot Engine, Worldgen DSL (ores, structures, custom dimensions), Villager Trades, Brewing, Fuels, Stages, FE/Fluid/Inventory BlockEntities, Full-Screen Animated HUD/Painter v2, Custom GUIs, Keybinds, and unified **JEI / REI / EMI** support.
-- 🔌 **Universal Addons for Any Mod:** Hook into Create, Mekanism, Curios, Trinkets, or any other Java/LuaCore mod via `luacore.java`, `luacore.registries`, `get_capability`, `get_component`/`set_component`, and `luacore.api`.
-- 🧠 **Zero-Addon IDE Autocomplete:** Run `/luacore dump` to generate **LuaLS (`---@meta`)** type stubs + `.luarc.json` for VS Code / Neovim / IntelliJ, or `/luacore docs` for an offline single-file HTML reference.
-- 🌍 **Native UI Localization:** Built-in **English**, **Russian**, and **Chinese** translations that switch automatically with Minecraft's language setting.
+<details>
+<summary><b>Full Modpack &amp; Content API Breakdown</b></summary>
 
----
+- **Recipes & Upgrades:** Shaped/shapeless/smelting/smithing/stonecutting, declarative custom recipe schemas, and live `modify_result` crafting preview (preserve FE, durability, or NBT across tier upgrades).
+- **Machines & Energy:** 32-bit synced FE, Fluid, and Inventory BlockEntities with interactive container GUIs and automatic hover tooltips on energy/fluid/progress bars.
+- **World & Progression:** Ore/feature/structure/dimension Worldgen DSL, Tags, Loot Engine, Villager Trades, Brewing, Fuels, Stages, Keybinds, Shimmering HUD overlays, and Title/Pause Screen customization.
+- **Recipe Viewers & Accessories:** Unified **JEI / REI / EMI** custom categories, item hiding & info pages, plus custom **Curios** (NeoForge) and **Trinkets** (Fabric) slots with 3D model rendering.
+- **Built-in Localization:** In-game LuaCore UI ships in **English**, **Russian**, and **Chinese** automatically matching Minecraft's language.
 
-## Showcase Example: Mini-Tech
-
-Want to see what a clean LuaCore mod looks like? Download **`mini-tech.luamod`** from the [Official Wiki Examples Page](https://bitlcraft.github.io/luacore/examples/) and drop it straight into `luacore/mods/`:
-- **Tri-Core 3-in-1 Animated 3D Multiblock Reactor** (Solar Canopy + Carnotite Nuclear Fission + Lava/Water Thermo)
-- **5-Tier Portable Batteries** in a custom **Curios / Trinkets `battery` slot** with **100% energy-preserving crafting table upgrades**
-- **3D Energy Armor & 3D Plasma Energy Paxel** that auto-recharge from your Portable Battery or **3D Charging Dock** (GUI + wireless walk-on pad)
-- **Full-Left-Edge Shimmering FE HUD** with live charge readout
-- **Carnotite Ore** worldgen + **3D Animated Carnotite-Irradiated Zombie**
-
-*(Upload your 5–6 in-game screenshots in the Modrinth **Gallery** tab!)*
+</details>
 
 ---
 
-## Installation
+## Showcase: Mini-Tech (100% Lua Example Mod)
 
-### Requirements
-- **Minecraft:** `1.21.1` (Java 21)
-- **NeoForge:** `21.1+` *(no external library mods required!)*
-- **Fabric:** Fabric Loader `0.16.14+` + **Fabric API**
-- **Optional Integrations:** JEI, REI, EMI, Curios API (NeoForge), Trinkets (Fabric)
+![Mini-Tech 3D Tri-Core Multiblock Reactor](https://bitlcraft.github.io/luacore/showcase/showcase_reactor.png)
 
-### Quick Start
-1. Put the **LuaCore** JAR for your loader into `mods/`.
-2. Drop any `.luamod` / `.zip` archive or unpacked LuaCore mod folder into `luacore/mods/` in your Minecraft instance directory.
-3. Launch Minecraft and click the **LuaCore** icon button in the bottom-left corner of the Title Screen to manage mods, configs, and hot-reloads!
+Grab **`mini-tech.luamod`** from the [Wiki Examples page](https://bitlcraft.github.io/luacore/examples/) to inspect and play a complete tech mod written purely in Lua:
+- **Tri-Core 3-in-1 Animated 3D Multiblock Reactor** — 3×3×3 assembly + solid 3×3×3 hitboxes combining Solar, Carnotite Nuclear, and Lava/Magma Thermo power
+- **5-Tier Portable Batteries** — custom Curios/Trinkets `battery` slot with **100% FE-preserving crafting upgrades** and a shimmering edge HUD
+- **3D Energy Armor & 3D Plasma Paxel** — auto-recharging from your Portable Battery or **3D Charging Dock** (GUI + wireless walk-on pad)
+- **Carnotite Ore** worldgen + animated **3D Carnotite-Irradiated Zombie**
 
 ---
 
-## Documentation, Source & Credits
+## IDE Autocomplete Out of the Box
 
-- 📖 **Official Wiki (EN / RU / 中文):** https://bitlcraft.github.io/luacore/
-- 💻 **Source Code & Issue Tracker:** https://github.com/Bitlcraft/luacore
-- ⚖️ **License:** MIT License
-- 🙏 **Powered by [Cobalt](https://github.com/cc-tweaked/Cobalt)** (`cc.tweaked:cobalt`, BSD-3-Clause) — pure-Java Lua 5.2 VM by SquidDev / CC: Tweaked.
+![LuaCore VS Code LuaLS Autocomplete](https://bitlcraft.github.io/luacore/showcase/showcase_ide.png)
+
+Run `/luacore dump` in-game and open your `luacore/` folder in VS Code (with the **Lua** extension by sumneko) for typed autocomplete, hover docs, and literal ID suggestions across every mod in your pack.
+
+---
+
+## Quick Start
+
+1. Place the **LuaCore** JAR into your `mods/` folder.
+2. Drop any `.luamod` / `.zip` archive or unpacked mod folder into `luacore/mods/` inside your Minecraft directory.
+3. Launch Minecraft and click the **LuaCore** icon button in the bottom-left corner of the Title Screen to manage mods, configs, and hot-reloads.
+
+```lua
+-- luacore/mods/my_mod/content/01_hello.lua
+luacore.items.register("my_mod:plasma_ingot", {
+    name = "<aqua><bold>Plasma Ingot</bold></aqua>",
+    rarity = "rare",
+    glow = true,
+    energy_capacity = 100000,
+})
+```
+
+Save the script and run `/luacore reload` in-game — your new item appears immediately without restarting Minecraft!

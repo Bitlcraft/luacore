@@ -11,11 +11,13 @@ Unlike KubeJS (which requires installing the third-party `ProbeJS` addon), **Lua
    ```
 3. Open your `luacore/` folder in VS Code.
 
+![LuaCore VS Code LuaLS Autocomplete](/showcase/showcase_ide.png)
+
 LuaCore automatically creates:
-- `luacore/.luarc.json` — pre-configured with `runtime.version = "Lua 5.2"`, `lib/?.lua` module search paths, and `.luacore/types` workspace library!
-- `luacore/.luacore/types/luacore_api.lua` — complete `---@meta` EmmyLua/LuaCATS class & method definitions.
+- `luacore/.luarc.json` — pre-configured with `runtime.version = "Lua 5.2"`, module search paths (`lib/?.lua` and `mods/*/lib/?.lua`), global declarations, and `.luacore/types` workspace library!
+- `luacore/.luacore/types/luacore_api.lua` — complete `---@meta` LuaCATS definitions for all 34 `luacore.*` namespaces, Spec tables (`ItemRegisterSpec`, `BlockRegisterSpec`, `EntityRegisterSpec`, `MenuRegisterSpec`, `CurioItemSpec`, `HudWidgetSpec`), runtime wrappers (`Player : Entity`, `BlockEntity`, `ItemStack`, `Level`, `Server`), and typed callback contexts (`ctx.be`, `ctx.player`, `ctx.item`).
 - `luacore/.luacore/types/luacore_events.lua` — literal union of all event IDs with side badges.
-- `luacore/.luacore/types/alias_*.lua` — chunked literal string unions for every live registry in your modpack (`ItemId`, `BlockId`, `FluidId`, `EntityId`, `SoundId`, `MobEffectId`)!
+- `luacore/.luacore/types/alias_*.lua` — multi-chunk literal string unions for every live registry in your modpack (`ItemId`, `BlockId`, `FluidId`, `EntityId`, `SoundId`, `MobEffectId`, `TagId`)!
 
 ::: tip Why chunked aliases?
 Large 400-mod packs can choke TypeScript servers (`tsserver`). LuaCore caps and chunks registry literal unions cleanly so LuaLS stays instant even in massive modpacks.

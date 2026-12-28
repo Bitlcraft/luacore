@@ -18,17 +18,35 @@ public final class DocModel {
             String description,
             List<ParamDoc> params,
             String returnType,
-            boolean isMethod
-    ) {}
+            boolean isMethod,
+            List<String> overloads
+    ) {
+        public FunctionDoc(String name, String description, List<ParamDoc> params, String returnType, boolean isMethod) {
+            this(name, description, params, returnType, isMethod, List.of());
+        }
+        public FunctionDoc {
+            params = params == null ? List.of() : List.copyOf(params);
+            overloads = overloads == null ? List.of() : List.copyOf(overloads);
+        }
+    }
 
     public record FieldDoc(String name, String type, String description) {}
 
     public record ClassDoc(
             String name,
+            String parent,
             String description,
             List<FieldDoc> fields,
             List<FunctionDoc> methods
-    ) {}
+    ) {
+        public ClassDoc(String name, String description, List<FieldDoc> fields, List<FunctionDoc> methods) {
+            this(name, null, description, fields, methods);
+        }
+        public ClassDoc {
+            fields = fields == null ? List.of() : List.copyOf(fields);
+            methods = methods == null ? List.of() : List.copyOf(methods);
+        }
+    }
 
     public record EventDoc(
             String id,

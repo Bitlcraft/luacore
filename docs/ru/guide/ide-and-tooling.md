@@ -11,11 +11,13 @@
    ```
 3. Откройте папку `luacore/` в VS Code.
 
+![Автодополнение LuaCore в VS Code через LuaLS](/showcase/showcase_ide.png)
+
 LuaCore автоматически создаст:
-- `luacore/.luarc.json` — предварительно настроенный файл с `runtime.version = "Lua 5.2"`, путями поиска модулей `lib/?.lua` и библиотекой рабочего пространства `.luacore/types`!
-- `luacore/.luacore/types/luacore_api.lua` — полные определения классов и методов в формате `---@meta` EmmyLua/LuaCATS.
+- `luacore/.luarc.json` — предварительно настроенный файл с `runtime.version = "Lua 5.2"`, путями поиска модулей (`lib/?.lua` и `mods/*/lib/?.lua`), глобальными переменными и библиотекой рабочего пространства `.luacore/types`!
+- `luacore/.luacore/types/luacore_api.lua` — полные `---@meta` LuaCATS-определения для всех 34 пространств имён `luacore.*`, Spec-таблиц (`ItemRegisterSpec`, `BlockRegisterSpec`, `EntityRegisterSpec`, `MenuRegisterSpec`, `CurioItemSpec`, `HudWidgetSpec`), обёрток рантайма (`Player : Entity`, `BlockEntity`, `ItemStack`, `Level`, `Server`) и типизированных контекстов колбэков (`ctx.be`, `ctx.player`, `ctx.item`).
 - `luacore/.luacore/types/luacore_events.lua` — литеральное объединение всех ID событий с метками стороны исполнения.
-- `luacore/.luacore/types/alias_*.lua` — разбитые на части объединения строковых литералов для каждого активного реестра вашей сборки (`ItemId`, `BlockId`, `FluidId`, `EntityId`, `SoundId`, `MobEffectId`)!
+- `luacore/.luacore/types/alias_*.lua` — разбитые на чанки объединения строковых литералов для каждого активного реестра вашей сборки (`ItemId`, `BlockId`, `FluidId`, `EntityId`, `SoundId`, `MobEffectId`, `TagId`)!
 
 ::: tip Зачем нужны разбитые на части алиасы?
 Крупные сборки на 400+ модов способны перегрузить TypeScript-серверы (`tsserver`). LuaCore аккуратно ограничивает и разбивает объединения литералов реестра на части, благодаря чему LuaLS остаётся мгновенным даже в огромных модпаках.
