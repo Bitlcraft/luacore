@@ -11,7 +11,7 @@ Unlike KubeJS (which requires installing the third-party `ProbeJS` addon), **Lua
    ```
 3. Open your `luacore/` folder in VS Code.
 
-![LuaCore VS Code LuaLS Autocomplete](/showcase/showcase_ide.png)
+![LuaCore Live IDE Autocomplete in Zed with LuaLS](/showcase/showcase_ide.png)
 
 LuaCore automatically creates:
 - `luacore/.luarc.json` — pre-configured with `runtime.version = "Lua 5.2"`, module search paths (`lib/?.lua` and `mods/*/lib/?.lua`), global declarations, and `.luacore/types` workspace library!

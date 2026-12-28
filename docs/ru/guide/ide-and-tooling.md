@@ -11,7 +11,7 @@
    ```
 3. Откройте папку `luacore/` в VS Code.
 
-![Автодополнение LuaCore в VS Code через LuaLS](/showcase/showcase_ide.png)
+![Живое автодополнение LuaCore в Zed с LuaLS](/showcase/showcase_ide.png)
 
 LuaCore автоматически создаст:
 - `luacore/.luarc.json` — предварительно настроенный файл с `runtime.version = "Lua 5.2"`, путями поиска модулей (`lib/?.lua` и `mods/*/lib/?.lua`), глобальными переменными и библиотекой рабочего пространства `.luacore/types`!

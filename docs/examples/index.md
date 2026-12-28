@@ -4,6 +4,8 @@ Explore ready-to-drop example mods and scripts inside the repository's [`example
 
 ## Flagship Showcase Mod — Mini-Tech (`.luamod`)
 
+![Tri-Core 3D Animated Multiblock Reactor built 100% in Lua](/showcase/showcase_reactor.gif)
+
 Download our compact, zero-Java flagship showcase mod built natively for **LuaCore `1.0.0-beta.1+`** (works on both **NeoForge 1.21.1** and **Fabric 1.21.1**):
 
 - ⚡ **[Download `mini-tech.luamod` (~72 KB)](/luacore/examples/mini-tech.luamod){target="_blank" download}**

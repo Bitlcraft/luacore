@@ -278,7 +278,7 @@ public final class LuaCoreDocBuilder {
                         f("tab?", "string", "Creative tab ID"),
                         f("block_entity?", "BlockEntitySpec", "BlockEntity storage, energy, fluid, menu & ticking config"),
                         f("on_server_tick?", "fun(ctx: BlockCallbackContext)", "Periodic server BlockEntity tick callback"),
-                        f("on_right_click?", "fun(ctx: BlockCallbackContext)", "Right-click block callback"),
+                        f("on_right_click?", "fun(ctx: BlockCallbackContext): boolean?", "Right-click block callback (return true to consume)"),
                         f("on_step_on?", "fun(ctx: BlockCallbackContext)", "Entity step-on callback"),
                         f("on_neighbor_change?", "fun(ctx: BlockCallbackContext)", "Redstone / neighbor update callback")
                 ), List.of()));
@@ -779,6 +779,7 @@ public final class LuaCoreDocBuilder {
                         f("is_player", "boolean", "True if this entity is a Player"),
                         f("is_tamed", "boolean", "True if tamable and tamed"),
                         f("owner", "Entity|nil", "Owner entity if tamed"),
+                        f("armor", "ItemStack[]", "1-indexed equipped armor ItemStacks (boots..helmet)"),
                         f("data", "table|nil", "Persistent custom NBT data (LuaCore entities)")
                 ),
                 List.of(
@@ -888,6 +889,7 @@ public final class LuaCoreDocBuilder {
                         f("pos", "BlockPos", "Block position"),
                         f("block", "Block", "Block view at pos"),
                         f("be", "BlockEntity", "LuaCore BlockEntity at pos"),
+                        f("is_client", "boolean", "True on client side"),
                         f("player", "Player|nil", "Interacting player (if any)"),
                         f("entity", "Entity|nil", "Stepping/triggering entity (if any)"),
                         f("item", "ItemStack|nil", "Held ItemStack (if any)"),
@@ -898,6 +900,7 @@ public final class LuaCoreDocBuilder {
         model.addClass(new ClassDoc("ItemCallbackContext", "Typed context passed to item on_use / on_hurt_enemy / on_mine_block callbacks",
                 List.of(
                         f("level", "Level", "Current Level"),
+                        f("is_client", "boolean", "True on client side"),
                         f("player", "Player", "Using/wielding player"),
                         f("entity", "Entity|nil", "User entity"),
                         f("target", "Entity|nil", "Attacked target entity (on_hurt_enemy)"),
@@ -925,7 +928,8 @@ public final class LuaCoreDocBuilder {
                         f("level", "Level", "Current Level"),
                         f("pos", "BlockPos|nil", "Backing BlockEntity position (if any)"),
                         f("be", "BlockEntity|nil", "Backing BlockEntity (if any)"),
-                        f("button", "string|nil", "Clicked button ID (on_button)"),
+                        f("button_id", "string|nil", "Clicked button ID (on_button)"),
+                        f("button", "string|nil", "Alias for button_id"),
                         f("slot", "integer|nil", "Changed slot index (on_slot_changed)"),
                         f("item", "ItemStack|nil", "ItemStack in changed slot")
                 ), List.of()));
@@ -934,6 +938,7 @@ public final class LuaCoreDocBuilder {
                 List.of(
                         f("entity", "Entity", "Wearer entity"),
                         f("player", "Player|nil", "Wearer player (if wearer is a player)"),
+                        f("is_client", "boolean", "True on client side"),
                         f("item", "ItemStack", "Equipped Curio/Trinket ItemStack"),
                         f("slot", "string", "Slot ID"),
                         f("level", "Level", "Current Level")

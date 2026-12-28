@@ -143,6 +143,48 @@ end
 register_proxy_part("mini_tech:tricore_part",     { { 0, 0, 0, 16, 16, 16 } })
 register_proxy_part("mini_tech:tricore_part_top", { { 0, 0, 0, 16, 6, 16 } })
 
+-- Cleanly dismantle the entire 3x3x3 reactor + all 26 proxy hitboxes immediately when the controller OR any proxy part is broken!
+local function clear_reactor_proxies(level, core_pos)
+    for dy = 0, 2 do
+        for dx = -1, 1 do
+            for dz = -1, 1 do
+                if not (dx == 0 and dy == 0 and dz == 0) then
+                    local p = core_pos:offset(dx, dy, dz)
+                    local b = level:get_block(p)
+                    if b and (b.id == "mini_tech:tricore_part" or b.id == "mini_tech:tricore_part_top") then
+                        level:set_block(p, "minecraft:air")
+                    end
+                end
+            end
+        end
+    end
+end
+
+luacore.events.on("block.broken", "mini_tech:tricore_reactor", function(e)
+    if e.level and e.pos then
+        clear_reactor_proxies(e.level, e.pos)
+    end
+end)
+
+for _, proxy_id in ipairs({ "mini_tech:tricore_part", "mini_tech:tricore_part_top" }) do
+    luacore.events.on("block.broken", proxy_id, function(e)
+        if not e.level or not e.pos then return end
+        local blk = e.level:get_block(e.pos)
+        if blk and blk.be and (blk.be.data.linked or 0) == 1 then
+            local master_pos = e.pos:offset(
+                math.floor(blk.be.data.cx) - e.pos.x,
+                math.floor(blk.be.data.cy) - e.pos.y,
+                math.floor(blk.be.data.cz) - e.pos.z
+            )
+            local master = e.level:get_block(master_pos)
+            if master and master.id == "mini_tech:tricore_reactor" then
+                e.level:set_block(master_pos, "minecraft:air")
+                clear_reactor_proxies(e.level, master_pos)
+            end
+        end
+    end)
+end
+
 -- 1. Tri-Core Reactor Interactive Menu (Fuel Slot + Direct Charge Slot + Live Status!)
 luacore.menus.register("mini_tech:tricore_menu", {
     title = "<aqua><bold>Tri-Core 3-in-1 Reactor</bold></aqua>",

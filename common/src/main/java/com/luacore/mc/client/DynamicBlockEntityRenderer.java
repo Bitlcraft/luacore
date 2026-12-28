@@ -46,6 +46,9 @@ public final class DynamicBlockEntityRenderer implements BlockEntityRenderer<Lua
 
     @Override
     public boolean shouldRenderOffScreen(LuaCoreBlockEntity be) {
+        if (be == null || be.isRemoved()) return false;
+        Level level = be.getLevel();
+        if (level == null || level.getBlockEntity(be.getBlockPos()) != be) return false;
         LuaCoreMod mod = LuaCoreMod.getOrNull();
         if (mod == null) return false;
         return mod.contentManager().getBlockDef(be.logicalBlockId())
@@ -67,6 +70,11 @@ public final class DynamicBlockEntityRenderer implements BlockEntityRenderer<Lua
     @Override
     public void render(LuaCoreBlockEntity be, float partialTick, PoseStack poseStack,
                        MultiBufferSource bufferSource, int packedLight, int packedOverlay) {
+        if (be == null || be.isRemoved()) return;
+        Level level = be.getLevel();
+        if (level == null || level.getBlockEntity(be.getBlockPos()) != be) return;
+        if (!(level.getBlockState(be.getBlockPos()).getBlock() instanceof DynamicCarrierBlock)) return;
+
         LuaCoreMod mod = LuaCoreMod.getOrNull();
         if (mod == null) return;
 

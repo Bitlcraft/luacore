@@ -11,7 +11,7 @@
    ```
 3. 使用 VS Code 打开 `luacore/` 目录。
 
-![LuaCore VS Code LuaLS 自动补全](/showcase/showcase_ide.png)
+![LuaCore 在 Zed 中的实时 LuaLS 自动补全](/showcase/showcase_ide.png)
 
 LuaCore 会自动生成以下文件：
 - `luacore/.luarc.json` — 已预先配置好 `runtime.version = "Lua 5.2"`、模块搜索路径（`lib/?.lua` 与 `mods/*/lib/?.lua`）、全局变量声明以及 `.luacore/types` 工作区类型库！

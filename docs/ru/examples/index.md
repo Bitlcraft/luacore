@@ -4,6 +4,8 @@
 
 ## Флагманский витринный мод — Mini-Tech (`.luamod`)
 
+![Мультиблочный анимированный 3D-реактор Tri-Core на 100% Lua](/showcase/showcase_reactor.gif)
+
 Скачайте компактный, полностью рабочий тех-мод на **0 строк Java-кода**, созданный специально под **LuaCore `1.0.0-beta.1+`** (работает и на **NeoForge 1.21.1**, и на **Fabric 1.21.1**):
 
 - ⚡ **[Скачать `mini-tech.luamod` (~72 КБ)](/luacore/examples/mini-tech.luamod){target="_blank" download}**

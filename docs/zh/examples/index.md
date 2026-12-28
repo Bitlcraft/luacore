@@ -4,6 +4,8 @@
 
 ## 旗舰展示模组 — Mini-Tech（`.luamod`）
 
+![100% Lua 打造的三合一 3D 动画多方块反应堆](/showcase/showcase_reactor.gif)
+
 下载专为 **LuaCore `1.0.0-beta.1+`** 打造的精致零 Java 旗舰展示模组（同时原生支持 **NeoForge 1.21.1** 与 **Fabric 1.21.1**）：
 
 - ⚡ **[下载 `mini-tech.luamod`（约 72 KB）](/luacore/examples/mini-tech.luamod){target="_blank" download}**
